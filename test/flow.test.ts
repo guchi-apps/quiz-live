@@ -1,5 +1,6 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { isAdminKey } from "../src/server/auth";
 import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
 import {
   answer,
@@ -207,6 +208,15 @@ describe("設定の読み込みと管理キー", () => {
     ] as const) {
       expect((await request(`/api/events/auth/${path}`, { method })).status).toBe(401);
       expect((await request(`/api/events/auth/${path}`, { method, headers })).status).toBe(401);
+    }
+  });
+
+  it("管理キーが未設定・空の環境では誰も通さない", async () => {
+    // プレビューには管理キーが無い
+    for (const env of [{}, { ADMIN_KEY: "" }]) {
+      for (const key of ["", "undefined", undefined]) {
+        expect(await isAdminKey(env, key)).toBe(false);
+      }
     }
   });
 
