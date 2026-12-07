@@ -18,6 +18,7 @@ npm run dev
 ```
 
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
+- 参加者の画面は `http://localhost:8787/e/demo`（チーム戦は `/e/demo/t/<チームコード>`）。下の設定を読み込むと登録できる
 - 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる

@@ -189,3 +189,23 @@ export type AdminCommand =
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };
+
+/** `POST /api/events/<大会ID>/participants`（参加登録） */
+export interface RegisterRequest {
+  /** 端末で作る一意のID。同じニックネームの送り直しには同じものを使う */
+  requestId: string;
+  nickname: string;
+  /** 参加URLのチームコード。個人戦では使わない */
+  teamCode: string | null;
+}
+
+/** `POST /api/events/<大会ID>/recover`（ニックネームと復帰コードで戻る） */
+export interface RecoverRequest {
+  nickname: string;
+  code: string;
+}
+
+/** 登録と復帰の応答。成功すると、同じ内容を持つCookieも発行される */
+export type JoinResult =
+  | { ok: true; participantId: string; nickname: string; recoveryCode: string }
+  | { ok: false; error: string };

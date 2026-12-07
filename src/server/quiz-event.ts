@@ -13,6 +13,12 @@ import {
 } from "../shared/protocol";
 import { isAdminKey } from "./auth";
 import { isRole, parseAnswer, parseParticipantId } from "./input";
+import {
+  recover,
+  register,
+  type JoinResponse,
+  type RegisterInput,
+} from "./participants";
 import { computeStandings } from "./scoring";
 import { Throttle } from "./throttle";
 import { buildState, type Participant, type Progress, type Snapshot } from "./views";
@@ -98,13 +104,37 @@ export class QuizEvent extends DurableObject<Env> {
         choice INTEGER NOT NULL,
         PRIMARY KEY (participant_id, answer_id)
       );
+      -- 登録の送り直しで、参加者が増えないようにする
+      CREATE TABLE IF NOT EXISTS registrations (
+        request_id TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL
+      );
+      -- 復帰の失敗。総当たりを防ぐために直近1分だけを数える
+      CREATE TABLE IF NOT EXISTS recovery_failures (
+        ip_hash TEXT NOT NULL,
+        nickname TEXT NOT NULL,
+        failed_at INTEGER NOT NULL
+      );
     `);
   }
 
   // ---- Workerから呼ぶ操作（RPC） ----
 
+  register(input: RegisterInput): Promise<JoinResponse> {
+    return register(
+      this.ctx.storage.sql,
+      input,
+      () => this.config(),
+      (participant) => this.addParticipant(participant),
+    );
+  }
+
+  recover(input: { nickname: string; code: string; ip: string }): Promise<JoinResponse> {
+    return recover(this.ctx.storage.sql, input);
+  }
+
   /**
-   * 参加者を追加する。参加登録のAPI（ニックネームの検査・復帰コードの発行）は#3で作る。
+   * 参加者を追加する。画面からの登録は`register`を使う。
    * 復帰コードはそのまま渡さず、照合用のハッシュにして渡す。
    */
   addParticipant(input: {
@@ -365,7 +395,11 @@ export class QuizEvent extends DurableObject<Env> {
       case "resetAll":
         sql.exec("DELETE FROM answers");
         sql.exec("DELETE FROM answer_ids");
-        if (command.type === "resetAll") sql.exec("DELETE FROM participants");
+        if (command.type === "resetAll") {
+          sql.exec("DELETE FROM participants");
+          sql.exec("DELETE FROM registrations");
+          sql.exec("DELETE FROM recovery_failures");
+        }
         this.cache = null;
         // 通し番号は戻さない（リセット前の回答が送り直されても受け付けないように）
         this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });

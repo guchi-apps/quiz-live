@@ -7,6 +7,9 @@ export const isRole = (value: unknown): value is Role =>
 export const parseParticipantId = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= 64 ? value : null;
 
+export const parseRequestId = (value: unknown): string | null =>
+  typeof value === "string" && /^[A-Za-z0-9-]{16,64}$/.test(value) ? value : null;
+
 export function parseAnswer(value: unknown): AnswerInput | null {
   const { answerId, round, choice } = (value ?? {}) as Record<string, unknown>;
   if (typeof answerId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(answerId)) return null;

@@ -31,6 +31,30 @@ Cloudflare Workers の無料プランで動かす。以降のIssueはこの文�
 - WebSocketが基本。切断中だけ10秒ごとに状態を確認する
 - 見込みの使用量は、200人×1時間×20問で約1万件
 
+## 参加登録と復帰
+
+| 参加URL | 使う大会 |
+|---|---|
+| `/e/<大会ID>` | 個人戦 |
+| `/e/<大会ID>/t/<チームコード>` | チーム戦（チームごとに別のQRコード） |
+
+- 参加URLは `public/_redirects` で参加者画面（`/player/`）を返す。Workerは起動しない
+- 設定を読み込むまでは「準備中」を表示し、登録を受け付けない。読み込まれると自動で登録画面になる
+- チーム戦では、URLのチームコードが設定の `teams` に無ければ登録できない。登録済みの人が別のチームのURLを
+  開いても、チームは変わらない
+- ニックネームは1〜16文字（前後の空白を除く。制御文字は不可。重複可）
+- 登録すると参加者IDと4桁の復帰コードを発行する。同じニックネームには同じコードを出さない。
+  サーバーはコードのハッシュだけを持つ
+- 端末には参加者IDと復帰コードを、Cookie（`ql_<大会ID>`。`Path=/e/<大会ID>`・`Secure`・`SameSite=Lax`・1年）と
+  localStorageの両方に残す。どちらかがあれば自動で復帰する。形式は `src/shared/identity.ts`
+- Cookieは登録・復帰APIの応答で発行する（画面のスクリプトで書いたCookieは、Safariが7日で消すため）
+- 「ニックネーム＋復帰コード」でも戻れる。失敗は1分あたり、同じIPとニックネームで5回、同じIPで30回まで
+  （携帯回線は多人数が同じIPになるため2段にする）。IPはハッシュにして持ち、1分を過ぎた分は次の復帰の時に消す
+- 登録の応答が届かず送り直しても、端末が作る `requestId` が同じなら参加者は増えない
+- 全体のリセットで参加者IDが無効になると、端末の保存を消して登録画面に戻る
+- **参加者IDを変えるときは `connect()` を作り直す。** 同じ接続で `refresh()` すると、前のIDに向けた
+  配信（`me: null`）が後から届き、リセットと区別できない
+
 ## 大会の設定
 
 JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で読み込む（Durable Objectに保存する）。
@@ -89,6 +113,8 @@ JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で
 | `GET /api/events/<大会ID>/ws?role=player\|screen\|admin` | WebSocket。状態が変わるたびに役割ごとの状態が届く | 司会は接続後に `auth` を送る |
 | `GET /api/events/<大会ID>/state?role=…` | 現在の状態（切断中の確認用）。参加者IDは `X-Participant-Id` | 司会のみ |
 | `POST /api/events/<大会ID>/answers` | 回答（切断中の送信用） | 不要 |
+| `POST /api/events/<大会ID>/participants` | 参加登録 | 不要 |
+| `POST /api/events/<大会ID>/recover` | 復帰コードで戻る | 不要 |
 | `PUT /api/events/<大会ID>/config` | 大会の設定の読み込み | 必要 |
 | `POST /api/events/<大会ID>/commands` | 進行の操作 | 必要 |
 | `GET /api/app-version` | 稼働中の版とコミット | 不要 |
@@ -99,8 +125,7 @@ JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で
   待機中の参加者数の更新（3秒に1回まで）だけを送る
 - 残り時間は「残りミリ秒」で送り、端末の時計に頼らない
 - 大会のDurable Objectは `locationHint: "apac"` で作る
-- 参加者の保存項目はニックネーム・チーム・復帰コードのハッシュだけ。登録のAPIは#3で作り、
-  Durable Objectの `addParticipant` を呼ぶ
+- 参加者の保存項目はニックネーム・チーム・復帰コードのハッシュだけ
 
 ## 画面の作り方
 

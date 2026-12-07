@@ -1,12 +1,20 @@
 import packageJson from "../package.json";
 import { isValidEventId } from "./event-id";
 import { isAdminKey } from "./server/auth";
-import { isRole, parseAnswer, parseCommand, parseParticipantId } from "./server/input";
+import {
+  isRole,
+  parseAnswer,
+  parseCommand,
+  parseParticipantId,
+  parseRequestId,
+} from "./server/input";
+import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./server/participants";
+import { identityCookie } from "./shared/identity.js";
 import type { ApiResult } from "./shared/protocol";
 
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover)$/;
 
 /** 受け付ける本文の上限（大会の設定が最も大きい） */
 const MAX_BODY_BYTES = 512 * 1024;
@@ -29,6 +37,15 @@ async function readJson(request: Request): Promise<unknown> {
 
 const isAdminRequest = (request: Request, env: Env) =>
   isAdminKey(env, /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1]);
+
+/** 登録・復帰の応答。Cookieはサーバーが発行する（画面で書いたCookieはSafariが7日で消す） */
+function joinResponse(eventId: string, { status, body }: JoinResponse): Response {
+  const response = json(body, status);
+  if (body.ok) {
+    response.headers.append("Set-Cookie", identityCookie(eventId, body));
+  }
+  return response;
+}
 
 async function handleEvent(
   request: Request,
@@ -79,6 +96,27 @@ async function handleEvent(
       if (!command) return failure(400, "操作の形が正しくありません");
       const result = await event().command(command);
       return json(result, result.ok ? 200 : 409);
+    }
+
+    case "POST participants": {
+      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+      const requestId = parseRequestId(body?.requestId);
+      if (!requestId) return failure(400, "登録の形が正しくありません");
+      const nickname = normalizeNickname(body?.nickname);
+      if (!nickname) return failure(400, "ニックネームは1〜16文字で入力してください");
+      const teamCode = typeof body?.teamCode === "string" ? body.teamCode : null;
+      return joinResponse(eventId, await event().register({ requestId, nickname, teamCode }));
+    }
+
+    case "POST recover": {
+      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+      const nickname = normalizeNickname(body?.nickname);
+      const code = normalizeRecoveryCode(body?.code);
+      if (!nickname || !code) {
+        return failure(400, "ニックネームと4桁の復帰コードを入力してください");
+      }
+      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      return joinResponse(eventId, await event().recover({ nickname, code, ip }));
     }
 
     default:
