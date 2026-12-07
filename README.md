@@ -72,3 +72,6 @@ npm run build:ci    # wrangler deploy --dry-run
 - プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
 - プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
   URLは誰でも開けるため、本番の `ADMIN_KEY` は渡していない
+- プレビューで司会の操作をするときは、手元で動かすときの `curl` のURLをプレビューのURLに、
+  `<管理キー>` を `$(op read op://apps/quiz-live/preview-admin-key)` に置き換える
+  （ヘッダーの引用符は二重引用符にする）
