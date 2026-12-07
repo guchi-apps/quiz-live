@@ -21,6 +21,8 @@ import { buildState, type Participant, type Progress, type Snapshot } from "./vi
 const COUNTS_INTERVAL_MS = 500;
 /** 待機中の参加者へ、参加者数の更新を送る間隔の下限 */
 const LOBBY_INTERVAL_MS = 3000;
+/** 管理キーの照合が済んでいない司会ソケットを、同時に持てる数 */
+const MAX_PENDING_ADMIN_SOCKETS = 5;
 
 const INITIAL_PROGRESS: Progress = {
   phase: "idle",
@@ -39,6 +41,7 @@ interface Attachment {
   /** `hello`・`auth`が済んでいて、状態を送ってよい */
   ready: boolean;
   participantId: string | null;
+  connectedAt: number;
 }
 
 /** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
@@ -70,6 +73,7 @@ export class QuizEvent extends DurableObject<Env> {
     super(ctx, env);
     // 生存確認はDurable Objectを起こさずに返す
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    // 前の版へ戻しても読み書きできるように、以後の変更は列・テーブルの追加に限る
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS participants (
         id TEXT PRIMARY KEY,
@@ -169,11 +173,18 @@ export class QuizEvent extends DurableObject<Env> {
     const role = new URL(request.url).searchParams.get("role") ?? "player";
     if (!isRole(role)) return new Response("invalid role", { status: 400 });
 
+    if (role === "admin") this.closeStalePendingAdmins();
+
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
     // スクリーンは公開情報だけなので、すぐ送る
     const ready = role === "screen";
-    server.serializeAttachment({ role, ready, participantId: null } satisfies Attachment);
+    server.serializeAttachment({
+      role,
+      ready,
+      participantId: null,
+      connectedAt: Date.now(),
+    } satisfies Attachment);
     if (ready) {
       this.sendState(server);
       this.liveCounts.request();
@@ -462,6 +473,19 @@ export class QuizEvent extends DurableObject<Env> {
         : { individuals: [], teams: [] },
       connections,
     };
+  }
+
+  /**
+   * 鍵を送らない司会ソケットがたまらないように、古いものから閉じて新しい1本の空きを作る。
+   * 新しい接続を断る方式にすると、第三者が枠を埋めて本物の司会を締め出せる。
+   */
+  private closeStalePendingAdmins(): void {
+    const pending = this.openSockets()
+      .map((ws) => ({ ws, ...(ws.deserializeAttachment() as Attachment) }))
+      .filter(({ role, ready }) => role === "admin" && !ready)
+      .sort((a, b) => a.connectedAt - b.connectedAt);
+    const excess = pending.length - MAX_PENDING_ADMIN_SOCKETS + 1;
+    for (const { ws } of pending.slice(0, Math.max(0, excess))) ws.close(1008, "auth timeout");
   }
 
   private openSockets(): WebSocket[] {

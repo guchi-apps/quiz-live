@@ -59,6 +59,27 @@ describe("大会のWebSocket", () => {
     expect(JSON.parse(await admin.next())).toEqual({ type: "error", code: "unauthorized" });
   });
 
+  it("鍵を送らない司会の接続は5本まで。古いものから閉じ、認証は通る", async () => {
+    const authed = await socket("event-pending", "admin");
+    authed.send({ type: "auth", key: ADMIN_KEY });
+    await authed.nextState();
+
+    const pending: Awaited<ReturnType<typeof socket>>[] = [];
+    for (let i = 0; i < 5; i++) pending.push(await socket("event-pending", "admin"));
+    const closed = new Promise<number>((resolve) =>
+      pending[0]!.ws.addEventListener("close", (event) => resolve(event.code)),
+    );
+    const latest = await socket("event-pending", "admin");
+    expect(await closed).toBe(1008);
+
+    latest.send({ type: "auth", key: ADMIN_KEY });
+    // 認証済みの接続は数にも対象にも入らない
+    const state = await latest.nextState<AdminState>((s) => s.connections.admin === 2);
+    expect(state.role).toBe("admin");
+
+    for (const connection of [authed, latest, ...pending.slice(1)]) connection.close();
+  });
+
   it("pingにpongを返す", async () => {
     const connection = await socket("event-ping", "player");
     connection.ws.send("ping");
