@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "quiz-live",
+  "main": "src/index.ts",
+  // テスト（@cloudflare/vitest-plugin）が同梱するworkerdが対応する日付より後にしないこと
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "send_metrics": false,
+  "observability": { "enabled": true },
+  // 静的ファイルの配信はWorkerを起動せず、無料枠のリクエスト数にも数えられない。
+  // Workerを先に通すのは /api/* だけにする
+  "assets": {
+    "directory": "./public",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "QUIZ_EVENT", "class_name": "QuizEvent" }]
+  },
+  // 無料プランで使えるのはSQLite版のDurable Objectsだけ。適用済みのタグは書き換えず、追記する
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuizEvent"] }],
+  // PRごとのプレビュー（wrangler preview）。本番の設定は引き継がれないためbindingを書き直す
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "QUIZ_EVENT", "class_name": "QuizEvent" }]
+    }
+  }
+}
