@@ -1,11 +1,27 @@
 name: Deploy to Production
 
+# 戻すデプロイは依頼の識別子を実行名に入れ、issue-deckが他のデプロイと区別する。通常は空で既定の名前
+run-name: ${{ inputs.rollback_request && format('rollback {0} {1}', inputs.rollback_ref, inputs.rollback_request) || '' }}
+
 # mainへのpushでCloudflare Workersへ配る。
+# 前の版へ戻すときは、issue-deckの公開画面が戻す先のタグを指定して手動起動する。
+# **入力名・run-nameはissue-deckとの対応なので変えない**（戻せるかをこの形で判定している）。
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      rollback_ref:
+        description: "前の版へ戻すときのタグ（例: v1.2.3）。空ならmainの先端"
+        required: false
+        default: ""
+        type: string
+      rollback_request:
+        description: "戻すデプロイの依頼を区別する識別子（issue-deckが指定する）"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -26,7 +42,21 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.rollback_ref || github.sha }}
           fetch-depth: 0
+
+      # タグ以外（ブランチ名・SHA）は戻す先にしない
+      - name: Validate rollback ref
+        if: ${{ inputs.rollback_ref != '' }}
+        env:
+          ROLLBACK_REF: ${{ inputs.rollback_ref }}
+        run: |
+          if ! printf '%s' "$ROLLBACK_REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' ||
+            ! git rev-parse -q --verify "refs/tags/${ROLLBACK_REF}" >/dev/null; then
+            echo "::error::rollback_ref は既存の v<版> タグ（例: v1.2.3）で指定してください"
+            exit 1
+          fi
+          echo "::notice::前の版 ${ROLLBACK_REF} へ戻すデプロイです"
 
       - name: Resolve release version
         id: version
@@ -66,6 +96,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.rollback_ref || github.sha }}
+          # 戻すときは、現在のmainの設定と見比べる
+          fetch-depth: 0
+
+      # 稼働版の照合に使うSHA。戻すときはmainの先端（GITHUB_SHA）ではなく、取り出した版のSHAになる
+      - name: Resolve deployed commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: 必要な値がそろっているか確認する
         run: |
@@ -91,22 +130,46 @@ jobs:
       - name: Test
         run: npm test
 
+      # Durable Objectsのmigrationsは逆向きに適用できない。issue-deckの戻し判定は
+      # wrangler.jsoncを見ないため、ここで止める
+      - name: 戻せる版か確認する
+        if: ${{ inputs.rollback_ref != '' }}
+        env:
+          CURRENT_CONFIG: ${{ runner.temp }}/current-wrangler.jsonc
+        run: |
+          git show "${GITHUB_SHA}:wrangler.jsonc" > "$CURRENT_CONFIG"
+          node <<'JS'
+          const fs = require("node:fs");
+          const ts = require("typescript");
+          const migrations = (path) => {
+            const { config, error } = ts.parseConfigFileTextToJson(path, fs.readFileSync(path, "utf8"));
+            if (error) throw new Error(`${path} を読めません`);
+            return JSON.stringify(config.migrations ?? []);
+          };
+          if (migrations(process.env.CURRENT_CONFIG) !== migrations("wrangler.jsonc")) {
+            console.log("::error::Durable Objectsのmigrationsが現在のmainと違うため、この版へは戻せません");
+            process.exit(1);
+          }
+          JS
+
       # コードとADMIN_KEY（WorkerのSecret）を1回のデプロイでまとめて反映する。
       # 値はargvに載せず、JSONファイルで渡す（.env形式は値の中の$が展開されるため使わない）
       - name: Deploy
         env:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
           SECRETS_FILE: ${{ runner.temp }}/worker-secrets.json
+          DEPLOYED_SHA: ${{ steps.commit.outputs.sha }}
         run: |
           umask 077
           trap 'rm -f "$SECRETS_FILE"' EXIT
           jq -n '{ADMIN_KEY: env.ADMIN_KEY}' > "$SECRETS_FILE"
-          npx wrangler deploy --secrets-file "$SECRETS_FILE" --var "APP_COMMIT_SHA:${GITHUB_SHA}"
+          npx wrangler deploy --secrets-file "$SECRETS_FILE" --var "APP_COMMIT_SHA:${DEPLOYED_SHA}"
 
       # 公開URLが今回のコミットを返すことまで確かめる
       - name: 稼働中の版を確認する
         env:
           OUTPUT_FILE: ${{ runner.temp }}/wrangler-output.ndjson
+          DEPLOYED_SHA: ${{ steps.commit.outputs.sha }}
         run: |
           URL=$(jq -rs '[.[] | select(.type == "deploy") | .targets[]? | select(startswith("https://"))][0] // empty' "$OUTPUT_FILE")
           if [ -z "$URL" ]; then
@@ -116,18 +179,20 @@ jobs:
           # 初回はworkers.devの反映に時間がかかる
           for _ in $(seq 1 30); do
             SHA=$(curl -fsS --max-time 10 "$URL/api/app-version" | jq -r .sha) || SHA=""
-            if [ "$SHA" = "$GITHUB_SHA" ]; then
-              echo "稼働中の版が今回のコミットと一致しました"
+            if [ "$SHA" = "$DEPLOYED_SHA" ]; then
+              echo "稼働中の版が配ったコミットと一致しました"
               exit 0
             fi
             sleep 10
           done
-          echo "::error::稼働中の版が今回のコミットと一致しません（応答: ${SHA:-なし}）"
+          echo "::error::稼働中の版が配ったコミットと一致しません（応答: ${SHA:-なし}）"
           exit 1
 
   release:
     runs-on: ubuntu-latest
     needs: [tag, deploy]
+    # 戻すデプロイではReleaseを作り直さない（notify-releaseもあわせてスキップされる）
+    if: ${{ inputs.rollback_ref == '' }}
     permissions:
       contents: write
 
