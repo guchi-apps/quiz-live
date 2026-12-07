@@ -1,9 +1,90 @@
 import packageJson from "../package.json";
 import { isValidEventId } from "./event-id";
+import { isAdminKey } from "./server/auth";
+import { isRole, parseAnswer, parseCommand, parseParticipantId } from "./server/input";
+import type { ApiResult } from "./shared/protocol";
 
-export { QuizEvent } from "./quiz-event";
+export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_SOCKET_PATH = /^\/api\/events\/([^/]+)\/ws$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands)$/;
+
+/** 受け付ける本文の上限（大会の設定が最も大きい） */
+const MAX_BODY_BYTES = 512 * 1024;
+
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+const failure = (status: number, error: string) =>
+  json({ ok: false, error } satisfies ApiResult, status);
+
+async function readJson(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+const isAdminRequest = (request: Request, env: Env) =>
+  isAdminKey(env, /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1]);
+
+async function handleEvent(
+  request: Request,
+  env: Env,
+  eventId: string,
+  action: string,
+): Promise<Response> {
+  // 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
+  // （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
+  const event = () => env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
+
+  switch (`${request.method} ${action}`) {
+    case "GET ws":
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return failure(426, "websocket upgrade required");
+      }
+      return event().fetch(request);
+
+    case "GET state": {
+      const role = new URL(request.url).searchParams.get("role") ?? "player";
+      if (!isRole(role)) return failure(400, "invalid role");
+      if (role === "admin" && !(await isAdminRequest(request, env))) {
+        return failure(401, "管理キーが違います");
+      }
+      const participantId = parseParticipantId(request.headers.get("X-Participant-Id"));
+      return json(await event().getState(role, participantId));
+    }
+
+    case "POST answers": {
+      const body = (await readJson(request)) as { participantId?: unknown } | undefined;
+      const input = parseAnswer(body);
+      const result =
+        input && (await event().answer(parseParticipantId(body?.participantId), input));
+      return result ? json(result) : failure(400, "回答の形が正しくありません");
+    }
+
+    case "PUT config": {
+      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const body = await readJson(request);
+      if (body === undefined) return failure(400, "JSONとして読めません");
+      const result = await event().uploadConfig(body);
+      return json(result, result.ok ? 200 : result.details ? 400 : 409);
+    }
+
+    case "POST commands": {
+      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const command = parseCommand(await readJson(request));
+      if (!command) return failure(400, "操作の形が正しくありません");
+      const result = await event().command(command);
+      return json(result, result.ok ? 200 : 409);
+    }
+
+    default:
+      return failure(405, "method not allowed");
+  }
+}
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -12,24 +93,15 @@ export default {
     // 稼働中の版の確認。deploy.ymlがshaを今回のコミットと突き合わせる
     if (pathname === "/api/app-version") {
       const sha = (env as { APP_COMMIT_SHA?: string }).APP_COMMIT_SHA ?? null;
-      return Response.json(
-        { version: packageJson.version, sha },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+      return json({ version: packageJson.version, sha });
     }
 
-    const eventId = EVENT_SOCKET_PATH.exec(pathname)?.[1];
-    if (eventId !== undefined) {
-      if (!isValidEventId(eventId)) {
-        return new Response("invalid event id", { status: 400 });
-      }
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return new Response("websocket upgrade required", { status: 426 });
-      }
-      // 大会ID1つにつきDurable Object1つが担当する
-      return env.QUIZ_EVENT.getByName(eventId).fetch(request);
+    const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
+    if (eventId !== undefined && action !== undefined) {
+      if (!isValidEventId(eventId)) return failure(400, "invalid event id");
+      return handleEvent(request, env, eventId, action);
     }
 
-    return new Response("not found", { status: 404 });
+    return failure(404, "not found");
   },
 } satisfies ExportedHandler<Env>;

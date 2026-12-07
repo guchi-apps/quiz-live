@@ -13,6 +13,13 @@ npm-debug.log*
 /dist/
 /worker-configuration.d.ts
 
+# 画面用TypeScriptの出力（npm run build:client）
+/public/build/
+
+# 大会の設定。問題と正解を含むため、サンプル以外はコミットしない（リポジトリは公開）
+/events/*
+!/events/sample.json
+
 # env files（実シークレットはコミットしない。テンプレートのみ管理対象）
 .env*
 !.env.example

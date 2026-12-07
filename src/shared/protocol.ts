@@ -1,0 +1,191 @@
+/**
+ * サーバーと3画面（参加者・スクリーン・司会）がやりとりする型。型はここだけに置く。
+ *
+ * - 選択肢の番号は1始まり。`counts`は`counts[0]`が選択肢1の回答数
+ * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
+ * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
+ */
+import type { EventMode, Team, TiebreakQuestion } from "./config.js";
+
+export type Role = "player" | "screen" | "admin";
+
+export type Phase = "idle" | "question" | "closed" | "reveal" | "ranking";
+
+export interface TeamInfo {
+  name: string;
+  color: string;
+}
+
+/** 出題中・締め切り・正解発表のあいだ送る問題。正解は含まない。 */
+export interface QuestionView {
+  /** 出題のたびに増える通し番号。回答に添えて返す */
+  round: number;
+  /** 第何問か（1始まり） */
+  number: number;
+  total: number;
+  text: string;
+  choices: string[];
+  points: number;
+  seconds: number;
+  /** 締め切りまで回答を変更できるか */
+  allowChange: boolean;
+  /** 制限時間の残り */
+  remainingMs: number;
+  /** 猶予時間の残り。制限時間内は猶予時間の全体 */
+  graceRemainingMs: number;
+}
+
+export interface RevealView {
+  answer: number;
+  note: string | null;
+  counts: number[];
+}
+
+export interface RankingEntry {
+  rank: number;
+  nickname: string;
+  teamName: string | null;
+  score: number;
+  /** 正解した問題数 */
+  correct: number;
+}
+
+export interface TeamRankingEntry {
+  rank: number;
+  name: string;
+  color: string;
+  score: number;
+  members: number;
+}
+
+export interface RankingView {
+  entries: RankingEntry[];
+  /** 個人戦では`null` */
+  teams: TeamRankingEntry[] | null;
+  /** 全問の正解発表が済んでいれば`true`（途中経過は`false`） */
+  final: boolean;
+}
+
+interface BaseState {
+  phase: Phase;
+  /** 設定がアップロードされているか */
+  configured: boolean;
+  title: string;
+  mode: EventMode;
+  participantCount: number;
+  question: QuestionView | null;
+  /** `phase`が`reveal`のときだけ */
+  reveal: RevealView | null;
+  /** 参加者・スクリーンでは`phase`が`ranking`のときだけ */
+  ranking: RankingView | null;
+}
+
+export interface PlayerSelf {
+  nickname: string;
+  team: TeamInfo | null;
+  /** 今の問題に記録されている回答 */
+  answer: number | null;
+  /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る */
+  standing: { rank: number; total: number; score: number; correct: number } | null;
+}
+
+export interface PlayerState extends BaseState {
+  role: "player";
+  /** 参加者IDが未登録・無効なら`null`（登録画面を出す） */
+  me: PlayerSelf | null;
+}
+
+export interface ScreenState extends BaseState {
+  role: "screen";
+  /** 参加用のQRコードに使う */
+  teams: Team[];
+  /** 今の問題の回答数 */
+  answeredCount: number;
+}
+
+export interface AdminQuestion {
+  number: number;
+  text: string;
+  choices: string[];
+  answer: number;
+  points: number;
+  seconds: number;
+  note: string | null;
+  answeredCount: number;
+  asked: boolean;
+  revealed: boolean;
+}
+
+export interface AdminState extends BaseState {
+  role: "admin";
+  teams: Team[];
+  /** つながっている画面の数 */
+  connections: Record<Role, number>;
+  answeredCount: number;
+  /** 今の問題の正解と、選択肢ごとの回答数 */
+  current: { answer: number; counts: number[] } | null;
+  /** 今の問題で最後に回答を受け付けてからの時間 */
+  lastAnswerAgoMs: number | null;
+  /** 現在の順位（状態によらず送る） */
+  ranking: RankingView;
+  questions: AdminQuestion[];
+  tiebreakQuestions: TiebreakQuestion[];
+}
+
+export type EventState = PlayerState | ScreenState | AdminState;
+
+/**
+ * 回答の返事。
+ * - `accepted`: 記録した（同じ`answerId`の送り直しもこれになる）
+ * - `already`: 先に別の回答が記録されている（変更不可の大会）
+ * - `closed`: 受付時間外。または出し直し・リセットで`round`が古い
+ * - `unknown`: 参加者IDが無効
+ */
+export type AnswerStatus = "accepted" | "already" | "closed" | "unknown";
+
+export interface AnswerResult {
+  answerId: string;
+  round: number;
+  status: AnswerStatus;
+  /** サーバーに記録されている選択肢 */
+  choice: number | null;
+}
+
+export interface AnswerInput {
+  /** 端末で作る一意のID。届くまで同じIDで送り直す */
+  answerId: string;
+  round: number;
+  choice: number;
+}
+
+/**
+ * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
+ * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
+ * これとは別に、生存確認の文字列`ping`には`pong`が返る。
+ */
+export type ClientMessage =
+  | { type: "hello"; participantId: string | null }
+  | { type: "auth"; key: string }
+  | ({ type: "answer" } & AnswerInput);
+
+export type ServerMessage =
+  | { type: "state"; state: EventState }
+  | { type: "answerResult"; result: AnswerResult }
+  | { type: "error"; code: "unauthorized" | "bad_message" };
+
+/** 管理キーが違うときにサーバーがソケットを閉じるコード */
+export const CLOSE_UNAUTHORIZED = 4401;
+
+/** `POST /api/events/<大会ID>/commands`（管理キーが必要） */
+export type AdminCommand =
+  /** `number`を省くと次の問題 */
+  | { type: "open"; number?: number }
+  | { type: "close" }
+  | { type: "reveal" }
+  | { type: "ranking" }
+  | { type: "idle" }
+  | { type: "resetAnswers" }
+  | { type: "resetAll" };
+
+/** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
+export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

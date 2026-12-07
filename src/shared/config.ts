@@ -1,0 +1,237 @@
+/**
+ * 大会の設定（JSON）の型と形式チェック。
+ * サーバーのアップロード受付と、司会用画面の両方から使えるように依存を持たない。
+ *
+ * 選択肢の番号は、設定・通信・保存のすべてで **1始まり**（1 = 最初の選択肢）。
+ */
+
+export type EventMode = "individual" | "team";
+export type TeamScoring = "average" | "sum";
+export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
+
+export interface Team {
+  code: string;
+  name: string;
+  /** `#rrggbb` */
+  color: string;
+}
+
+export interface Question {
+  q: string;
+  /** 2〜4個 */
+  choices: string[];
+  /** 正解の番号（1始まり） */
+  answer: number;
+  points: number;
+  seconds: number;
+  note: string | null;
+}
+
+export interface TiebreakQuestion {
+  q: string;
+  answer: number;
+  unit: string | null;
+}
+
+export interface EventConfig {
+  title: string;
+  mode: EventMode;
+  teams: Team[];
+  teamScoring: TeamScoring;
+  defaultSeconds: number;
+  graceSeconds: number;
+  allowChange: boolean;
+  rankingSize: number;
+  tiebreak: Tiebreak;
+  questions: Question[];
+  tiebreakQuestions: TiebreakQuestion[];
+}
+
+export type ConfigResult =
+  | { ok: true; config: EventConfig }
+  | { ok: false; errors: string[] };
+
+type Json = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** 入力を検査し、省略された項目に初期値を入れて返す。誤りはまとめて返す。 */
+export function parseConfig(input: unknown): ConfigResult {
+  const errors: string[] = [];
+
+  if (!isObject(input)) return { ok: false, errors: ["設定はオブジェクトで書いてください"] };
+
+  /** 書き間違い（`allowChanges`など）が初期値で黙って通らないようにする */
+  const knownKeys = (value: Json, path: string, keys: string[]) => {
+    for (const key of Object.keys(value)) {
+      if (!keys.includes(key)) errors.push(`${path}${key}: 使えない項目です`);
+    }
+  };
+
+  const text = (value: unknown, path: string, max: number): string => {
+    if (typeof value !== "string" || value.trim() === "" || value.length > max) {
+      errors.push(`${path}: 1〜${max}文字の文字列にしてください`);
+      return "";
+    }
+    return value;
+  };
+
+  const optionalText = (value: unknown, path: string, max: number): string | null =>
+    value === undefined || value === null || value === "" ? null : text(value, path, max);
+
+  const integer = (
+    value: unknown,
+    path: string,
+    min: number,
+    max: number,
+    fallback?: number,
+  ): number => {
+    if (value === undefined && fallback !== undefined) return fallback;
+    if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+      errors.push(`${path}: ${min}〜${max}の整数にしてください`);
+      return fallback ?? min;
+    }
+    return value as number;
+  };
+
+  const oneOf = <T extends string>(value: unknown, path: string, options: T[]): T => {
+    const first = options[0] as T;
+    if (value === undefined) return first;
+    if (!options.includes(value as T)) {
+      errors.push(`${path}: ${options.join(" / ")} のどれかにしてください`);
+      return first;
+    }
+    return value as T;
+  };
+
+  const list = (value: unknown, path: string, min: number, max: number): unknown[] => {
+    if (!Array.isArray(value) || value.length < min || value.length > max) {
+      errors.push(`${path}: ${min}〜${max}件の配列にしてください`);
+      return [];
+    }
+    return value;
+  };
+
+  const objects = <T>(
+    values: unknown[],
+    path: string,
+    build: (value: Json, path: string) => T,
+  ): T[] =>
+    values.flatMap((value, index) => {
+      const itemPath = `${path}[${index + 1}]`;
+      if (!isObject(value)) {
+        errors.push(`${itemPath}: オブジェクトにしてください`);
+        return [];
+      }
+      return [build(value, itemPath)];
+    });
+
+  knownKeys(input, "", [
+    "title",
+    "mode",
+    "teams",
+    "teamScoring",
+    "defaultSeconds",
+    "graceSeconds",
+    "allowChange",
+    "rankingSize",
+    "tiebreak",
+    "questions",
+    "tiebreakQuestions",
+  ]);
+
+  const mode = oneOf<EventMode>(input.mode, "mode", ["individual", "team"]);
+  const defaultSeconds = integer(input.defaultSeconds, "defaultSeconds", 1, 600, 15);
+
+  const teams =
+    mode === "team"
+      ? objects(list(input.teams, "teams", 2, 50), "teams", (team, path) => {
+          knownKeys(team, `${path}.`, ["code", "name", "color"]);
+          const code = typeof team.code === "string" ? team.code : "";
+          if (!/^[a-z0-9-]{1,16}$/.test(code)) {
+            errors.push(`${path}.code: 英小文字・数字・ハイフンの1〜16文字にしてください`);
+          }
+          const color = typeof team.color === "string" ? team.color : "";
+          if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+            errors.push(`${path}.color: #rrggbb の形にしてください`);
+          }
+          return { code, name: text(team.name, `${path}.name`, 40), color };
+        })
+      : [];
+  if (new Set(teams.map((team) => team.code)).size !== teams.length) {
+    errors.push("teams: code が重複しています");
+  }
+
+  if (input.allowChange !== undefined && typeof input.allowChange !== "boolean") {
+    errors.push("allowChange: true か false にしてください");
+  }
+
+  let tiebreak: Tiebreak = { type: "numeric", upToRank: 3 };
+  if (input.tiebreak === "none") {
+    tiebreak = { type: "none" };
+  } else if (input.tiebreak !== undefined) {
+    if (!isObject(input.tiebreak)) {
+      errors.push("tiebreak: オブジェクトにしてください");
+    } else if (oneOf(input.tiebreak.type, "tiebreak.type", ["numeric", "none"]) === "none") {
+      tiebreak = { type: "none" };
+    } else {
+      knownKeys(input.tiebreak, "tiebreak.", ["type", "upToRank"]);
+      tiebreak = {
+        type: "numeric",
+        upToRank: integer(input.tiebreak.upToRank, "tiebreak.upToRank", 1, 100, 3),
+      };
+    }
+  }
+
+  const questions = objects(
+    list(input.questions, "questions", 1, 200),
+    "questions",
+    (question, path): Question => {
+      knownKeys(question, `${path}.`, ["q", "choices", "answer", "points", "seconds", "note"]);
+      const choices = list(question.choices, `${path}.choices`, 2, 4).map((choice, index) =>
+        text(choice, `${path}.choices[${index + 1}]`, 100),
+      );
+      return {
+        q: text(question.q, `${path}.q`, 500),
+        choices,
+        answer: integer(question.answer, `${path}.answer`, 1, choices.length || 4),
+        points: integer(question.points, `${path}.points`, 1, 100, 1),
+        seconds: integer(question.seconds, `${path}.seconds`, 1, 600, defaultSeconds),
+        note: optionalText(question.note, `${path}.note`, 500),
+      };
+    },
+  );
+
+  const tiebreakQuestions = objects(
+    list(input.tiebreakQuestions ?? [], "tiebreakQuestions", 0, 20),
+    "tiebreakQuestions",
+    (question, path): TiebreakQuestion => {
+      knownKeys(question, `${path}.`, ["q", "answer", "unit"]);
+      if (!Number.isFinite(question.answer)) {
+        errors.push(`${path}.answer: 数値にしてください`);
+      }
+      return {
+        q: text(question.q, `${path}.q`, 500),
+        answer: question.answer as number,
+        unit: optionalText(question.unit, `${path}.unit`, 20),
+      };
+    },
+  );
+
+  const config: EventConfig = {
+    title: text(input.title, "title", 100),
+    mode,
+    teams,
+    teamScoring: oneOf<TeamScoring>(input.teamScoring, "teamScoring", ["average", "sum"]),
+    defaultSeconds,
+    graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
+    allowChange: input.allowChange === true,
+    rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
+    tiebreak,
+    questions,
+    tiebreakQuestions,
+  };
+
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, config };
+}

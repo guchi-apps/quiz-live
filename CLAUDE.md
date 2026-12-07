@@ -50,6 +50,10 @@ npm run build:ci
 - PRのプレビューは `wrangler preview` を使う。**バージョンのpreview URL（`wrangler versions upload`）は
   Durable ObjectsのあるWorkerでは発行されない**
 - `compatibility_date` は、テストが使うworkerdが対応する日付より後にしない
+- メッセージの型は `src/shared/protocol.ts` にだけ置く。選択肢の番号は1始まり
+- 画面（`src/client/`）は `tsc` で `public/build/` へそのまま出力する。**`src/client/`・`src/shared/` の
+  相対importには拡張子 `.js` を付ける**（付けないとブラウザで読み込めない）。出力は
+  `wrangler.jsonc` の `build.command` が行う（`dev`・`deploy`・`preview`・`types` で走る）
 
 ## 依存関係の追加
 
