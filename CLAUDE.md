@@ -156,6 +156,7 @@ issue-deckの画面（設定＞フリート運用）から配られる。**calle
 自動レビュー・自動修復のcallerも置いている:
 
 - `claude-review-develop.yml` … `develop`宛PRの自動レビューと、低リスクPRの自動マージ
+  （`merge-policy: strict`。「自動マージ不可カテゴリ」に当たるPRは自動マージしない）
 - `claude-review-fix.yml` … 自動レビューの指摘の自動修正
 - `claude-ci-fix.yml`・`claude-conflict-resolve.yml` … CI失敗・コンフリクトの自動修復
 - `claude-pr-repair.yml` … 対応Issueの無いPR（バンプPR・リリースPR）の修復（手動起動）
