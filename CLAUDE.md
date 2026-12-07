@@ -144,7 +144,9 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 - `deploy.yml` … `main`へのpushで本番へ配り、タグとGitHub Releaseを作る
 - `preview.yml` … `develop`宛PRごとのプレビュー
 - `issue-labels.yml` … 進捗の状態遷移をイベント駆動で報告する
-- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成
+- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成（旧方式の公開）
+- `release-flow-version.yml` … 新方式の公開（issue-deckの公開画面の「公開する」）の版上げ。
+  ファイル名・`run-name`・入力名はissue-deckとの対応なので変えない。版の上げ方は上の旧方式と揃える
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**
 - `sync-secrets.yml` … 1Passwordから`.github/secrets-manifest.tsv`のとおりに同期する
 
@@ -161,6 +163,15 @@ issue-deckの画面（設定＞フリート運用）から配られる。**calle
 - `claude-ci-fix.yml`・`claude-conflict-resolve.yml` … CI失敗・コンフリクトの自動修復
 - `claude-pr-repair.yml` … 対応Issueの無いPR（バンプPR・リリースPR）の修復（手動起動）
 - `deploy-retry.yml` … 本番デプロイの失敗を1回だけ再実行
+
+## 前の版へ戻すデプロイ
+
+`deploy.yml`は`rollback_ref`（戻す先のタグ）を指定した手動起動で前の版を配る。issue-deckの戻し判定は
+`prisma/migrations/`しか見ないため、**戻せない版は`deploy.yml`側で止める**。
+
+- Durable Objectsの`migrations`（`wrangler.jsonc`）が`main`と違う版へは戻さない
+- **SQLiteのスキーマ変更（`src/`内のSQL）は自動では検出できない。** 前の版のコードでも読み書きできる
+  形（列・テーブルの追加）で変える。それができない変更を入れる公開では、戻す選択肢を使わない
 
 ## リポジトリ設定（ファイルでは管理できないもの）
 
