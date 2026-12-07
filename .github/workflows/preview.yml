@@ -54,7 +54,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           OUTPUT=$(npx wrangler preview --name "$PREVIEW_NAME" --var "APP_COMMIT_SHA:${HEAD_SHA}" --json)
-          URL=$(printf '%s' "$OUTPUT" | jq -er '.preview.urls[0]')
+          # --json でもJSONの前に案内の行が出ることがあるため、"{" で始まる行以降を読む
+          if ! URL=$(printf '%s\n' "$OUTPUT" | sed -n '/^{/,$p' | jq -er '.preview.urls[0]'); then
+            printf '%s\n' "$OUTPUT"
+            echo "::error::プレビューのURLを読み取れませんでした"
+            exit 1
+          fi
           BODY="プレビュー: ${URL} （${HEAD_SHA:0:7}）"
           echo "$BODY" >> "$GITHUB_STEP_SUMMARY"
           gh pr comment "$PR_URL" --edit-last --create-if-none --body "$BODY"
