@@ -1,0 +1,71 @@
+name: Preview
+
+# PRごとのプレビュー（Worker Previews）。Durable ObjectsのあるWorkerではバージョンの
+# preview URLが発行されないため、`wrangler preview`を使う。プレビューは本番と別の
+# Durable Objectsの保存先を持ち、PRを閉じると消える。
+#
+# プレビューのURLは誰でも開ける。本番のADMIN_KEYは渡さない。
+# フォークからのPRとDependabotのPRはsecretを読めないため対象外。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: プレビューを作成する
+        if: github.event.action != 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          OUTPUT=$(npx wrangler preview --name "$PREVIEW_NAME" --var "APP_COMMIT_SHA:${HEAD_SHA}" --json)
+          # --json でもJSONの前に案内の行が出ることがあるため、"{" で始まる行以降を読む
+          if ! URL=$(printf '%s\n' "$OUTPUT" | sed -n '/^{/,$p' | jq -er '.preview.urls[0]'); then
+            printf '%s\n' "$OUTPUT"
+            echo "::error::プレビューのURLを読み取れませんでした"
+            exit 1
+          fi
+          BODY="プレビュー: ${URL} （${HEAD_SHA:0:7}）"
+          echo "$BODY" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR_URL" --edit-last --create-if-none --body "$BODY"
+
+      - name: プレビューを削除する
+        if: github.event.action == 'closed'
+        # 作成に失敗したPRには消す対象が無い
+        continue-on-error: true
+        run: npx wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation

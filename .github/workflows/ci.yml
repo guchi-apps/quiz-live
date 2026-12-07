@@ -1,0 +1,68 @@
+name: CI
+
+# ワークフロー名（CI）と`push: branches: [develop]`は変えないこと。claude-conflict-resolve.ymlが
+# このrunを「developへのpush」の代理通知として購読する（guchi-apps/issue-deck#1330）。
+# 検証コマンドを増やしたら、このジョブとdeploy.ymlの両方に足す。
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ジョブ名は他のguchi-appsリポジトリの必須チェック名にそろえている
+  lint-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build:ci
+
+  notify:
+    needs: [lint-and-build]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Discord に異常を通知
+        # 失敗・異常だけ送る（成功・キャンセルはスクリプトが送らない。guchi-apps/issue-deck#5057）。
+        continue-on-error: true
+        env:
+          DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+          NOTIFY_APP: quiz-live
+          NOTIFY_KIND: CI
+          NOTIFY_STATUS: ${{ needs.lint-and-build.result }}
+          NOTIFY_JOB: lint-and-build
+        run: bash .github/scripts/discord-alert.sh
