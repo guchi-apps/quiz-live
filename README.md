@@ -65,9 +65,10 @@ npm run build:ci    # wrangler deploy --dry-run
 
 - 新方式で本番反映に失敗したときは、公開画面で「前の版へ戻す」を選べる（`deploy.yml` を戻す先のタグで
   起動する）。Durable Objectsの `migrations` が現在の `main` と違う版へは戻せず、実行が失敗する
-- GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`。対応表は
-  `.github/secrets-manifest.tsv`、値の正は1Password
+- GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`／`PREVIEW_ADMIN_KEY`。
+  対応表は `.github/secrets-manifest.tsv`、値の正は1Password
 - `ADMIN_KEY` はデプロイのたびにWorkerのSecretとして登録される
 - リポジトリはパブリックなので、接続先などの構成情報もvariableではなくsecretに置く
-- プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。URLは誰でも開けるため、
-  本番の `ADMIN_KEY` は渡していない。フォークからのPRには作られない
+- プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
+- プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
+  URLは誰でも開けるため、本番の `ADMIN_KEY` は渡していない
