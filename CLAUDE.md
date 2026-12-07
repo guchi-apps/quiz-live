@@ -153,6 +153,17 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 issue-deckの画面（設定＞フリート運用）から配られる。**callerに書ける`with:`は、参照している
 タグ時点の再利用ワークフローが持つ入力だけ。**
 
-自動修復系（`claude-ci-fix.yml`・`claude-conflict-resolve.yml`・`claude-pr-repair.yml`・
-`claude-review-develop.yml`・`claude-review-fix.yml`・`deploy-retry.yml`）はまだ置かれていない。
-issue-deckの画面（設定＞フリート運用）から配れる。
+自動レビュー・自動修復のcallerも置いている:
+
+- `claude-review-develop.yml` … `develop`宛PRの自動レビューと、低リスクPRの自動マージ
+  （`merge-policy: strict`。「自動マージ不可カテゴリ」に当たるPRは自動マージしない）
+- `claude-review-fix.yml` … 自動レビューの指摘の自動修正
+- `claude-ci-fix.yml`・`claude-conflict-resolve.yml` … CI失敗・コンフリクトの自動修復
+- `claude-pr-repair.yml` … 対応Issueの無いPR（バンプPR・リリースPR）の修復（手動起動）
+- `deploy-retry.yml` … 本番デプロイの失敗を1回だけ再実行
+
+## リポジトリ設定（ファイルでは管理できないもの）
+
+- 「Allow auto-merge」と「マージ後にブランチを自動削除」を有効にしている
+- `develop`・`main`は`lint-and-build`を必須チェックにしている（管理者は強制対象外）。
+  **`ci.yml`のジョブ名を変えるときはブランチ保護も直す**（直さないとPRがマージできなくなる）

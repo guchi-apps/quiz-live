@@ -1,0 +1,88 @@
+name: Claude Code Review (develop向けPR)
+
+# develop向けPRの作成・更新時に、機械的リスク判定・Claude Codeによる自動レビュー・
+# 低リスクPRの自動マージを行うワークフローの、本リポジトリ側のトリガー定義。ジョブ本体は
+# 持たず、issue-deckの再利用可能ワークフローを参照する
+# （guchi-apps/issue-deck#1078・#1090）。
+#
+# **issue-deckのフリート配布用の雛形（workflows/v58）から手で置いた**（#12。参照元にする修復callerが
+# 無いリポジトリには画面から配れないため）。
+# （guchi-apps/issue-deck#1475）。このリポジトリ固有のリスクパスは
+# `wrangler.jsonc`だけを足している。認証・暗号化のように**パス名から判別できない領域**がある場合は、
+# issue-deck本体やdayspanのcallerを参考に`risk-paths`へ後から足す
+# （例: `^src/(proxy\.ts$|lib/(supabase|crypto)/)`）。
+#
+# 内蔵パターン（`.github/workflows/**`・`.env*`・`.shared-context/**`・
+# `prisma/migrations/**`・`**/auth/**`）は再利用ワークフロー側が常に判定するため書かない。
+# **入力はリスクを追加できるが削減はできない。**
+#
+# 変更カテゴリ（DBマイグレーション・ワークフロー・`.env`・認証・依存のメジャー更新）で
+# developへのマージを止めるかどうかは`merge-policy`で切り替えられる
+# （guchi-apps/issue-deck#2775）。**既定は`relaxed`＝止めない**で、callerを持つ全リポジトリに
+# 一律で効く（guchi-apps/issue-deck#2790）。`develop`はリリース前の統合先で、本番へ出るには
+# `develop`→`main`のリリースPR（自動マージ不可カテゴリのまま・人がマージする）をもう1回通るため。
+# **止めるのをやめるだけで、レビューは従来どおり実行する。** カテゴリで止めたいリポジトリだけが
+# `with:`へ`merge-policy: strict`と書く（オプトアウト）。このリポジトリは`strict`にしている。
+#
+# **`merge-policy`を書けるのは、この入力が入ったタグ（`workflows/v31`の次に切ったもの）以降を
+# 参照している場合だけ。** それより前のタグにはこの入力が存在せず、書くと未定義入力で
+# ワークフローが起動しなくなる。
+#
+# 参照はタグ固定にする。@developを参照するとissue-deck側の不具合が即座に波及するため。
+#
+# トリガー(`on:`)はジョブ本体と違って各リポジトリのcallerが持つコピーなので、issue-deck側で
+# 直しても波及しない（guchi-apps/issue-deck#1366）。
+#
+# **自動マージには`develop`のブランチ保護（必須ステータスチェック）が要る。** 保護が無いと
+# `gh pr merge --auto`が「既にマージ可能」として断られ、auto-merge-fallbackが毎回
+# `00.check-user`を付けるだけで終わる。配布時に画面側が保護まで作る
+# （guchi-apps/issue-deck#1475）。
+#
+# concurrency: develop向けPRへのpush(synchronize)のたびに起動するため、実装エージェントが
+# 同一PRへ連続してpushすると古いpush分のClaude Code呼び出しがそのまま走り切る（#818）。
+# 新しいpushが来たら古い実行を丸ごとキャンセルする。呼び出し元のワークフローレベルに置く
+# ことで、呼び出し先のジョブも一緒にキャンセルされる。
+concurrency:
+  group: claude-review-develop-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - develop
+
+jobs:
+  review:
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-claude-review-develop.yml@workflows/v58
+    with:
+      # 内蔵パターンでは拾えないもののうち、**どのリポジトリにも共通で置けるぶん**だけ。
+      #
+      # - `.env.tpl`は内蔵の`.env*`（`(^|/)\.env`）に当たらない
+      #   （`.github/deploy.env.tpl`のようにファイル名の途中に現れるため）
+      # - デプロイ資材のディレクトリ名は`deploy/`と`deployment/`に割れている（myroom）
+      # - **`dependency-check`はルートの`package.json`しか見ない。** ルートに置いていない
+      #   リポジトリ（signalyは`backend/requirements.txt`だけ、myroomはルートが空スタブで
+      #   実体が`frontend/package.json`・`requirements.txt`）では依存の更新が一度も
+      #   リスク判定されないため、依存ファイルのパスで補う
+      #
+      # `wrangler.jsonc`はこのリポジトリ固有（bindings・migrationsなど本番の構成）
+      risk-paths: |
+        ^deploy(ment)?/|\.env\.tpl$ :: 本番環境設定の変更 (deploy/**, deployment/**, **/*.env.tpl)
+        ^\.github/secrets-manifest\.tsv$ :: シークレット定義の変更 (.github/secrets-manifest.tsv)
+        (^|/)requirements[^/]*\.txt$|(^|/)pyproject\.toml$|(^|/)Pipfile$ :: 依存関係の変更 (requirements*.txt, pyproject.toml, Pipfile)
+        /package\.json$ :: ルート以外の依存関係の変更 (frontend/package.json など。dependency-checkはルートしか見ない)
+        ^wrangler\.jsonc$ :: 本番環境設定の変更 (wrangler.jsonc)
+      # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
+      # 古いプロンプトが使われる。
+      # CLAUDE.mdの「自動マージ不可カテゴリ」（認証・DB・ワークフロー・本番設定など）は
+      # developへの自動マージでも人の確認を挟む（既定のrelaxedは止めない）
+      merge-policy: strict
+      prompts-ref: workflows/v58
+    secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
