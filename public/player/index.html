@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>クイズに参加</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0 auto; max-width: 28rem; padding: 4rem 16px 24px; font-family: system-ui, sans-serif; text-align: center; }
+      [hidden] { display: none !important; }
+      form { display: grid; gap: 12px; text-align: left; }
+      label { display: grid; gap: 4px; }
+      input, button { font: inherit; font-size: 1.125rem; padding: 12px; border-radius: 8px; border: 1px solid GrayText; }
+      button { cursor: pointer; }
+      button[type="submit"], #code-ok { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: bold; }
+      button.link { background: none; border: none; text-decoration: underline; color: LinkText; }
+      #badge { position: fixed; top: 8px; right: 8px; font-size: 0.875rem; padding: 6px 10px; }
+      .code { font-size: min(4.5rem, 15vw); font-weight: bold; letter-spacing: 0.1em; margin: 8px 0; font-variant-numeric: tabular-nums; }
+      #error { color: #dc2626; font-weight: bold; }
+      #team { display: inline-block; padding: 4px 12px; border-radius: 999px; border: 3px solid; }
+      #status { color: GrayText; font-size: 0.875rem; }
+    </style>
+  </head>
+  <body>
+    <button id="badge" type="button" hidden></button>
+    <h1 id="title">クイズに参加</h1>
+
+    <section id="message-view">
+      <p id="message">接続中…</p>
+    </section>
+
+    <section id="register-view" hidden>
+      <form id="register-form">
+        <label>
+          ニックネーム（16文字まで）
+          <input name="nickname" autocomplete="nickname" maxlength="32" required />
+        </label>
+        <button type="submit">参加する</button>
+      </form>
+    </section>
+
+    <section id="recover-view" hidden>
+      <form id="recover-form">
+        <label>
+          ニックネーム
+          <input name="nickname" autocomplete="nickname" maxlength="32" required />
+        </label>
+        <label>
+          復帰コード（6桁の数字）
+          <input name="code" inputmode="numeric" autocomplete="off" maxlength="6" required />
+        </label>
+        <button type="submit">続きから参加する</button>
+      </form>
+    </section>
+
+    <p id="error" role="alert"></p>
+    <button id="switch" class="link" type="button" hidden></button>
+
+    <section id="code-view" hidden>
+      <p>あなたの復帰コード</p>
+      <p class="code" id="code"></p>
+      <p>画面が戻らなくなったときに、ニックネームと一緒に使います。<br />スクリーンショットを撮っておくと安心です。</p>
+      <button id="code-ok" type="button">閉じる</button>
+    </section>
+
+    <section id="joined-view" hidden>
+      <p><strong id="nickname"></strong> さん</p>
+      <p><span id="team" hidden></span></p>
+      <p>参加を受け付けました。スクリーンを見て、そのままお待ちください。</p>
+      <p>参加者 <span id="count"></span>人</p>
+    </section>
+
+    <p id="status" role="status"></p>
+    <noscript>このページを使うにはJavaScriptを有効にしてください。</noscript>
+    <script type="module" src="/build/client/player/main.js"></script>
+  </body>
+</html>

@@ -97,7 +97,10 @@ export interface Connection {
   readonly pendingAnswer: AnswerInput | null;
   /** 回答を送る。返事が来るまで送り直し、前の返事待ちは置き換える */
   answer(round: number, choice: number): AnswerInput;
-  /** 参加者IDが変わったときに、状態を取り直す */
+  /**
+   * 状態を取り直す。参加者IDを変えるときには使わず、`close()`して作り直す
+   * （前のIDに向けた配信が後から届く）
+   */
   refresh(): void;
   /** 画面の復帰や回線の復帰で呼ぶと、待たずに接続し直す・生存を確かめる */
   wake(): void;
