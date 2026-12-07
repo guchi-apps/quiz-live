@@ -33,6 +33,9 @@ jobs:
     uses: guchi-apps/issue-deck/.github/workflows/reusable-deploy-retry.yml@workflows/v58
     with:
       app-name: quiz-live
+      # deploy.ymlのジョブ名に合わせる。tagは同じコミットなら再実行しても安全で、
+      # ここが失敗するとdeployは走らない
+      retryable-jobs: tag,deploy
     secrets: inherit
     permissions:
       actions: write
