@@ -6,7 +6,7 @@
 - 公開URL: `https://quiz-live.<アカウントのサブドメイン>.workers.dev`
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
-いまは土台だけで、画面は大会のDurable ObjectへつながるWebSocketの接続確認のみ。
+いまは進行の仕組みと回答の受付までで、画面は接続と進行状態を表示する確認用の1枚のみ。
 
 ## 手元で動かす
 
@@ -18,14 +18,24 @@ npm run dev
 ```
 
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
+- 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる
 - 管理キーを使う機能を試すときは `.dev.vars.example` を `.dev.vars` にコピーして値を入れる
 
+司会用画面ができるまでは、次のように操作する（`<管理キー>` は `.dev.vars` の値）。
+
+```bash
+curl -X PUT http://localhost:8787/api/events/demo/config \
+  -H 'Authorization: Bearer <管理キー>' --data-binary @events/sample.json
+curl -X POST http://localhost:8787/api/events/demo/commands \
+  -H 'Authorization: Bearer <管理キー>' --data '{"type":"open"}'
+```
+
 ## 検証
 
 ```bash
-npm run typecheck   # wrangler types で型を生成してから tsc
+npm run typecheck   # wrangler types で型を生成してから tsc（サーバーと画面の2回）
 npm test            # vitest（workerd上で実行。固定ポートを使わない）
 npm run build:ci    # wrangler deploy --dry-run
 ```
@@ -35,15 +45,15 @@ npm run build:ci    # wrangler deploy --dry-run
 | パス | 内容 |
 |---|---|
 | `src/index.ts` | Worker。`/api/*` を処理する |
-| `src/quiz-event.ts` | 大会1つを担当するDurable Object（SQLite・Hibernation API） |
+| `src/server/` | 大会1つを担当するDurable Object（SQLite・Hibernation API）と集計 |
+| `src/shared/` | サーバーと画面で共有する型・大会の設定の形式チェック |
+| `src/client/` | 画面用のTypeScript |
+| `events/sample.json` | サンプルの大会の設定。本番の設定はコミットしない |
 | `public/` | 静的ファイル。Workerを起動せずに配信される |
 | `test/` | テスト |
 | `wrangler.jsonc` | Workerの設定 |
 
-| API | 内容 |
-|---|---|
-| `GET /api/events/<大会ID>/ws` | 大会のWebSocket。接続直後に `hello` を受け取る。`ping` を送ると `pong` が返る |
-| `GET /api/app-version` | 稼働中の版とコミット |
+APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 
 大会IDは英小文字・数字・ハイフンの1〜32文字。
 

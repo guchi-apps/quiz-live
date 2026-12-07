@@ -7,6 +7,8 @@
   "workers_dev": true,
   "send_metrics": false,
   "observability": { "enabled": true },
+  // 画面用のTypeScriptを public/build/ へ出力してから配る（dev・deploy・previewで実行される）
+  "build": { "command": "npm run build:client", "watch_dir": "src" },
   // 静的ファイルの配信はWorkerを起動せず、無料枠のリクエスト数にも数えられない。
   // Workerを先に通すのは /api/* だけにする
   "assets": {

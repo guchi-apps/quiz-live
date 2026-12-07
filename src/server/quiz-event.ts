@@ -1,0 +1,519 @@
+import { DurableObject } from "cloudflare:workers";
+import { parseConfig, type EventConfig } from "../shared/config";
+import {
+  CLOSE_UNAUTHORIZED,
+  type AdminCommand,
+  type AnswerInput,
+  type AnswerResult,
+  type AnswerStatus,
+  type ApiResult,
+  type EventState,
+  type Role,
+  type ServerMessage,
+} from "../shared/protocol";
+import { isAdminKey } from "./auth";
+import { isRole, parseAnswer, parseParticipantId } from "./input";
+import { computeStandings } from "./scoring";
+import { Throttle } from "./throttle";
+import { buildState, type Participant, type Progress, type Snapshot } from "./views";
+
+/** 回答数などの更新を送る間隔の下限 */
+const COUNTS_INTERVAL_MS = 500;
+/** 待機中の参加者へ、参加者数の更新を送る間隔の下限 */
+const LOBBY_INTERVAL_MS = 3000;
+/** 管理キーの照合が済んでいない司会ソケットを、同時に持てる数 */
+const MAX_PENDING_ADMIN_SOCKETS = 5;
+
+const INITIAL_PROGRESS: Progress = {
+  phase: "idle",
+  number: null,
+  round: 0,
+  startedAt: 0,
+  deadline: 0,
+  lastAnswerAt: null,
+  asked: [],
+  revealed: [],
+};
+
+/** ソケットに添付する情報。休止しても残る */
+interface Attachment {
+  role: Role;
+  /** `hello`・`auth`が済んでいて、状態を送ってよい */
+  ready: boolean;
+  participantId: string | null;
+  connectedAt: number;
+}
+
+/** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
+interface Data {
+  participants: Map<string, Participant>;
+  /** 問題の番号 → 参加者ID → 選択肢 */
+  answers: Map<number, Map<string, number>>;
+}
+
+const fail = (error: string, details?: string[]): ApiResult => ({ ok: false, error, details });
+
+/**
+ * 大会1つを担当するDurable Object。進行の状態・参加者・回答を持ち、全画面へ配る。
+ *
+ * WebSocketはHibernation API（`ctx.acceptWebSocket`）で受ける。`server.accept()`と
+ * `addEventListener`で受けると、接続がある間ずっと実行時間が課金される。
+ * 休止から戻るとメモリ上の値は消えるため、残したい状態はSQLiteかソケットの添付に置く。
+ */
+export class QuizEvent extends DurableObject<Env> {
+  private cache: Data | null = null;
+  private readonly liveCounts = new Throttle(COUNTS_INTERVAL_MS, () =>
+    this.broadcast(["screen", "admin"]),
+  );
+  private readonly lobbyCounts = new Throttle(LOBBY_INTERVAL_MS, () => {
+    if (this.progress().phase === "idle") this.broadcast(["player"]);
+  });
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // 生存確認はDurable Objectを起こさずに返す
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    // 前の版へ戻しても読み書きできるように、以後の変更は列・テーブルの追加に限る
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS participants (
+        id TEXT PRIMARY KEY,
+        nickname TEXT NOT NULL,
+        team_code TEXT,
+        recovery_hash TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS answers (
+        participant_id TEXT NOT NULL,
+        question INTEGER NOT NULL,
+        choice INTEGER NOT NULL,
+        received_at INTEGER NOT NULL,
+        PRIMARY KEY (participant_id, question)
+      );
+      -- 記録した回答のID。送り直しや、遅れて届いた古い回答を二重に扱わないために持つ
+      CREATE TABLE IF NOT EXISTS answer_ids (
+        participant_id TEXT NOT NULL,
+        answer_id TEXT NOT NULL,
+        question INTEGER NOT NULL,
+        round INTEGER NOT NULL,
+        choice INTEGER NOT NULL,
+        PRIMARY KEY (participant_id, answer_id)
+      );
+    `);
+  }
+
+  // ---- Workerから呼ぶ操作（RPC） ----
+
+  /**
+   * 参加者を追加する。参加登録のAPI（ニックネームの検査・復帰コードの発行）は#3で作る。
+   * 復帰コードはそのまま渡さず、照合用のハッシュにして渡す。
+   */
+  addParticipant(input: {
+    nickname: string;
+    teamCode: string | null;
+    recoveryHash: string;
+  }): string {
+    const id = crypto.randomUUID();
+    this.ctx.storage.sql.exec(
+      "INSERT INTO participants (id, nickname, team_code, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+      id,
+      input.nickname,
+      input.teamCode,
+      input.recoveryHash,
+      Date.now(),
+    );
+    this.cache?.participants.set(id, {
+      id,
+      nickname: input.nickname,
+      teamCode: input.teamCode,
+    });
+    this.liveCounts.request();
+    this.lobbyCounts.request();
+    return id;
+  }
+
+  uploadConfig(input: unknown): ApiResult {
+    const parsed = parseConfig(input);
+    if (!parsed.ok) return fail("設定に誤りがあります", parsed.errors);
+
+    const progress = this.progress();
+    if (progress.phase !== "idle") return fail("待機中にしてから読み込んでください");
+    if (this.data().answers.size > 0) {
+      return fail("回答が残っています。回答をリセットしてから読み込んでください");
+    }
+
+    this.ctx.storage.kv.put("config", parsed.config);
+    this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  async command(command: AdminCommand): Promise<ApiResult> {
+    this.expire();
+    const result = await this.apply(command);
+    if (result.ok) this.broadcast();
+    return result;
+  }
+
+  getState(role: Role, participantId: string | null): EventState {
+    if (this.expire()) this.broadcast();
+    return buildState(this.snapshot(), role, participantId);
+  }
+
+  /** 回答を受け付ける。今の問題に無い選択肢なら`null`。 */
+  answer(participantId: string | null, input: AnswerInput): AnswerResult | null {
+    const expired = this.expire();
+    const result = this.record(participantId, input);
+    if (expired) this.broadcast();
+    return result;
+  }
+
+  // ---- WebSocket ----
+
+  override async fetch(request: Request): Promise<Response> {
+    const role = new URL(request.url).searchParams.get("role") ?? "player";
+    if (!isRole(role)) return new Response("invalid role", { status: 400 });
+
+    if (role === "admin") this.closeStalePendingAdmins();
+
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server, [role]);
+    // スクリーンは公開情報だけなので、すぐ送る
+    const ready = role === "screen";
+    server.serializeAttachment({
+      role,
+      ready,
+      participantId: null,
+      connectedAt: Date.now(),
+    } satisfies Attachment);
+    if (ready) {
+      this.sendState(server);
+      this.liveCounts.request();
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const attachment = ws.deserializeAttachment() as Attachment;
+    let data: Record<string, unknown> = {};
+    if (typeof message === "string" && message.length <= 4096) {
+      try {
+        data = (JSON.parse(message) ?? {}) as Record<string, unknown>;
+      } catch {
+        // 下でbad_messageを返す
+      }
+    }
+
+    if (data.type === "hello" && attachment.role === "player") {
+      const participantId = parseParticipantId(data.participantId);
+      ws.serializeAttachment({ ...attachment, ready: true, participantId });
+      if (this.expire()) this.broadcast();
+      else this.sendState(ws);
+      this.liveCounts.request();
+      return;
+    }
+
+    if (data.type === "auth" && attachment.role === "admin") {
+      if (!(await isAdminKey(this.env, data.key))) {
+        this.send(ws, { type: "error", code: "unauthorized" });
+        ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
+        return;
+      }
+      ws.serializeAttachment({ ...attachment, ready: true });
+      if (this.expire()) this.broadcast();
+      else this.sendState(ws);
+      this.liveCounts.request();
+      return;
+    }
+
+    if (data.type === "answer" && attachment.role === "player" && attachment.ready) {
+      const input = parseAnswer(data);
+      const result = input && this.answer(attachment.participantId, input);
+      if (result) {
+        this.send(ws, { type: "answerResult", result });
+        return;
+      }
+    }
+
+    this.send(ws, { type: "error", code: "bad_message" });
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // 1005・1006は送信できない予約コード
+    ws.close(code === 1005 || code === 1006 ? 1000 : code);
+    this.liveCounts.request();
+  }
+
+  override async alarm(): Promise<void> {
+    if (this.expire()) {
+      this.broadcast();
+      return;
+    }
+    const progress = this.progress();
+    if (progress.phase === "question") await this.ctx.storage.setAlarm(progress.deadline);
+  }
+
+  // ---- 内部 ----
+
+  private config(): EventConfig | null {
+    return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
+  }
+
+  private progress(): Progress {
+    return this.ctx.storage.kv.get<Progress>("progress") ?? INITIAL_PROGRESS;
+  }
+
+  private saveProgress(progress: Progress): void {
+    this.ctx.storage.kv.put("progress", progress);
+  }
+
+  private data(): Data {
+    if (this.cache) return this.cache;
+
+    const sql = this.ctx.storage.sql;
+    const participants = new Map<string, Participant>();
+    for (const row of sql.exec<{ id: string; nickname: string; team_code: string | null }>(
+      "SELECT id, nickname, team_code FROM participants ORDER BY created_at",
+    )) {
+      participants.set(row.id, { id: row.id, nickname: row.nickname, teamCode: row.team_code });
+    }
+
+    const answers: Data["answers"] = new Map();
+    for (const row of sql.exec<{ participant_id: string; question: number; choice: number }>(
+      "SELECT participant_id, question, choice FROM answers",
+    )) {
+      let byParticipant = answers.get(row.question);
+      if (!byParticipant) answers.set(row.question, (byParticipant = new Map()));
+      byParticipant.set(row.participant_id, row.choice);
+    }
+
+    return (this.cache = { participants, answers });
+  }
+
+  /** 猶予時間が過ぎていれば締め切る。締め切ったら`true`（呼び出し側が配信する）。 */
+  private expire(): boolean {
+    const progress = this.progress();
+    if (progress.phase !== "question" || Date.now() < progress.deadline) return false;
+    this.saveProgress({ ...progress, phase: "closed" });
+    return true;
+  }
+
+  private async apply(command: AdminCommand): Promise<ApiResult> {
+    const config = this.config();
+    const progress = this.progress();
+    const { sql } = this.ctx.storage;
+
+    switch (command.type) {
+      case "open": {
+        if (!config) return fail("大会の設定が読み込まれていません");
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+
+        const number = command.number ?? Math.max(0, ...progress.asked) + 1;
+        const question = config.questions[number - 1];
+        if (!question) {
+          return fail(command.number === undefined ? "次の問題はありません" : "その番号の問題はありません");
+        }
+
+        // 出し直しは、その問題の回答を消してやり直す
+        sql.exec("DELETE FROM answers WHERE question = ?", number);
+        sql.exec("DELETE FROM answer_ids WHERE question = ?", number);
+        this.cache = null;
+
+        const now = Date.now();
+        const deadline = now + (question.seconds + config.graceSeconds) * 1000;
+        this.saveProgress({
+          phase: "question",
+          number,
+          round: progress.round + 1,
+          startedAt: now,
+          deadline,
+          lastAnswerAt: null,
+          asked: [...new Set([...progress.asked, number])],
+          revealed: progress.revealed.filter((item) => item !== number),
+        });
+        await this.ctx.storage.setAlarm(deadline);
+        return { ok: true };
+      }
+
+      case "close":
+        if (progress.phase === "closed") return { ok: true };
+        if (progress.phase !== "question") return fail("出題中ではありません");
+        this.saveProgress({ ...progress, phase: "closed" });
+        await this.ctx.storage.deleteAlarm();
+        return { ok: true };
+
+      case "reveal":
+        if (progress.phase === "reveal") return { ok: true };
+        if (progress.phase !== "closed") return fail("締め切ってから正解発表してください");
+        this.saveProgress({
+          ...progress,
+          phase: "reveal",
+          revealed: [...new Set([...progress.revealed, progress.number!])],
+        });
+        return { ok: true };
+
+      case "ranking":
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+        this.saveProgress({ ...progress, phase: "ranking", number: null });
+        return { ok: true };
+
+      case "idle":
+        this.saveProgress({ ...progress, phase: "idle", number: null });
+        await this.ctx.storage.deleteAlarm();
+        return { ok: true };
+
+      case "resetAnswers":
+      case "resetAll":
+        sql.exec("DELETE FROM answers");
+        sql.exec("DELETE FROM answer_ids");
+        if (command.type === "resetAll") sql.exec("DELETE FROM participants");
+        this.cache = null;
+        // 通し番号は戻さない（リセット前の回答が送り直されても受け付けないように）
+        this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
+        await this.ctx.storage.deleteAlarm();
+        return { ok: true };
+    }
+  }
+
+  private record(participantId: string | null, input: AnswerInput): AnswerResult | null {
+    const { answerId, round, choice } = input;
+    const reply = (status: AnswerStatus, recorded: number | null): AnswerResult => ({
+      answerId,
+      round,
+      status,
+      choice: recorded,
+    });
+
+    const data = this.data();
+    if (participantId === null || !data.participants.has(participantId)) {
+      return reply("unknown", null);
+    }
+
+    const progress = this.progress();
+    const current =
+      progress.number !== null && progress.round === round
+        ? (data.answers.get(progress.number)?.get(participantId) ?? null)
+        : null;
+
+    // 記録済みのIDは、締め切り後に届いても記録した結果を返す（返事だけが失われた場合）
+    const seen = this.ctx.storage.sql
+      .exec<{ round: number; choice: number }>(
+        "SELECT round, choice FROM answer_ids WHERE participant_id = ? AND answer_id = ?",
+        participantId,
+        answerId,
+      )
+      .toArray()[0];
+    if (seen?.round === round) return reply("accepted", current ?? seen.choice);
+
+    const config = this.config();
+    if (progress.phase !== "question" || progress.round !== round || !config) {
+      return reply("closed", current);
+    }
+    const number = progress.number!;
+    if (choice > config.questions[number - 1]!.choices.length) return null;
+    if (current !== null && !config.allowChange) return reply("already", current);
+
+    const now = Date.now();
+    const { sql } = this.ctx.storage;
+    sql.exec(
+      "INSERT OR REPLACE INTO answers (participant_id, question, choice, received_at) VALUES (?, ?, ?, ?)",
+      participantId,
+      number,
+      choice,
+      now,
+    );
+    sql.exec(
+      "INSERT OR REPLACE INTO answer_ids (participant_id, answer_id, question, round, choice) VALUES (?, ?, ?, ?, ?)",
+      participantId,
+      answerId,
+      number,
+      round,
+      choice,
+    );
+    let byParticipant = data.answers.get(number);
+    if (!byParticipant) data.answers.set(number, (byParticipant = new Map()));
+    byParticipant.set(participantId, choice);
+    this.saveProgress({ ...progress, lastAnswerAt: now });
+    this.liveCounts.request();
+    return reply("accepted", choice);
+  }
+
+  private snapshot(): Snapshot {
+    const config = this.config();
+    const progress = this.progress();
+    const data = this.data();
+    const connections: Record<Role, number> = { player: 0, screen: 0, admin: 0 };
+    for (const ws of this.openSockets()) {
+      const { role, ready } = ws.deserializeAttachment() as Attachment;
+      if (ready) connections[role] += 1;
+    }
+
+    return {
+      now: Date.now(),
+      config,
+      progress,
+      participants: data.participants,
+      answers: (progress.number !== null && data.answers.get(progress.number)) || new Map(),
+      answeredByQuestion: new Map(
+        [...data.answers].map(([number, byParticipant]) => [number, byParticipant.size]),
+      ),
+      standings: config
+        ? computeStandings({
+            config,
+            questions: config.questions,
+            revealed: progress.revealed,
+            participants: [...data.participants.values()],
+            answers: [...data.answers].flatMap(([question, byParticipant]) =>
+              [...byParticipant].map(([participantId, choice]) => ({
+                participantId,
+                question,
+                choice,
+              })),
+            ),
+          })
+        : { individuals: [], teams: [] },
+      connections,
+    };
+  }
+
+  /**
+   * 鍵を送らない司会ソケットがたまらないように、古いものから閉じて新しい1本の空きを作る。
+   * 新しい接続を断る方式にすると、第三者が枠を埋めて本物の司会を締め出せる。
+   */
+  private closeStalePendingAdmins(): void {
+    const pending = this.openSockets()
+      .map((ws) => ({ ws, ...(ws.deserializeAttachment() as Attachment) }))
+      .filter(({ role, ready }) => role === "admin" && !ready)
+      .sort((a, b) => a.connectedAt - b.connectedAt);
+    const excess = pending.length - MAX_PENDING_ADMIN_SOCKETS + 1;
+    for (const { ws } of pending.slice(0, Math.max(0, excess))) ws.close(1008, "auth timeout");
+  }
+
+  private openSockets(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+  }
+
+  private broadcast(roles: Role[] = ["player", "screen", "admin"]): void {
+    const targets = this.openSockets()
+      .map((ws) => ({ ws, ...(ws.deserializeAttachment() as Attachment) }))
+      .filter(({ ready, role }) => ready && roles.includes(role));
+    if (targets.length === 0) return;
+
+    const snapshot = this.snapshot();
+    for (const { ws, role, participantId } of targets) {
+      this.send(ws, { type: "state", state: buildState(snapshot, role, participantId) });
+    }
+  }
+
+  private sendState(ws: WebSocket): void {
+    const { role, participantId } = ws.deserializeAttachment() as Attachment;
+    this.send(ws, { type: "state", state: buildState(this.snapshot(), role, participantId) });
+  }
+
+  private send(ws: WebSocket, message: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // 切れたソケット。端末側が接続し直して状態を受け取る
+    }
+  }
+}

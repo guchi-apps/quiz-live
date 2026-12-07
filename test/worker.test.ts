@@ -1,47 +1,90 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { isValidEventId } from "../src/event-id";
-
-const request = (path: string, init?: RequestInit) =>
-  exports.default.fetch(new Request(`https://example.com${path}`, init));
-
-/** 大会のWebSocketへつなぎ、次の1通を待つ関数と一緒に返す。 */
-async function connect(eventId: string) {
-  const response = await request(`/api/events/${eventId}/ws`, {
-    headers: { Upgrade: "websocket" },
-  });
-  expect(response.status).toBe(101);
-  const socket = response.webSocket!;
-  const next = () =>
-    new Promise<string>((resolve) =>
-      socket.addEventListener("message", (event) => resolve(event.data as string), {
-        once: true,
-      }),
-    );
-  const first = next();
-  socket.accept();
-  return { socket, next, hello: JSON.parse(await first) as unknown };
-}
+import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
+import { ADMIN_KEY, request, setup, socket, run } from "./helpers";
 
 describe("大会のWebSocket", () => {
   it("大会ごとに別のDurable Objectへつながる", async () => {
-    const a1 = await connect("event-a");
-    const a2 = await connect("event-a");
-    const b1 = await connect("event-b");
+    await setup("event-a");
 
-    expect(a1.hello).toEqual({ type: "hello", connections: 1 });
-    expect(a2.hello).toEqual({ type: "hello", connections: 2 });
-    expect(b1.hello).toEqual({ type: "hello", connections: 1 });
+    const a = await socket("event-a", "screen");
+    const b = await socket("event-b", "screen");
 
-    for (const { socket } of [a1, a2, b1]) socket.close(1000);
+    expect(await a.nextState()).toMatchObject({ configured: true, participantCount: 1 });
+    expect(await b.nextState()).toMatchObject({ configured: false, participantCount: 0 });
+    a.close();
+    b.close();
+  });
+
+  it("役割ごとに、状態が変わるたびに配る", async () => {
+    const participantId = await setup("event-push");
+    const player = await socket("event-push", "player");
+    const screen = await socket("event-push", "screen");
+    const admin = await socket("event-push", "admin");
+    player.send({ type: "hello", participantId });
+    admin.send({ type: "auth", key: ADMIN_KEY });
+    expect(await player.nextState<PlayerState>()).toMatchObject({
+      phase: "idle",
+      me: { nickname: "たろう", answer: null },
+    });
+    await admin.nextState();
+    await screen.nextState();
+
+    await run("event-push", { type: "open" });
+    const question = (await player.nextState<PlayerState>((s) => s.phase === "question"))
+      .question!;
+    expect(question).toMatchObject({ number: 1, total: 2, text: "1問目" });
+    expect(question.remainingMs).toBeGreaterThan(14000);
+    expect(question.graceRemainingMs).toBe(10000);
+
+    player.send({ type: "answer", answerId: "answer-0001", round: question.round, choice: 3 });
+    expect(JSON.parse(await player.next())).toEqual({
+      type: "answerResult",
+      result: { answerId: "answer-0001", round: question.round, status: "accepted", choice: 3 },
+    });
+    // 回答数はスクリーンと司会へ後から届く
+    await screen.nextState<ScreenState>((s) => s.answeredCount === 1);
+    const counted = await admin.nextState<AdminState>((s) => s.answeredCount === 1);
+    expect(counted.current).toEqual({ answer: 3, counts: [0, 0, 1, 0] });
+    expect(counted.connections).toEqual({ player: 1, screen: 1, admin: 1 });
+    expect(counted.lastAnswerAgoMs).toBeGreaterThanOrEqual(0);
+
+    for (const connection of [player, screen, admin]) connection.close();
+  });
+
+  it("司会は管理キーが合うまで何も受け取れない", async () => {
+    await setup("event-auth");
+    const admin = await socket("event-auth", "admin");
+    admin.send({ type: "auth", key: "wrong" });
+    expect(JSON.parse(await admin.next())).toEqual({ type: "error", code: "unauthorized" });
+  });
+
+  it("鍵を送らない司会の接続は5本まで。古いものから閉じ、認証は通る", async () => {
+    const authed = await socket("event-pending", "admin");
+    authed.send({ type: "auth", key: ADMIN_KEY });
+    await authed.nextState();
+
+    const pending: Awaited<ReturnType<typeof socket>>[] = [];
+    for (let i = 0; i < 5; i++) pending.push(await socket("event-pending", "admin"));
+    const closed = new Promise<number>((resolve) =>
+      pending[0]!.ws.addEventListener("close", (event) => resolve(event.code)),
+    );
+    const latest = await socket("event-pending", "admin");
+    expect(await closed).toBe(1008);
+
+    latest.send({ type: "auth", key: ADMIN_KEY });
+    // 認証済みの接続は数にも対象にも入らない
+    const state = await latest.nextState<AdminState>((s) => s.connections.admin === 2);
+    expect(state.role).toBe("admin");
+
+    for (const connection of [authed, latest, ...pending.slice(1)]) connection.close();
   });
 
   it("pingにpongを返す", async () => {
-    const { socket, next } = await connect("event-ping");
-    const reply = next();
-    socket.send("ping");
-    expect(await reply).toBe("pong");
-    socket.close(1000);
+    const connection = await socket("event-ping", "player");
+    connection.ws.send("ping");
+    expect(await connection.next()).toBe("pong");
+    connection.close();
   });
 
   it("WebSocket以外の要求は426", async () => {
