@@ -9,7 +9,7 @@ import {
   parseRequestId,
 } from "./server/input";
 import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./server/participants";
-import { identityCookie } from "./shared/identity.js";
+import { identityCookie } from "./shared/identity";
 import type { ApiResult } from "./shared/protocol";
 
 export { QuizEvent } from "./server/quiz-event";
@@ -113,7 +113,7 @@ async function handleEvent(
       const nickname = normalizeNickname(body?.nickname);
       const code = normalizeRecoveryCode(body?.code);
       if (!nickname || !code) {
-        return failure(400, "ニックネームと4桁の復帰コードを入力してください");
+        return failure(400, "ニックネームと6桁の復帰コードを入力してください");
       }
       const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
       return joinResponse(eventId, await event().recover({ nickname, code, ip }));

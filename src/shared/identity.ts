@@ -5,6 +5,9 @@
  * するには端末側に要る。
  */
 
+/** 復帰コードの桁数。IPを分散した総当たりに備えて6桁にしている */
+export const RECOVERY_CODE_LENGTH = 6;
+
 export interface Identity {
   participantId: string;
   recoveryCode: string;
@@ -17,8 +20,9 @@ export const encodeIdentity = ({ participantId, recoveryCode }: Identity) =>
   `${participantId}.${recoveryCode}`;
 
 export function decodeIdentity(value: string | null | undefined): Identity | null {
-  const match = /^([A-Za-z0-9-]{1,64})\.(\d{4})$/.exec(value ?? "");
-  return match ? { participantId: match[1]!, recoveryCode: match[2]! } : null;
+  const match = /^([A-Za-z0-9-]{1,64})\.(\d+)$/.exec(value ?? "");
+  if (!match || match[2]!.length !== RECOVERY_CODE_LENGTH) return null;
+  return { participantId: match[1]!, recoveryCode: match[2]! };
 }
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;

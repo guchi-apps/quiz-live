@@ -16,7 +16,7 @@
       button[type="submit"], #code-ok { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: bold; }
       button.link { background: none; border: none; text-decoration: underline; color: LinkText; }
       #badge { position: fixed; top: 8px; right: 8px; font-size: 0.875rem; padding: 6px 10px; }
-      .code { font-size: 4.5rem; font-weight: bold; letter-spacing: 0.2em; margin: 8px 0; font-variant-numeric: tabular-nums; }
+      .code { font-size: min(4.5rem, 15vw); font-weight: bold; letter-spacing: 0.1em; margin: 8px 0; font-variant-numeric: tabular-nums; }
       #error { color: #dc2626; font-weight: bold; }
       #team { display: inline-block; padding: 4px 12px; border-radius: 999px; border: 3px solid; }
       #status { color: GrayText; font-size: 0.875rem; }
@@ -47,8 +47,8 @@
           <input name="nickname" autocomplete="nickname" maxlength="32" required />
         </label>
         <label>
-          復帰コード（4桁の数字）
-          <input name="code" inputmode="numeric" autocomplete="off" maxlength="4" required />
+          復帰コード（6桁の数字）
+          <input name="code" inputmode="numeric" autocomplete="off" maxlength="6" required />
         </label>
         <button type="submit">続きから参加する</button>
       </form>

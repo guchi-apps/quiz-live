@@ -42,17 +42,17 @@ const meOf = async (eventId: string, participantId: string) =>
 
 /** 違う復帰コードを作る */
 const wrong = (code: string, offset = 1) =>
-  String((Number(code) + offset) % 10_000).padStart(4, "0");
+  String((Number(code) + offset) % 1_000_000).padStart(6, "0");
 
 describe("参加登録", () => {
-  it("登録すると参加者IDと4桁の復帰コードが出て、同じ参加者として表示される", async () => {
+  it("登録すると参加者IDと6桁の復帰コードが出て、同じ参加者として表示される", async () => {
     await upload("join", config());
     const { status, cookie, result } = await register("join", "  はなこ　 ");
     expect(status).toBe(200);
     if (!result.ok) throw new Error(result.error);
 
     expect(result.nickname).toBe("はなこ");
-    expect(result.recoveryCode).toMatch(/^\d{4}$/);
+    expect(result.recoveryCode).toMatch(/^\d{6}$/);
     expect(cookie).toBe(
       `ql_join=${result.participantId}.${result.recoveryCode}; Path=/e/join; Max-Age=31536000; Secure; SameSite=Lax`,
     );
@@ -189,7 +189,7 @@ describe("復帰コードで戻る", () => {
   it("ニックネームを変えて試しても、同じIPの失敗は1分に30回まで", async () => {
     await upload("limit-ip", config());
     const attempt = (i: number) =>
-      post("limit-ip", "recover", { nickname: `名前${i}`, code: "0000" }, "203.0.113.9");
+      post("limit-ip", "recover", { nickname: `名前${i}`, code: "000000" }, "203.0.113.9");
     for (let i = 0; i < 30; i += 1) expect((await attempt(i)).status).toBe(404);
     expect((await attempt(30)).status).toBe(429);
   });
@@ -210,7 +210,7 @@ describe("全体のリセット", () => {
 });
 
 describe("端末への保存", () => {
-  const identity = { participantId: "11111111-2222-3333-4444-555555555555", recoveryCode: "0042" };
+  const identity = { participantId: "11111111-2222-3333-4444-555555555555", recoveryCode: "000042" };
 
   function browser() {
     const cookies = new Map<string, string>();

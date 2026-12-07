@@ -1,8 +1,10 @@
 /** 参加登録と復帰。保存する個人情報はニックネームだけにする。 */
 import type { EventConfig } from "../shared/config";
+import { RECOVERY_CODE_LENGTH } from "../shared/identity";
 import type { JoinResult } from "../shared/protocol";
 
 const NICKNAME_MAX = 16;
+const RECOVERY_CODES = 10 ** RECOVERY_CODE_LENGTH;
 
 /** 復帰の失敗を数える時間 */
 const FAILURE_WINDOW_MS = 60_000;
@@ -25,7 +27,7 @@ export function normalizeNickname(value: unknown): string | null {
 export function normalizeRecoveryCode(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const code = value.normalize("NFKC").trim();
-  return /^\d{4}$/.test(code) ? code : null;
+  return code.length === RECOVERY_CODE_LENGTH && /^\d+$/.test(code) ? code : null;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -37,7 +39,7 @@ const recoveryHash = (nickname: string, code: string) => sha256(`recovery:${nick
 
 function newRecoveryCode(): string {
   const [random] = crypto.getRandomValues(new Uint32Array(1));
-  return String(random! % 10_000).padStart(4, "0");
+  return String(random! % RECOVERY_CODES).padStart(RECOVERY_CODE_LENGTH, "0");
 }
 
 export interface JoinResponse {
