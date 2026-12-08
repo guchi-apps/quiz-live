@@ -290,7 +290,7 @@ export class QuizEvent extends DurableObject<Env> {
       return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから、設定を変えてください");
     }
 
-    this.ctx.storage.kv.put("config", parsed.config);
+    this.ctx.storage.kv.put("config", storedConfig(parsed.config));
     this.ctx.storage.kv.delete("ended");
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
     this.broadcast();
@@ -501,7 +501,9 @@ export class QuizEvent extends DurableObject<Env> {
   // ---- 内部 ----
 
   private config(): EventConfig | null {
-    return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
+    const saved = this.ctx.storage.kv.get<Partial<EventConfig>>("config");
+    // 項目を足す前に保存した設定は、足した項目を初期値で補う
+    return saved ? ({ teamJoin: "url", screenQr: true, ...saved } as EventConfig) : null;
   }
 
   /** 設定が指していて、この大会に無い画像。`parseConfig`の誤りと同じ形で返す */
@@ -925,4 +927,17 @@ export class QuizEvent extends DurableObject<Env> {
       // 切れたソケット。端末側が接続し直して状態を受け取る
     }
   }
+}
+
+/**
+ * 保存する形。後から足した項目は、初期値なら書かない（読むときに`config()`が補う）。
+ * 前の版へ戻したときに、知らない項目で入力ページの保存が断られる大会を、新しい設定を選んだ大会だけにする
+ */
+function storedConfig(config: EventConfig): Partial<EventConfig> {
+  const { teamJoin, screenQr, ...rest } = config;
+  return {
+    ...rest,
+    ...(teamJoin === "url" ? {} : { teamJoin }),
+    ...(screenQr ? {} : { screenQr }),
+  };
 }

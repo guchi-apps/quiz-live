@@ -229,8 +229,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   }
 
   /** 同じ内容の送り直し（再読み込みの後を含む）には同じIDを使い、参加者が増えないようにする。 */
-  function requestId(nickname: string): string {
-    const content = JSON.stringify([nickname.trim(), teamCode]);
+  function requestId(nickname: string, team: string | null): string {
+    const content = JSON.stringify([nickname.trim(), team]);
     let request = lastRequest;
     try {
       request ??= JSON.parse(storage?.getItem(requestKey) ?? "null") as [string, string] | null;
@@ -253,8 +253,11 @@ function start({ eventId, teamCode }: JoinUrl) {
   element<HTMLFormElement>("register-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
-    const nickname = String(new FormData(form).get("nickname"));
-    void join(form, "participants", { requestId: requestId(nickname), nickname, teamCode });
+    const data = new FormData(form);
+    const nickname = String(data.get("nickname"));
+    // 共通のQRコードで開いたときは、選んだチーム
+    const team = teamCode ?? (data.get("team") as string | null);
+    void join(form, "participants", { requestId: requestId(nickname, team), nickname, teamCode: team });
   });
 
   element<HTMLFormElement>("recover-form").addEventListener("submit", (event) => {

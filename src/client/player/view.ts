@@ -8,8 +8,10 @@ import type {
   QuestionView,
   TiebreakView,
 } from "../../shared/protocol.js";
+import type { Team } from "../../shared/config.js";
 import { choiceSymbols } from "../common/choices.js";
 import { picture } from "../common/picture.js";
+import { textColorOn } from "../common/color.js";
 import {
   answerView,
   guessView,
@@ -44,6 +46,35 @@ function setTeam(target: HTMLElement, team: { name: string; color: string } | un
   target.hidden = !team;
   target.textContent = team?.name ?? "";
   target.style.borderColor = team?.color ?? "";
+}
+
+/**
+ * 共通のQRコードで開いたときのチームの選択。選んだチームは入力欄（`name="team"`）が持つ。
+ * 状態は何度も届くので、チームが変わったときだけ作り直す（選んだものを消さないように）
+ */
+function renderTeamChoice(teams: Team[]) {
+  const box = element("team-choice");
+  box.hidden = teams.length === 0;
+  const options = element("team-options");
+  const key = JSON.stringify(teams);
+  if (options.dataset.key === key) return;
+  const chosen = options.querySelector<HTMLInputElement>("input:checked")?.value;
+  options.dataset.key = key;
+  options.replaceChildren(
+    ...teams.map((team) => {
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "team";
+      radio.value = team.code;
+      radio.required = true;
+      radio.checked = team.code === chosen;
+      const label = node("label", "", radio, team.name);
+      label.style.borderColor = team.color;
+      label.style.setProperty("--team", team.color);
+      label.style.setProperty("--team-text", textColorOn(team.color));
+      return label;
+    }),
+  );
 }
 
 /** 残り時間の表示だけを更新する。ボタンを作り直さないように`render`と分けている */
@@ -355,6 +386,7 @@ export function render(model: Model, choose: (choice: number) => void) {
   element("error").hidden = !joining;
 
   setTeam(element("join-team"), state?.teams.find((team) => team.code === model.teamCode));
+  renderTeamChoice(screen.name === "register" && model.teamCode === null && state?.mode === "team" ? state.teams : []);
   element("code").textContent = recoveryCode ?? "";
   element("code-name").textContent = me ? `ニックネーム「${me.nickname}」と一緒に使います。` : "";
 

@@ -9,12 +9,15 @@ const base: ScreenState = {
   configured: true,
   title: "サンプルクイズ大会",
   mode: "individual",
+  teamJoin: "url",
+  screenQr: true,
   participantCount: 187,
   question: null,
   reveal: null,
   ranking: null,
   tiebreak: null,
   teams: [],
+  teamCounts: [],
   answeredCount: 0,
 };
 
@@ -132,6 +135,13 @@ const tiebreakResult: TiebreakView = {
 const samples: [string, string, ScreenState][] = [
   ["idle", "待機（個人戦）", base],
   ["teams", "待機（チーム戦）", { ...base, mode: "team", teams }],
+  ["teams-select", "待機（チーム戦・共通のQRでチームを選ぶ）", { ...base, mode: "team", teamJoin: "select", teams }],
+  ["no-qr", "待機（QRコードを出さない・個人戦）", { ...base, screenQr: false }],
+  [
+    "teams-no-qr",
+    "待機（QRコードを出さない・チーム戦）",
+    { ...base, mode: "team", screenQr: false, teams, teamCounts: [48, 51, 45, 43] },
+  ],
   [
     "many-teams",
     "待機（30チーム）",

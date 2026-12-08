@@ -103,7 +103,10 @@ export async function register(
     let teamCode: string | null = null;
     if (current.mode === "team") {
       if (!current.teams.some((team) => team.code === input.teamCode)) {
-        return refuse(409, "チームのQRコードを読み取ってください");
+        return refuse(
+          409,
+          current.teamJoin === "select" ? "チームを選んでください" : "チームのQRコードを読み取ってください",
+        );
       }
       teamCode = input.teamCode;
     }

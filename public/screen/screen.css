@@ -45,6 +45,11 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .teams { flex: 1; min-height: 0; display: grid; gap: 32px; align-content: center; }
 .team { background: var(--panel); border-top: 18px solid; border-radius: 24px; padding: 8px 12px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
 .team-name { justify-content: center; text-align: center; width: 100%; height: 60px; font-size: 44px; font-weight: 900; line-height: 1.2; }
+.chips { display: flex; flex-wrap: wrap; gap: 16px; }
+.chips span { font-size: 36px; padding: 2px 26px; border: 6px solid; border-radius: 999px; background: var(--panel); white-space: nowrap; }
+.team-counts .team { padding: 16px 12px 20px; }
+.team-count { font-size: 40px; white-space: nowrap; }
+.team-count b { font-size: 112px; line-height: 1.1; margin-right: 8px; color: var(--gold); font-variant-numeric: tabular-nums; }
 .team-url { font-size: 20px; color: var(--muted); text-align: center; overflow-wrap: anywhere; line-height: 1.3; }
 
 /* 見出し */

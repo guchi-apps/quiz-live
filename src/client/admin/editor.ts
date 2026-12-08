@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
-import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamScoring } from "../../shared/config.js";
+import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamJoin, type TeamScoring } from "../../shared/config.js";
 import type { AdminState, ApiResult, ConfigResponse, ImageUploadResult } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
@@ -267,7 +267,41 @@ function basicSection() {
       draft.mode = mode;
       while (mode === "team" && draft.teams.length < 2) draft.teams.push(newTeam(draft.teams));
     }),
+    ...(draft.mode === "team"
+      ? [
+          withHint(
+            segment<TeamJoin>(
+              "teamJoin",
+              "チーム戦の参加方法",
+              [["url", "チームごとのQRコード"], ["select", "共通のQRコードでチームを選ぶ"]],
+              draft.teamJoin ?? "url",
+              (value) => (draft.teamJoin = value),
+            ),
+            (draft.teamJoin ?? "url") === "select"
+              ? "参加者が登録するときにチームを選びます。チームごとのQRコード（ポスター）もそのまま使えます。"
+              : "チームごとに別のQRコードを読み取って参加します。",
+          ),
+        ]
+      : []),
+    withHint(
+      segment<"yes" | "no">(
+        "screenQr",
+        "スクリーンのQRコード",
+        [["yes", "出す"], ["no", "出さない"]],
+        draft.screenQr === false ? "no" : "yes",
+        (value) => (draft.screenQr = value === "yes"),
+      ),
+      draft.screenQr === false
+        ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
+        : "待機中のスクリーンに参加用のQRコードとURLを映します。",
+    ),
   );
+}
+
+/** 入力欄の下に説明を添える */
+function withHint(box: HTMLElement, text: string) {
+  box.append(node("p", "hint", text));
+  return box;
 }
 
 async function removeTeam(index: number) {
@@ -275,7 +309,7 @@ async function removeTeam(index: number) {
   const printed = saved?.teams.some((item) => item.code === team.code);
   if (
     printed &&
-    !(await ask("チームを削除", `「${team.name}」のQRコード（参加URL）は使えなくなります。印刷したポスターは作り直してください。`, "削除する"))
+    !(await ask("チームを削除", `「${team.name || `${index + 1}行目のチーム`}」のQRコード（参加URL）は使えなくなります。印刷したポスターは作り直してください。`, "削除する"))
   ) {
     return;
   }
@@ -289,13 +323,29 @@ function teamSection() {
     "",
     ...draft.teams.map((team, index) => {
       const path = `teams[${index + 1}]`;
+      // 自動で入る名前の番号と行の位置はずれることがあるので、行の位置だと分かる呼び方にする
+      const place = `${index + 1}行目のチーム`;
       const color = control(node("input"), `team-${index}-color`, "", (value) => (team.color = value));
       color.type = "color";
       color.value = team.color.toLowerCase();
-      color.setAttribute("aria-label", `チーム${index + 1}の色`);
-      const name = textInput(`team-${index}-name`, team.name, (value) => (team.name = value), `チーム${index + 1}の名前`, 40);
-      name.setAttribute("aria-label", `チーム${index + 1}の名前`);
-      const row = node("div", "team-row", color, name, button("削除", "mini del", () => void removeTeam(index)));
+      color.setAttribute("aria-label", `${place}の色`);
+      const name = textInput(`team-${index}-name`, team.name, (value) => (team.name = value), "チーム名", 40);
+      name.setAttribute("aria-label", `${place}の名前`);
+      // 消すのは入力した文字だけ。欄が空の間はCSSで隠す
+      const clear = button("", "clear", () => {
+        name.value = team.name = "";
+        changed();
+        name.focus();
+      });
+      clear.append(node("span", "", "×"));
+      clear.setAttribute("aria-label", `${place}の名前を消す`);
+      const row = node(
+        "div",
+        "team-row",
+        color,
+        node("span", "team-name", name, clear),
+        button("削除", "mini del", () => void removeTeam(index)),
+      );
       row.dataset.path = `${path}.name`;
       return row;
     }),
