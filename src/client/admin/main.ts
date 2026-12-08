@@ -217,7 +217,7 @@ async function deleteEvent() {
   const confirmed = await ask(
     {
       title: "大会のデータを削除",
-      body: "設定・参加者・回答・順位をすべて消します。元に戻せません。先にCSVを保存してください。",
+      body: "設定・参加者・回答・順位を消します。大会名・問題数・参加者数は、開催の記録として大会の一覧に残ります。元に戻せません。先にCSVを保存してください。",
       ok: "削除する",
     },
     target,
@@ -908,7 +908,13 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") connection?.wake();
 });
 
-const requested = new URLSearchParams(location.search).get("event");
+const query = new URLSearchParams(location.search);
+// 他の画面の「大会を切り替える」「司会用画面の最初へ」は`?switch`で来る。直前の大会へ戻さない
+if (query.has("switch")) {
+  store.clearLastOpened();
+  history.replaceState(null, "", location.pathname);
+}
+const requested = query.get("event");
 // ホーム画面のアイコン（PWA）は大会IDの無い`/admin/`で開くので、最後に開いていた大会へ戻す
 const lastOpened = requested ? null : store.lastOpened();
 if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);

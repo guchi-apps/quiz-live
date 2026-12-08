@@ -946,7 +946,11 @@ function jump(error: FieldError) {
   render();
   const found = target(error.path);
   found?.scrollIntoView({ block: "center" });
-  found?.querySelector<HTMLElement>("input:not([type=file]), textarea, button")?.focus({ preventScroll: true });
+  // 説明の「?」や並べ替えのボタンは欄より前にあるので、入力欄を先に探す
+  const input =
+    found?.querySelector<HTMLElement>("input:not([type=file]), textarea") ??
+    found?.querySelector<HTMLElement>("button:not(.help)");
+  input?.focus({ preventScroll: true });
 }
 
 function showErrors() {

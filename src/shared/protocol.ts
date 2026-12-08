@@ -300,8 +300,8 @@ export interface EventSummaryData {
 /** `GET /api/events`（管理キーのみ）の1件 */
 export interface EventSummary extends EventSummaryData {
   eventId: string;
-  /** 最後に司会が操作した時刻 */
-  updatedAt: number;
+  /** 最後に司会が操作した時刻。操作の前に台帳より前の大会を載せたときは分からないので`null` */
+  updatedAt: number | null;
 }
 
 /** `GET /api/events`（管理キーのみ）。作成の新しい順 */

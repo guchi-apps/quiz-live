@@ -20,7 +20,7 @@ export function statusOf(event: EventSummary, now: number): EventStatus {
   if (event.title === null) return "setup";
   const started = event.phase !== "idle" || event.asked > 0;
   if (!started) return "ready";
-  return now - event.updatedAt < LIVE_WINDOW_MS ? "live" : "done";
+  return event.updatedAt !== null && now - event.updatedAt < LIVE_WINDOW_MS ? "live" : "done";
 }
 
 export function statusLabel(event: EventSummary, now: number): string {
@@ -93,7 +93,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
 
 /**
  * 日時の表示。今日は「今日 19:41」、今年は「12/08 19:41」、それより前は年も付ける。
- * 時刻が分からない（この機能より前に作った大会の作成日時）ときは「不明」
+ * 時刻が分からない（この機能より前に作った大会の作成日時・最後の操作）ときは「不明」
  */
 export function formatTime(at: number | null, now: number): string {
   if (at === null) return "不明";
