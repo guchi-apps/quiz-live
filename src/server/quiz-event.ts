@@ -10,6 +10,7 @@ import {
   type ApiResult,
   type ConfigResponse,
   type EventState,
+  type EventSummaryData,
   type ExportKind,
   type Role,
   type ServerMessage,
@@ -189,7 +190,25 @@ export class QuizEvent extends DurableObject<Env> {
   create(): boolean {
     if (this.exists()) return false;
     this.ctx.storage.kv.put("created", true);
+    this.ctx.storage.kv.put("createdAt", Date.now());
     return true;
+  }
+
+  /** 大会の台帳に載せる要約。作成されていなければ`null` */
+  summary(): EventSummaryData | null {
+    if (!this.exists()) return null;
+    const config = this.config();
+    const progress = this.progress();
+    return {
+      createdAt: this.ctx.storage.kv.get<number>("createdAt") ?? null,
+      title: config?.title ?? null,
+      mode: config?.mode ?? null,
+      questions: config?.questions.length ?? 0,
+      asked: progress.asked.length,
+      participants: this.data().participants.size,
+      phase: progress.phase,
+      ended: this.ended(),
+    };
   }
 
   /** アクセスキーを決める・変える。古いキーで入っている司会の接続は閉じる。 */

@@ -43,7 +43,7 @@ describe("大会の作成", () => {
     expect((await createByApi({ method: "POST" })).status).toBe(401);
     const wrong = { Authorization: "Bearer wrong" };
     expect((await createByApi({ method: "POST", headers: wrong })).status).toBe(401);
-    expect((await createByApi({ headers })).status).toBe(405);
+    expect((await createByApi({ method: "PUT", headers })).status).toBe(405);
   });
 });
 

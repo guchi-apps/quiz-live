@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>大会の一覧</title>
+    <meta name="theme-color" content="#17213f" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body>
+    <section id="login-view" class="login" hidden>
+      <form id="login-form" class="panel">
+        <h1>大会の一覧</h1>
+        <label>
+          管理キー
+          <input name="admin" type="password" required autocomplete="off" />
+        </label>
+        <p id="login-error" class="error" role="alert"></p>
+        <button type="submit" class="btn blue">開く</button>
+        <p class="hint">この画面は管理キーでだけ開けます。司会用画面で保存した管理キーがあれば、入力せずに一覧を出します。</p>
+      </form>
+    </section>
+
+    <div id="list-view" class="events-page" hidden>
+      <header>
+        <b>大会の一覧</b>
+        <span class="chip ok wide-only">管理キーで表示中</span>
+        <span class="spacer"></span>
+        <button type="button" id="reload" class="mini">最新にする</button>
+        <a class="mini wide-only" href="/admin/">司会用画面の最初へ</a>
+      </header>
+
+      <div class="events-wrap">
+        <section class="card">
+          <h2 class="wide-only">大会の件数</h2>
+          <div class="event-counts" role="group" aria-label="状態で絞り込む">
+            <button type="button" class="event-count" data-filter="all"><small>全部</small><strong></strong></button>
+            <button type="button" class="event-count live" data-filter="live"><small>進行中<span class="wide-only">（出題・発表などの途中）</span></small><strong></strong></button>
+            <button type="button" class="event-count" data-filter="prep"><small>設定待ち・準備済み</small><strong></strong></button>
+            <button type="button" class="event-count" data-filter="ended"><small>終了<span class="wide-only">（データ削除済み）</span></small><strong></strong></button>
+          </div>
+          <p class="hint wide-only">箱を押すと、その状態の大会だけを下に出します。</p>
+        </section>
+
+        <section class="card">
+          <div class="events-tools">
+            <h2 id="list-heading"></h2>
+            <span class="spacer"></span>
+            <input id="search" type="search" placeholder="大会ID・大会名で探す" aria-label="大会ID・大会名で探す" autocapitalize="none" autocomplete="off" />
+          </div>
+          <table class="events-table wide-only">
+            <thead>
+              <tr><th>大会ID</th><th>大会名</th><th>状態</th><th class="num">問題</th><th class="num">参加者</th><th>作成</th><th>最後の操作</th><th></th></tr>
+            </thead>
+            <tbody id="event-rows"></tbody>
+          </table>
+          <ul id="event-items" class="events-list narrow-only"></ul>
+          <p id="events-empty" class="hint" hidden></p>
+          <p class="hint">参加者数は最後に操作した時点の数です。終了した大会は大会名と人数を残しません（削除で消えるため）。</p>
+        </section>
+      </div>
+    </div>
+
+    <p id="toast" class="toast" role="alert" hidden></p>
+
+    <noscript>このページを使うにはJavaScriptを有効にしてください。</noscript>
+    <script type="module" src="/build/client/admin/events.js"></script>
+  </body>
+</html>

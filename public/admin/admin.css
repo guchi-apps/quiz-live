@@ -267,3 +267,38 @@ header:has(+ .menu) { border-bottom: 0; }
   .choice-row { gap: 6px; }
   .correct-toggle span { min-width: 56px; }
 }
+
+/* ---- 大会の一覧（/admin/events。管理キーのみ） ---- */
+.events-wrap { display: grid; gap: 14px; padding: 14px; max-width: 1180px; margin: 0 auto; }
+.event-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.event-count { display: block; text-align: left; background: #0e1630; border: 2px solid transparent; border-radius: 10px; padding: 8px 12px; color: inherit; font: inherit; cursor: pointer; }
+.event-count[aria-pressed="true"] { border-color: #ffd23f; }
+.event-count small { display: block; color: #9aa5cc; font-size: 0.75rem; }
+.event-count strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.event-count strong span { font-size: 0.9rem; font-weight: normal; color: #9aa5cc; margin-left: 4px; }
+.event-count.live strong { color: #ffd23f; }
+.events-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.events-tools h2 { margin: 0; }
+.events-tools input { flex: 1; min-width: 160px; max-width: 280px; padding: 8px 10px; font-size: 0.9rem; }
+.events-page header .mini { text-decoration: none; color: #eef1fa; }
+.events-table td { padding: 7px 6px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.event-id { font-family: ui-monospace, Menlo, Consolas, monospace; color: #ffd23f; letter-spacing: 0.06em; }
+.events-page .tag { font-size: 0.78rem; border-radius: 6px; padding: 2px 9px; white-space: nowrap; }
+.tag.event-live { background: #f5b82e; color: #241a00; }
+.tag.event-ready { background: #2fae6d; }
+.tag.event-setup { background: #2563eb; }
+.tag.event-ended { background: transparent; border: 1px solid #46548a; color: #9aa5cc; }
+.events-table tr.dim td, .events-list li.dim .event-title { color: #7d88ad; }
+.events-list { list-style: none; margin: 0; padding: 0; }
+.events-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 2px; border-bottom: 1px solid #2b3760; }
+.events-list .event-title { font-weight: bold; overflow-wrap: anywhere; }
+.events-list small { grid-column: 1; color: #9aa5cc; font-size: 0.8rem; }
+.events-list .mini { grid-column: 2; grid-row: 1 / span 3; align-self: center; text-decoration: none; color: #eef1fa; }
+@media (max-width: 700px) {
+  .events-wrap { padding: 10px; gap: 10px; }
+  .event-counts { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .event-count strong { font-size: 1.5rem; }
+  .events-tools input { max-width: none; flex-basis: 100%; }
+  .events-list.narrow-only { display: block; }
+}
