@@ -137,6 +137,13 @@ async function handleEvent(
       return result ? json(result) : failure(400, "回答の形が正しくありません");
     }
 
+    case "GET config": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      const result = await event().getConfig();
+      return result ? json(result) : notFound();
+    }
+
     case "PUT config": {
       const auth = await authorize(request, env, eventId);
       if (auth instanceof Response) return auth;

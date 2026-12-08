@@ -75,6 +75,7 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .id-box small { display: block; color: #9aa5cc; }
 .id-box strong { display: block; font: 800 3.5rem/1.15 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; color: #ffd23f; overflow-wrap: anywhere; }
 #setup .btn { display: inline-block; width: auto; padding: 12px 24px; }
+.setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .key-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .key-row input { flex: 1; min-width: 0; max-width: 340px; }
 .stats { display: grid; grid-template-columns: 1.2fr 1fr 1.1fr; gap: 10px; }
@@ -142,4 +143,84 @@ dialog .btn:not(.red) { background: #e9ebf0; border-color: #c3c8d4; color: #1c21
   #setup .btn { display: block; width: 100%; }
   .key-row input { flex-basis: 100%; max-width: none; }
   td, th { padding: 5px 3px; }
+}
+
+/* ---- 大会の設定の入力ページ（/admin/config） ---- */
+.editor-page { padding-bottom: 90px; }
+.editor-page header { position: sticky; top: 0; z-index: 1; }
+.event-id { color: #ffd23f; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; }
+.editor { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: 250px minmax(0, 760px); justify-content: center; }
+.editor-main { grid-column: -2; }
+.editor-main, #form, #banners { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#banners:empty { display: none; }
+.editor section, .editor .field, .editor .qcard, #errors { scroll-margin-top: 64px; }
+.outline { position: sticky; top: 64px; max-height: calc(100vh - 150px); overflow-y: auto; }
+.outline ul { list-style: none; margin: 0; padding: 0; }
+.outline button { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline button:hover { background: #25335f; }
+.outline .sub button { padding-left: 20px; font-size: 0.85rem; color: #c3cbe8; }
+.outline button.bad { color: #ff9a9d; font-weight: bold; }
+.outline button.bad::before { content: "⚠ "; }
+
+.editor textarea { font: inherit; font-size: 1rem; padding: 10px 11px; border-radius: 8px; border: 1px solid #46548a; background: #0e1630; color: inherit; width: 100%; resize: vertical; field-sizing: content; }
+.editor .field { margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
+.editor .field > span, .editor legend { display: block; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 3px; padding: 0; }
+.field-row { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.field-row > .field { flex: 1 1 130px; }
+.field-row > .field-error { order: 1; flex-basis: 100%; }
+.field-error { color: #ff9a9d; font-weight: bold; font-size: 0.85rem; margin: -6px 0 10px; }
+.editor .bad > input, .editor .bad > textarea { border: 2px solid #ff7a7f; }
+.qcard.bad > .qhead { box-shadow: inset 4px 0 #ff7a7f; }
+
+.seg { display: inline-flex; border: 1px solid #46548a; border-radius: 9px; overflow: hidden; }
+.seg label, .correct-toggle { position: relative; display: block; cursor: pointer; }
+.seg input, .correct-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg span { display: block; padding: 9px 22px; }
+.seg input:checked + span { background: #2563eb; font-weight: bold; }
+.seg input:focus-visible + span, .correct-toggle input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: -2px; }
+
+.team-row, .choice-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.team-row input[type="color"] { flex: none; width: 44px; height: 44px; padding: 3px; cursor: pointer; }
+.team-row input:not([type="color"]), .choice-row > input { flex: 1; min-width: 0; }
+.team-row.bad input:not([type="color"]), .choice-row.bad > input { border: 2px solid #ff7a7f; }
+.correct-toggle { flex: none; }
+.correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid #46548a; border-radius: 8px; padding: 9px 6px; font-size: 0.85rem; color: #9aa5cc; }
+.correct-toggle input:checked + span { border-color: #2fae6d; color: #7be0ab; background: #123425; font-weight: bold; }
+.correct-toggle input:checked + span::before { content: "✓ "; }
+
+.qcard { border: 1px solid #2b3760; border-radius: 10px; background: #1b2748; margin-bottom: 8px; }
+.qcard.open { border-color: #4d7df0; }
+.qhead { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.qno { flex: none; min-width: 24px; font-weight: 800; }
+.qtitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qbody { padding: 10px 10px 4px; border-top: 1px solid #2b3760; }
+.editor .mini { flex: none; min-width: 36px; min-height: 36px; }
+.editor .mini.del { background: transparent; border-color: #e5484d; color: #ff9a9d; }
+.editor .right { text-align: right; margin-bottom: 8px; }
+.editor .add { margin-top: 4px; }
+.editor summary { cursor: pointer; font-weight: bold; color: #9aa5cc; font-size: 0.85rem; }
+.editor details[open] summary { margin-bottom: 10px; }
+
+.banner { border-radius: 10px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
+.banner.failed { border-color: #ff7a7f; background: #3a1c2c; }
+.banner ul { margin: 4px 0 0; padding-left: 20px; }
+.banner .pair { margin-top: 10px; }
+.banner a { color: #fff; }
+.text-link { border: 0; background: none; padding: 0; font: inherit; color: #fff; text-decoration: underline; cursor: pointer; }
+
+.save-bar { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: #17213f; border-top: 1px solid #2b3760; }
+.save-bar span { flex: 1; min-width: 0; font-size: 0.85rem; color: #c3cbe8; }
+.save-bar .btn { flex: none; width: auto; padding: 12px 30px; }
+
+@media (max-width: 900px) {
+  .editor { grid-template-columns: minmax(0, 760px); }
+  .outline { display: none; }
+}
+@media (max-width: 700px) {
+  body.editor-page { padding-bottom: 90px; }
+  .editor { padding: 10px; }
+  .card { padding: 12px; }
+  .save-bar { padding-left: 12px; padding-right: 12px; }
+  .choice-row { gap: 6px; }
+  .correct-toggle span { min-width: 56px; }
 }

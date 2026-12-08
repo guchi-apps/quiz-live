@@ -67,7 +67,10 @@
             </form>
             <p id="access-done" class="hint">アクセスキーは決めました ✓</p>
             <p id="load-label" class="qtext"></p>
-            <button type="button" id="setup-load" class="btn blue">設定ファイルを読み込む</button>
+            <div class="setup-actions">
+              <a id="setup-edit" class="btn blue">画面で設定を入力する</a>
+              <button type="button" id="setup-load" class="btn">設定ファイルを読み込む</button>
+            </div>
           </div>
           <div id="stats" class="stats">
             <div class="stat"><small id="answered-label">回答数 / 参加者</small><strong id="answered"></strong></div>
@@ -131,6 +134,7 @@
         <section class="card manage" id="manage">
           <h2>大会の管理</h2>
           <div class="pair">
+            <a id="edit-config" class="btn blue full">設定を入力・修正する</a>
             <button type="button" id="load-config" class="btn">設定ファイルを読み込む</button>
             <button type="button" id="change-key" class="btn" hidden></button>
             <a id="poster-button" class="btn" target="_blank" rel="noopener">QRポスター</a>

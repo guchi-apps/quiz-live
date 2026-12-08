@@ -5,7 +5,7 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
-import type { EventMode, Team, TiebreakQuestion } from "./config.js";
+import type { EventConfig, EventMode, Team, TiebreakQuestion } from "./config.js";
 
 export type Role = "player" | "screen" | "admin";
 
@@ -266,6 +266,15 @@ export const CLOSE_NOT_FOUND = 4404;
 
 /** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
 export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
+
+/** `GET /api/events/<大会ID>/config`（司会のキーが必要。正解を含む） */
+export interface ConfigResponse {
+  ok: true;
+  /** 保存してある設定。読み込む前と、データを削除した後は`null` */
+  config: EventConfig | null;
+  /** 今は保存できない理由 */
+  blocked: string | null;
+}
 
 /** `POST /api/events/<大会ID>/commands`（管理キーが必要） */
 export type AdminCommand =
