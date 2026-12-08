@@ -270,7 +270,10 @@ function switchField(id: string, label: string, checked: boolean, set: (value: b
   });
   const title = node("label", "", label);
   title.htmlFor = id;
-  const box = node("div", "field", node("div", "lab", title), input, node("p", "hint", hint));
+  const explain = node("p", "hint", hint);
+  explain.id = `${id}-hint`;
+  input.setAttribute("aria-describedby", explain.id);
+  const box = node("div", "field", node("div", "lab", title), input, explain);
   box.dataset.path = id;
   return box;
 }
