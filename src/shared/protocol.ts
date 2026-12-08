@@ -127,6 +127,10 @@ export interface AdminQuestion {
 
 export interface AdminState extends BaseState {
   role: "admin";
+  /** この大会のアクセスキーが決まっているか */
+  hasAccessKey: boolean;
+  /** 管理キーで開いていて、アクセスキーを決める・変えることができる */
+  canSetAccessKey: boolean;
   teams: Team[];
   /** つながっている画面の数 */
   connections: Record<Role, number>;
@@ -204,6 +208,12 @@ export type AdminCommand =
 
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
 export type ExportKind = "ranking" | "teams" | "answers";
+
+/** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
+export interface AccessKeyRequest {
+  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  accessKey: string;
+}
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

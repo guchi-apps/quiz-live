@@ -13,7 +13,7 @@
         <h1>司会用画面</h1>
         <label id="key-field">
           管理キー
-          <input name="key" type="password" autocomplete="current-password" />
+          <input name="admin" type="password" autocomplete="off" />
         </label>
         <button type="button" id="create" class="btn blue">新しい大会を作る</button>
         <p class="hint">大会IDは自動で決まります。</p>
@@ -23,10 +23,14 @@
           <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" placeholder="例: k7mq3x" autocapitalize="none" autocomplete="off" />
         </label>
         <p id="recent" class="recent"></p>
+        <label>
+          アクセスキー
+          <input name="access" type="password" autocomplete="current-password" />
+        </label>
         <p id="login-error" class="error" role="alert"></p>
         <button type="submit" class="btn">開く</button>
-        <button type="button" id="forget" class="btn" hidden>保存した管理キーを消す</button>
-        <p class="hint">管理キーはこのブラウザに保存し、次からは入力しません。</p>
+        <button type="button" id="forget" class="btn" hidden>保存したキーを消す</button>
+        <p class="hint">入力したキーはこのブラウザに保存し、次からは入力しません。</p>
       </form>
     </section>
 
@@ -52,7 +56,16 @@
               <small>大会ID（別の端末で開くときに入力します）</small>
               <strong id="setup-id"></strong>
             </div>
-            <p class="qtext">次に、設定ファイルを読み込んでください。</p>
+            <form id="access-form">
+              <p class="qtext">1. アクセスキーを決めてください</p>
+              <div class="key-row">
+                <input name="accessKey" required minlength="8" maxlength="64" pattern="[!-~]+" placeholder="半角8〜64文字" aria-label="アクセスキー" autocapitalize="none" autocomplete="off" />
+                <button type="submit" class="btn blue">決める</button>
+              </div>
+              <p class="hint">司会画面に入るときに、大会IDと一緒に入力します。</p>
+            </form>
+            <p id="access-done" class="hint">アクセスキーは決めました ✓</p>
+            <p id="load-label" class="qtext"></p>
             <button type="button" id="setup-load" class="btn blue">設定ファイルを読み込む</button>
           </div>
           <div id="stats" class="stats">
@@ -106,6 +119,7 @@
           <h2>大会の管理</h2>
           <div class="pair">
             <button type="button" id="load-config" class="btn">設定ファイルを読み込む</button>
+            <button type="button" id="change-key" class="btn" hidden></button>
             <a id="poster-button" class="btn" target="_blank" rel="noopener">QRポスター</a>
             <button type="button" class="btn" data-export="ranking">個人の順位をCSV</button>
             <button type="button" class="btn" data-export="teams" id="export-teams">チームの順位をCSV</button>
@@ -122,6 +136,21 @@
     </div>
 
     <p id="toast" class="toast" role="alert" hidden></p>
+
+    <dialog id="key-dialog">
+      <form method="dialog">
+        <h2 id="key-title"></h2>
+        <p>古いキーで開いている司会画面は、最初の画面へ戻ります。</p>
+        <label>
+          アクセスキー（半角8〜64文字）
+          <input name="accessKey" required minlength="8" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
+        </label>
+        <div class="pair">
+          <button type="button" id="key-cancel" class="btn">やめる</button>
+          <button type="submit" value="ok" class="btn red">決める</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="dialog">
       <form method="dialog">

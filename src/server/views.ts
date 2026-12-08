@@ -56,6 +56,7 @@ export interface Snapshot {
   answeredByQuestion: Map<number, number>;
   standings: Standings;
   connections: Record<Role, number>;
+  hasAccessKey: boolean;
 }
 
 function currentQuestion({ config, progress }: Snapshot): Question | null {
@@ -145,6 +146,8 @@ export function buildState(
   snapshot: Snapshot,
   role: Role,
   participantId: string | null = null,
+  /** 司会がアクセスキーで入っている（管理キーではない） */
+  viaAccessKey = false,
 ): EventState {
   const { config, progress } = snapshot;
   const base = {
@@ -178,6 +181,8 @@ export function buildState(
   return {
     ...base,
     role,
+    hasAccessKey: snapshot.hasAccessKey,
+    canSetAccessKey: !viaAccessKey,
     teams: config?.teams ?? [],
     connections: snapshot.connections,
     answeredCount: snapshot.answers.size,

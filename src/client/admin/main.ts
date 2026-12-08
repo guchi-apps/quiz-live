@@ -1,5 +1,6 @@
 /** 司会用画面。進行の操作・回答状況の表示・大会の管理。 */
 import type {
+  AccessKeyRequest,
   AdminCommand,
   AdminState,
   ApiResult,
@@ -71,7 +72,7 @@ async function api(path: string, init: RequestInit = {}): Promise<Response> {
   try {
     const response = await fetch(apiUrl(path), {
       ...init,
-      headers: { Authorization: `Bearer ${store.key() ?? ""}` },
+      headers: { Authorization: `Bearer ${store.keyFor(eventId) ?? ""}` },
       signal: abort.signal,
     });
     if (response.status === 401) rejectKey();
@@ -244,6 +245,13 @@ function renderLive(current: AdminState) {
   // 設定を読み込む前は、大会IDを大きく出して読み込みへ案内する
   const setup = !current.configured && !current.ended;
   element("setup").hidden = !setup;
+  const deciding = current.canSetAccessKey && !current.hasAccessKey;
+  element("access-form").hidden = !deciding;
+  element("access-done").hidden = !(current.canSetAccessKey && current.hasAccessKey);
+  element("load-label").textContent = deciding
+    ? "2. 設定ファイルを読み込んでください"
+    : "次に、設定ファイルを読み込んでください。";
+  element("setup-load").classList.toggle("blue", !deciding);
   element("question").hidden = setup;
   element("question").textContent = current.ended
     ? "この大会のデータは削除されました。設定ファイルを読み込むと、同じ大会IDで使い直せます。"
@@ -373,6 +381,9 @@ function render() {
   element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
   element("participants").textContent = `参加者 ${state.participantCount}人`;
   element("export-teams").hidden = state.mode !== "team";
+  const changeKey = element("change-key");
+  changeKey.hidden = !state.canSetAccessKey;
+  changeKey.textContent = state.hasAccessKey ? "アクセスキーを変える" : "アクセスキーを決める";
   renderLive(state);
   renderOps(state);
   renderQuestions(state);
@@ -381,9 +392,10 @@ function render() {
 
 // ---- 開く・ログイン ----
 
+/** 開いている大会のキーが通らなくなった（変えられた、など） */
 function rejectKey() {
-  store.clearKey();
-  showLogin("管理キーが違います");
+  store.rejectKeyFor(eventId);
+  showLogin("アクセスキーが違います");
 }
 
 /**
@@ -413,23 +425,36 @@ function showLogin(message = "") {
   element("app-view").hidden = true;
   element("login-view").hidden = false;
   element("login-error").textContent = message;
-  const dialog = element<HTMLDialogElement>("dialog");
-  if (dialog.open) dialog.close();
+  for (const id of ["dialog", "key-dialog"]) {
+    const dialog = element<HTMLDialogElement>(id);
+    if (dialog.open) dialog.close();
+  }
 
   const form = element<HTMLFormElement>("login-form");
   const input = form.elements.namedItem("event") as HTMLInputElement;
   input.value = eventId || (store.recent()[0] ?? "");
-  const saved = store.key() !== null;
-  element("key-field").hidden = saved;
-  element("forget").hidden = !saved;
+  element("key-field").hidden = store.key() !== null;
+  element("forget").hidden = !store.hasSavedKey();
   element("recent").replaceChildren(
     ...store.recent().map((id) => {
       const button = node("button", "chip", id);
       button.type = "button";
-      button.addEventListener("click", () => (input.value = id));
+      button.addEventListener("click", () => {
+        input.value = id;
+        hintSavedKey();
+      });
       return button;
     }),
   );
+  hintSavedKey();
+}
+
+/** 入力中の大会のキーを保存していれば、空欄で開けることを示す */
+function hintSavedKey() {
+  const form = element<HTMLFormElement>("login-form");
+  const id = (form.elements.namedItem("event") as HTMLInputElement).value.trim();
+  (form.elements.namedItem("access") as HTMLInputElement).placeholder =
+    store.keyFor(id) === null ? "" : "保存済み（空欄でよい）";
 }
 
 function open(id: string) {
@@ -461,6 +486,8 @@ function open(id: string) {
   element("stats").hidden = true;
   element("setup").hidden = true;
   element("setup-id").textContent = id;
+  element<HTMLFormElement>("access-form").reset();
+  element("change-key").hidden = true;
 
   connection = connect({
     eventId: id,
@@ -468,7 +495,7 @@ function open(id: string) {
     baseUrl: location.origin,
     // 同じブラウザで参加者として答え残した回答を、司会の接続から送らないようにする
     storage: null,
-    adminKey: () => store.key(),
+    adminKey: () => store.keyFor(id),
     onUnauthorized: rejectKey,
     onNotFound: () => showLogin("その大会IDはありません"),
     onStatus: (status) => {
@@ -493,41 +520,49 @@ function open(id: string) {
 }
 
 const loginForm = element<HTMLFormElement>("login-form");
-const typedKey = () => store.key() ?? String(new FormData(loginForm).get("key"));
+const field = (name: string) => String(new FormData(loginForm).get(name));
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const id = String(new FormData(loginForm).get("event")).trim();
-  const key = typedKey();
+  const id = field("event").trim();
+  const typed = field("access").trim();
+  const key = typed || store.keyFor(id);
   const error = element("login-error");
-  error.textContent = "";
+  error.textContent = key ? "" : "アクセスキーを入力してください";
+  if (!key) return;
   try {
     const response = await fetch(`/api/events/${id}/state?role=admin`, {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (response.status === 401) {
-      rejectKey();
+      // 入力の打ち間違いでは、保存したキーを消さない
+      if (typed) error.textContent = "アクセスキーが違います";
+      else {
+        store.rejectKeyFor(id);
+        showLogin("アクセスキーが違います");
+      }
       return;
     }
     if (!response.ok) {
       error.textContent =
         response.status === 404
           ? "その大会IDはありません"
-          : "開けませんでした。大会IDを確かめてください";
+          : ((await response.json()) as { error: string }).error;
       return;
     }
-    store.saveKey(key);
+    store.saveKeyFor(id, key);
+    store.remember(id);
     loginForm.reset();
     open(id);
   } catch {
-    // 管理キーに半角で表せない文字があると、送る前に失敗する
-    error.textContent = "開けませんでした。通信と管理キーを確かめてください";
+    // キーに半角で表せない文字があると、送る前に失敗する
+    error.textContent = "開けませんでした。通信とキーを確かめてください";
   }
 });
 
 element<HTMLButtonElement>("create").addEventListener("click", async (event) => {
   const button = event.currentTarget as HTMLButtonElement;
-  const key = typedKey();
+  const key = store.key() ?? field("admin");
   const error = element("login-error");
   error.textContent = key ? "" : "管理キーを入力してください";
   if (!key) return;
@@ -539,7 +574,8 @@ element<HTMLButtonElement>("create").addEventListener("click", async (event) => 
       headers: { Authorization: `Bearer ${key}` },
     });
     if (response.status === 401) {
-      rejectKey();
+      store.clearKey();
+      showLogin("管理キーが違います");
       return;
     }
     const result = (await response.json()) as CreateEventResult;
@@ -559,10 +595,56 @@ element<HTMLButtonElement>("create").addEventListener("click", async (event) => 
   }
 });
 
+// 管理キー欄のEnterは「開く」ではなく作成にする
+(loginForm.elements.namedItem("admin") as HTMLInputElement).addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  element("create").click();
+});
+(loginForm.elements.namedItem("event") as HTMLInputElement).addEventListener("input", hintSavedKey);
+
 element("forget").addEventListener("click", () => {
-  store.clearKey();
+  store.forgetKeys();
   showLogin();
 });
+
+// ---- アクセスキー ----
+
+async function setAccessKey(accessKey: string): Promise<boolean> {
+  try {
+    const response = await api("access-key", {
+      method: "PUT",
+      body: JSON.stringify({ accessKey } satisfies AccessKeyRequest),
+    });
+    const result = (await response.json()) as ApiResult;
+    toast(result.ok ? "アクセスキーを決めました" : result.error, !result.ok);
+    connection?.refresh();
+    return result.ok;
+  } catch {
+    toast("通信できませんでした。もう一度お試しください", true);
+    return false;
+  }
+}
+
+element<HTMLFormElement>("access-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget as HTMLFormElement;
+  if (await setAccessKey(String(new FormData(form).get("accessKey")))) form.reset();
+});
+
+const keyDialog = element<HTMLDialogElement>("key-dialog");
+element("change-key").addEventListener("click", () => {
+  keyDialog.querySelector("form")!.reset();
+  element("key-title").textContent = element("change-key").textContent;
+  keyDialog.returnValue = "";
+  keyDialog.showModal();
+});
+element("key-cancel").addEventListener("click", () => keyDialog.close());
+keyDialog.addEventListener("close", () => {
+  if (keyDialog.returnValue !== "ok") return;
+  void setAccessKey(String(new FormData(keyDialog.querySelector("form")!).get("accessKey")));
+});
+
 element("switch").addEventListener("click", () => showLogin());
 element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
@@ -598,7 +680,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const requested = new URLSearchParams(location.search).get("event");
-if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.key() !== null) open(requested);
+if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);
 else {
   eventId = requested ?? "";
   showLogin();

@@ -231,6 +231,7 @@ describe("回答の受付", () => {
 
 describe("設定の読み込みと管理キー", () => {
   it("管理キーがなければ使えない", async () => {
+    await create("auth");
     const headers = { Authorization: "Bearer wrong" };
     for (const [path, method] of [
       ["config", "PUT"],
