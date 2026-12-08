@@ -25,6 +25,8 @@ export interface QuestionView {
   total: number;
   text: string;
   choices: string[];
+  /** 選択肢の画像ID（`choices`と同じ並び）。画像の無い問題には付かない */
+  images?: (string | null)[];
   points: number;
   seconds: number;
   /** 締め切りまで回答を変更できるか */
@@ -172,6 +174,7 @@ export interface AdminQuestion {
   number: number;
   text: string;
   choices: string[];
+  images?: (string | null)[];
   answer: number;
   points: number;
   seconds: number;
@@ -307,9 +310,15 @@ export type ExportKind = "ranking" | "teams" | "answers";
 
 /** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
 export interface AccessKeyRequest {
-  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  /** 空白を除く半角の英数字・記号で4〜64文字 */
   accessKey: string;
 }
+
+/** 画像1枚の上限。画面はこれより小さく縮小してから送る */
+export const MAX_IMAGE_BYTES = 200 * 1024;
+
+/** `POST /api/events/<大会ID>/images`（司会のキーが必要。本文はJPEG）の応答 */
+export type ImageUploadResult = { ok: true; id: string } | { ok: false; error: string };
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

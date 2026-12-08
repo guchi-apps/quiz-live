@@ -21,9 +21,10 @@ export interface ChoiceSymbols {
   marksOnly: boolean;
 }
 
-export function choiceSymbols(choices: string[]): ChoiceSymbols {
+export function choiceSymbols(choices: string[], images?: (string | null)[]): ChoiceSymbols {
   const marks = choices.map((choice) => MARKS[choice.trim()]);
-  const marksOnly = marks.every((mark) => mark !== undefined);
+  // 画像のある問題は、〇×の文字でもA〜Dにして、文字を画像の下に出す
+  const marksOnly = !images?.some(Boolean) && marks.every((mark) => mark !== undefined);
   return {
     symbols: marksOnly ? (marks as string[]) : choices.map((_, index) => LETTERS[index]!),
     marksOnly,

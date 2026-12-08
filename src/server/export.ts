@@ -1,5 +1,5 @@
 /** 結果の書き出し（CSV）。Excelで開く前提で、UTF-8のBOMとCRLFを付ける。 */
-import type { EventConfig } from "../shared/config";
+import type { EventConfig, Question } from "../shared/config";
 import type { ExportKind } from "../shared/protocol";
 import type { Standings } from "./scoring";
 import type { Participant } from "./views";
@@ -25,6 +25,10 @@ function escapeCell(value: Cell): string {
   if (/^[=+\-@\t\r＝＋－＠]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
+
+/** 画像だけの選択肢は、文字の代わりに記号で書く */
+const choiceText = ({ choices }: Question, index: number): string | null =>
+  choices[index] === "" ? `${"ABCD"[index]}（画像）` : (choices[index] ?? null);
 
 const toCsv = (rows: Cell[][]) =>
   `﻿${rows.map((row) => row.map(escapeCell).join(",")).join("\r\n")}\r\n`;
@@ -59,7 +63,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       "ニックネーム",
       "チーム",
       ...config.questions.map(
-        (question, index) => `第${index + 1}問（正解: ${question.choices[question.answer - 1]}）`,
+        (question, index) => `第${index + 1}問（正解: ${choiceText(question, question.answer - 1)}）`,
       ),
       ...config.tiebreakQuestions.map(
         ({ answer, unit }, index) =>
@@ -71,7 +75,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       teamNames.get(participant.teamCode ?? "") ?? null,
       ...config.questions.map((question, index) => {
         const choice = answers.get(index + 1)?.get(participant.id);
-        return choice === undefined ? null : (question.choices[choice - 1] ?? null);
+        return choice === undefined ? null : choiceText(question, choice - 1);
       }),
       ...config.tiebreakQuestions.map(
         (_, index) => guesses.get(index + 1)?.get(participant.id) ?? null,
