@@ -8,7 +8,8 @@ import {
   visibleEvents,
 } from "../src/client/admin/events-model";
 import type { CreateEventResult, EventListResult, EventSummary } from "../src/shared/protocol";
-import { ADMIN_KEY, command, create, request, run, setup, upload, config } from "./helpers";
+import { runInDurableObject } from "cloudflare:test";
+import { ADMIN_KEY, command, create, request, run, setup, stubOf, upload, config } from "./helpers";
 
 const list = (key?: string, method = "GET") =>
   request("/api/events", {
@@ -82,12 +83,26 @@ describe("大会の一覧のAPI", () => {
       headers: { Authorization: `Bearer ${ADMIN_KEY}` },
     });
     expect(deleted.status).toBe(200);
+    // 削除しても、大会名・問題数・参加者数は台帳に残す
     expect(await entry("list-flow")).toMatchObject({
-      title: null,
-      participants: 0,
+      title: "テスト大会",
+      questions: 2,
+      participants: 1,
       ended: true,
       createdAt: saved!.createdAt,
     });
+  });
+
+  it("作成の時刻を持たない大会（この機能より前の大会）は、作成日時が不明になる", async () => {
+    await create("list-old");
+    await runInDurableObject(stubOf("list-old"), (_, state) => {
+      state.storage.kv.delete("createdAt");
+    });
+    const opened = await request("/api/events/list-old/config", {
+      headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+    });
+    expect(opened.status).toBe(200);
+    expect(await entry("list-old")).toMatchObject({ createdAt: null, title: null });
   });
 
   it("作成されていない大会は載らない", async () => {
@@ -112,36 +127,46 @@ const summary = (overrides: Partial<EventSummary>): EventSummary => ({
 });
 
 describe("大会の一覧の表示", () => {
+  const now = new Date(2026, 11, 8, 20, 0).getTime();
+  const hour = 60 * 60 * 1000;
   const events = [
-    summary({ eventId: "live01", phase: "question", asked: 5, title: "年末感謝祭" }),
-    summary({ eventId: "ready1", title: "新人歓迎会" }),
+    summary({ eventId: "live01", phase: "question", asked: 5, title: "年末感謝祭", updatedAt: now - hour }),
+    summary({ eventId: "ready1", title: "新人歓迎会", updatedAt: now - 48 * hour }),
     summary({ eventId: "setup1", title: null, mode: null, questions: 0 }),
-    summary({ eventId: "ended1", title: null, ended: true }),
-    summary({ eventId: "ended2", title: null, ended: true }),
+    summary({ eventId: "ended1", title: "秋の交流会", ended: true }),
+    summary({ eventId: "done01", phase: "ranking", asked: 20, updatedAt: now - 25 * hour }),
   ];
 
   it("状態を分ける", () => {
-    expect(events.map(statusOf)).toEqual(["live", "ready", "setup", "ended", "ended"]);
-    expect(statusLabel(events[0]!)).toBe("進行中 5/20問");
+    expect(events.map((event) => statusOf(event, now))).toEqual([
+      "live",
+      "ready",
+      "setup",
+      "ended",
+      "done",
+    ]);
+    expect(statusLabel(events[0]!, now)).toBe("進行中 5/20問");
+    expect(statusLabel(events[4]!, now)).toBe("実施済み");
     expect(titleText(events[2]!)).toBe("（設定がまだありません）");
-    expect(titleText(events[3]!)).toBe("（削除済み）");
-    // ランキングの表示中も進行中に数える
-    expect(statusOf(summary({ phase: "ranking" }))).toBe("live");
+    expect(titleText(events[3]!)).toBe("秋の交流会");
+    expect(titleText(summary({ title: null, ended: true }))).toBe("（大会名は残っていません）");
+    // 出題した後に待機へ戻した大会も、24時間は進行中に数える
+    expect(statusOf(summary({ asked: 3, updatedAt: now - hour }), now)).toBe("live");
   });
 
   it("状態ごとに数え、絞り込みと検索ができる", () => {
-    expect(countByFilter(events)).toEqual({ all: 5, live: 1, prep: 2, ended: 2 });
-    expect(visibleEvents(events, "prep", "").map((e) => e.eventId)).toEqual(["ready1", "setup1"]);
-    expect(visibleEvents(events, "all", " 歓迎 ").map((e) => e.eventId)).toEqual(["ready1"]);
-    expect(visibleEvents(events, "all", "ENDED").map((e) => e.eventId)).toEqual([
-      "ended1",
-      "ended2",
-    ]);
-    expect(visibleEvents(events, "live", "歓迎")).toEqual([]);
+    expect(countByFilter(events, now)).toEqual({ all: 5, live: 1, prep: 2, ended: 2 });
+    const ids = (filter: Parameters<typeof visibleEvents>[1], query: string) =>
+      visibleEvents(events, filter, query, now).map((event) => event.eventId);
+    expect(ids("prep", "")).toEqual(["ready1", "setup1"]);
+    expect(ids("ended", "")).toEqual(["ended1", "done01"]);
+    expect(ids("all", " 歓迎 ")).toEqual(["ready1"]);
+    expect(ids("all", "LIVE")).toEqual(["live01"]);
+    expect(ids("live", "歓迎")).toEqual([]);
   });
 
   it("日時は今日・今年・それより前で書き分ける", () => {
-    const now = new Date(2026, 11, 8, 20, 0).getTime();
+    expect(formatTime(null, now)).toBe("不明");
     expect(formatTime(new Date(2026, 11, 8, 9, 5).getTime(), now)).toBe("今日 09:05");
     expect(formatTime(new Date(2026, 10, 23, 20, 10).getTime(), now)).toBe("11/23 20:10");
     expect(formatTime(new Date(2025, 0, 2, 3, 4).getTime(), now)).toBe("2025/01/02 03:04");

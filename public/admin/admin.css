@@ -288,6 +288,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .tag.event-live { background: #f5b82e; color: #241a00; }
 .tag.event-ready { background: #2fae6d; }
 .tag.event-setup { background: #2563eb; }
+.tag.event-done { background: #46548a; }
 .tag.event-ended { background: transparent; border: 1px solid #46548a; color: #9aa5cc; }
 .events-table tr.dim td, .events-list li.dim .event-title { color: #7d88ad; }
 .events-list { list-style: none; margin: 0; padding: 0; }

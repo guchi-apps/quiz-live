@@ -86,7 +86,8 @@ async function load(key: string): Promise<LoadResult> {
   }
 }
 
-const tag = (event: EventSummary) => node("span", `tag event-${statusOf(event)}`, statusLabel(event));
+const tag = (event: EventSummary, now: number) =>
+  node("span", `tag event-${statusOf(event, now)}`, statusLabel(event, now));
 const openLink = (event: EventSummary) => {
   const link = node("a", "mini", "開く");
   link.href = eventPageUrl(event.eventId);
@@ -95,7 +96,7 @@ const openLink = (event: EventSummary) => {
 
 function render() {
   const now = Date.now();
-  const counts = countByFilter(events);
+  const counts = countByFilter(events, now);
   for (const box of document.querySelectorAll<HTMLButtonElement>(".event-count")) {
     const name = box.dataset.filter as EventFilter;
     box.querySelector("strong")!.replaceChildren(String(counts[name]), node("span", "", "件"));
@@ -103,7 +104,7 @@ function render() {
   }
   element("list-heading").textContent = HEADINGS[filter];
 
-  const shown = visibleEvents(events, filter, element<HTMLInputElement>("search").value);
+  const shown = visibleEvents(events, filter, element<HTMLInputElement>("search").value, now);
   element("event-rows").replaceChildren(
     ...shown.map((event) => {
       const details = hasDetails(event);
@@ -112,7 +113,7 @@ function render() {
         event.ended ? "dim" : "",
         node("td", "event-id", event.eventId),
         node("td", "grow", titleText(event)),
-        node("td", "", tag(event)),
+        node("td", "", tag(event, now)),
         node("td", "num", details ? String(event.questions) : "—"),
         node("td", "num", details ? `${event.participants}人` : "—"),
         node("td", "", formatTime(event.createdAt, now)),
@@ -127,15 +128,13 @@ function render() {
       const details = hasDetails(event);
       const meta = details
         ? `${event.participants}人 · 最後の操作 ${formatTime(event.updatedAt, now)}`
-        : event.ended
-          ? `最後の操作 ${formatTime(event.updatedAt, now)}`
-          : `作成 ${formatTime(event.createdAt, now)}`;
+        : `作成 ${formatTime(event.createdAt, now)}`;
       return node(
         "li",
         event.ended ? "dim" : "",
         node("span", "event-title", titleText(event)),
         openLink(event),
-        node("small", "", node("span", "event-id", event.eventId), " · ", tag(event)),
+        node("small", "", node("span", "event-id", event.eventId), " · ", tag(event, now)),
         node("small", "", meta),
       );
     }),
@@ -144,7 +143,7 @@ function render() {
   empty.hidden = shown.length > 0;
   empty.textContent =
     events.length === 0
-      ? "まだ大会がありません。この機能より前に作った大会は、次に設定を保存するか進行の操作をすると載ります。"
+      ? "まだ大会がありません。この機能より前に作った大会は、次に入力ページを開くか進行の操作をすると載ります。"
       : "当てはまる大会はありません。";
 }
 

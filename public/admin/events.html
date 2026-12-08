@@ -41,9 +41,9 @@
             <button type="button" class="event-count" data-filter="all"><small>全部</small><strong></strong></button>
             <button type="button" class="event-count live" data-filter="live"><small>進行中<span class="wide-only">（出題・発表などの途中）</span></small><strong></strong></button>
             <button type="button" class="event-count" data-filter="prep"><small>設定待ち・準備済み</small><strong></strong></button>
-            <button type="button" class="event-count" data-filter="ended"><small>終了<span class="wide-only">（データ削除済み）</span></small><strong></strong></button>
+            <button type="button" class="event-count" data-filter="ended"><small>終了<span class="wide-only">（実施済み・データ削除済み）</span></small><strong></strong></button>
           </div>
-          <p class="hint wide-only">箱を押すと、その状態の大会だけを下に出します。</p>
+          <p class="hint wide-only">箱を押すと、その状態の大会だけを下に出します。最後の操作から24時間たった大会は、進行中ではなく実施済みに数えます。</p>
         </section>
 
         <section class="card">
@@ -60,7 +60,7 @@
           </table>
           <ul id="event-items" class="events-list narrow-only"></ul>
           <p id="events-empty" class="hint" hidden></p>
-          <p class="hint">参加者数は最後に操作した時点の数です。終了した大会は大会名と人数を残しません（削除で消えるため）。</p>
+          <p class="hint">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時が「不明」の大会は、この一覧ができる前に作った大会です。</p>
         </section>
       </div>
     </div>

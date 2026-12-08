@@ -18,30 +18,49 @@ export class EventRegistry extends DurableObject<Env> {
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS events (
         event_id TEXT PRIMARY KEY,
-        created_at INTEGER NOT NULL,
+        -- 作成した時刻。この機能より前に作った大会は分からないのでNULL
+        created_at INTEGER,
         updated_at INTEGER NOT NULL,
         summary TEXT NOT NULL
       );
     `);
   }
 
-  /** 大会の要約を書く。作成の時刻は、最初に載せたときだけ決める */
+  /**
+   * 大会の要約を書く。データを削除した大会は、大会名・問題数・参加者数を前の値のまま残す
+   * （開催の記録として。ニックネームや問題文はもともと台帳に持たない）
+   */
   record(eventId: string, summary: EventSummaryData, now = Date.now()): void {
+    let stored = summary;
+    if (summary.ended && summary.title === null) {
+      const previous = this.ctx.storage.sql
+        .exec<{ summary: string }>("SELECT summary FROM events WHERE event_id = ?", eventId)
+        .toArray()[0];
+      const before = previous && (JSON.parse(previous.summary) as EventSummaryData);
+      if (before && before.title !== null) {
+        const { title, mode, questions, asked, participants } = before;
+        stored = { ...summary, title, mode, questions, asked, participants };
+      }
+    }
     this.ctx.storage.sql.exec(
       `INSERT INTO events (event_id, created_at, updated_at, summary) VALUES (?, ?, ?, ?)
-       ON CONFLICT (event_id) DO UPDATE SET updated_at = excluded.updated_at, summary = excluded.summary`,
+       ON CONFLICT (event_id) DO UPDATE SET
+         created_at = COALESCE(excluded.created_at, created_at),
+         updated_at = excluded.updated_at,
+         summary = excluded.summary`,
       eventId,
-      summary.createdAt ?? now,
+      summary.createdAt,
       now,
-      JSON.stringify(summary),
+      JSON.stringify(stored),
     );
   }
 
   /** 作成の新しい順 */
   list(): EventSummary[] {
     return this.ctx.storage.sql
-      .exec<{ event_id: string; created_at: number; updated_at: number; summary: string }>(
-        "SELECT event_id, created_at, updated_at, summary FROM events ORDER BY created_at DESC, event_id",
+      .exec<{ event_id: string; created_at: number | null; updated_at: number; summary: string }>(
+        // 作成の時刻が分からない大会は最後に、最後の操作の新しい順で並べる
+        "SELECT event_id, created_at, updated_at, summary FROM events ORDER BY created_at IS NULL, created_at DESC, updated_at DESC",
       )
       .toArray()
       .map((row) => ({

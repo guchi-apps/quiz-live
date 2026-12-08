@@ -271,7 +271,7 @@ export type CreateEventResult = { ok: true; eventId: string } | { ok: false; err
 
 /**
  * 大会の台帳に残す、大会ごとの要約。値は最後に司会が操作した時点のもの。
- * 設定が無い間と、データを削除した後は`title`が`null`
+ * 設定が無い間は`title`が`null`。データを削除した大会は、台帳が削除前の大会名・人数を残す
  */
 export interface EventSummaryData {
   /** 作成した時刻。この項目より前に作った大会は`null` */
@@ -288,10 +288,8 @@ export interface EventSummaryData {
 }
 
 /** `GET /api/events`（管理キーのみ）の1件 */
-export interface EventSummary extends Omit<EventSummaryData, "createdAt"> {
+export interface EventSummary extends EventSummaryData {
   eventId: string;
-  /** 作成した時刻。この機能より前に作った大会は、台帳に初めて載った時刻 */
-  createdAt: number;
   /** 最後に司会が操作した時刻 */
   updatedAt: number;
 }
