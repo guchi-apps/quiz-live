@@ -237,6 +237,11 @@ export function liveAlert(state: AdminState): string | null {
   return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
 }
 
+/** 別の端末で司会画面を開くURL。大会IDが入力済みになる。キーは含めない */
+export function adminPageUrl(origin: string, eventId: string): string {
+  return `${origin}/admin/?event=${eventId}`;
+}
+
 const KEY = "quiz-live:admin-key";
 const RECENT = "quiz-live:admin-events";
 const MAX_RECENT = 5;
@@ -303,14 +308,7 @@ export function adminStore(storage: KeyValueStore | null) {
   };
 }
 
-/** チームの色の上に置く文字の色。明るい色の上では黒にする */
-export function textColorOn(color: string): "#000000" | "#ffffff" {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const value = parseInt(color.slice(at, at + 2), 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#000000" : "#ffffff";
-}
+export { textColorOn } from "../common/color.js";
 
 export interface PosterPage {
   /** 帯の大きな文字（チーム名か大会名） */
@@ -319,19 +317,24 @@ export interface PosterPage {
   kicker: string;
   color: string;
   url: string;
+  /** 共通のQRコードで、読み取った後にチームを選ぶ */
+  chooseTeam: boolean;
 }
 
-/** QRポスターの中身。チーム戦はチームごとに1枚、個人戦は1枚。 */
+/** QRポスターの中身。チーム戦はチームごとに1枚、個人戦と共通のQRコードでチームを選ぶチーム戦は1枚。 */
 export function posterPages(state: AdminState, origin: string, eventId: string): PosterPage[] {
   if (!state.configured) return [];
   const url = `${origin}/e/${eventId}`;
-  if (state.mode !== "team") {
-    return [{ heading: state.title, kicker: "全員参加クイズ", color: "#1c2447", url }];
+  if (state.mode !== "team" || state.teamJoin === "select") {
+    return [
+      { heading: state.title, kicker: "全員参加クイズ", color: "#1c2447", url, chooseTeam: state.mode === "team" },
+    ];
   }
   return state.teams.map((team) => ({
     heading: team.name,
     kicker: state.title,
     color: team.color,
     url: `${url}/t/${team.code}`,
+    chooseTeam: false,
   }));
 }

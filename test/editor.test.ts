@@ -114,6 +114,15 @@ describe("入力ページの下書き", () => {
     expect(toInput({ ...emptyDraft(), teams: [first] }).teams).toEqual([]);
   });
 
+  it("チーム名は、使っていない最小の番号で入る", () => {
+    const first = newTeam([]);
+    const second = newTeam([first]);
+    expect([first.name, second.name]).toEqual(["チーム1", "チーム2"]);
+    expect(newTeam([second]).name).toBe("チーム1");
+    expect(newTeam([{ ...first, name: "赤組" }, second]).name).toBe("チーム1");
+    expect(newTeam([first, { ...second, name: "" }]).name).toBe("チーム2");
+  });
+
   it("画面に無い項目は、そのまま残して送る", () => {
     const saved = { ...parsed(config()), later: 1 } as EventConfig;
     (saved.questions[0] as unknown as Record<string, unknown>).image = "a.png";

@@ -11,6 +11,7 @@ import type {
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import {
+  adminPageUrl,
   adminStore,
   awaitingHighlight,
   confirmationFor,
@@ -221,6 +222,30 @@ async function deleteEvent() {
   }
 }
 
+// ---- 司会画面のURL ----
+
+const COPY_LABEL = "URLをコピー";
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+function resetCopyButtons() {
+  clearTimeout(copiedTimer);
+  for (const button of document.querySelectorAll(".copy-url")) button.textContent = COPY_LABEL;
+}
+
+async function copyAdminUrl(button: Element) {
+  const text = button.closest(".url-share")!.querySelector(".admin-url")!;
+  resetCopyButtons();
+  try {
+    await navigator.clipboard.writeText(text.textContent!);
+    button.textContent = "コピーしました ✓";
+    copiedTimer = setTimeout(resetCopyButtons, 3000);
+  } catch {
+    // httpで開いた場合などはコピーできないので、選択した状態にして手でコピーしてもらう
+    getSelection()?.selectAllChildren(text);
+    toast("コピーできませんでした。選択されたURLを手でコピーしてください", true);
+  }
+}
+
 // ---- 表示 ----
 
 function renderTimers() {
@@ -289,7 +314,7 @@ function renderLive(current: AdminState) {
       : upcoming
       ? `次は第${upcoming.number}問 / ${current.questions.length}問・${upcoming.points}点`
       : "";
-  // 設定を読み込む前は、大会IDを大きく出して読み込みへ案内する
+  // 設定を読み込む前は、司会画面のURLを出して読み込みへ案内する
   const setup = !current.configured && !current.ended;
   element("setup").hidden = !setup;
   const deciding = current.canSetAccessKey && !current.hasAccessKey;
@@ -549,6 +574,8 @@ const resetView = () => {
 
 /** 開いている大会のキーが通らなくなった（変えられた、など） */
 function rejectKey() {
+  // 大会を切り替えた後に届いた返事では、保存したキーを消さない
+  if (!eventId) return;
   store.rejectKeyFor(eventId);
   showLogin("アクセスキーが違います");
 }
@@ -587,29 +614,18 @@ function showLogin(message = "") {
 
   const form = element<HTMLFormElement>("login-form");
   const input = form.elements.namedItem("event") as HTMLInputElement;
-  input.value = eventId || (store.recent()[0] ?? "");
+  // URLやこの画面で大会が決まっているときだけ入れる
+  input.value = eventId;
   element("key-field").hidden = store.key() !== null;
   element("forget").hidden = !store.hasSavedKey();
   element("recent").replaceChildren(
     ...store.recent().map((id) => {
       const button = node("button", "chip", id);
       button.type = "button";
-      button.addEventListener("click", () => {
-        input.value = id;
-        hintSavedKey();
-      });
+      button.addEventListener("click", () => (input.value = id));
       return button;
     }),
   );
-  hintSavedKey();
-}
-
-/** 入力中の大会のキーを保存していれば、空欄で開けることを示す */
-function hintSavedKey() {
-  const form = element<HTMLFormElement>("login-form");
-  const id = (form.elements.namedItem("event") as HTMLInputElement).value.trim();
-  (form.elements.namedItem("access") as HTMLInputElement).placeholder =
-    store.keyFor(id) === null ? "" : "保存済み（空欄でよい）";
 }
 
 function open(id: string) {
@@ -644,7 +660,10 @@ function open(id: string) {
   }
   element("stats").hidden = true;
   element("setup").hidden = true;
-  element("setup-id").textContent = id;
+  for (const text of document.querySelectorAll(".admin-url")) {
+    text.textContent = adminPageUrl(location.origin, id);
+  }
+  resetCopyButtons();
   for (const link of ["setup-edit", "edit-config"]) {
     element<HTMLAnchorElement>(link).href = editorUrl(id);
   }
@@ -698,8 +717,8 @@ const field = (name: string) => String(new FormData(loginForm).get(name));
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = field("event").trim();
-  const typed = field("access").trim();
-  const key = typed || store.keyFor(id);
+  // 保存したキーでは代用しない。省けるのは、大会IDの付いたURLで開くときだけ
+  const key = field("access").trim();
   const error = element("login-error");
   error.textContent = key ? "" : "アクセスキーを入力してください";
   if (!key) return;
@@ -708,12 +727,8 @@ loginForm.addEventListener("submit", async (event) => {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (response.status === 401) {
-      // 入力の打ち間違いでは、保存したキーを消さない
-      if (typed) error.textContent = "アクセスキーが違います";
-      else {
-        store.rejectKeyFor(id);
-        showLogin("アクセスキーが違います");
-      }
+      // 打ち間違いのことがあるので、保存したキーは消さない
+      error.textContent = "アクセスキーが違います";
       return;
     }
     if (!response.ok) {
@@ -777,7 +792,6 @@ element<HTMLButtonElement>("create").addEventListener("click", async (event) => 
   event.preventDefault();
   element("create").click();
 });
-(loginForm.elements.namedItem("event") as HTMLInputElement).addEventListener("input", hintSavedKey);
 
 element("forget").addEventListener("click", () => {
   store.forgetKeys();
@@ -827,7 +841,10 @@ keyDialog.addEventListener("close", () => {
 
 for (const button of document.querySelectorAll(".switch")) {
   button.addEventListener("click", () => {
-    resetView();
+    // URLの大会IDも消す。残すと、再読み込みでキーを入れずに戻る
+    history.replaceState(null, "", location.pathname);
+    showView();
+    eventId = "";
     showLogin();
   });
 }
@@ -846,6 +863,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
+for (const button of document.querySelectorAll(".copy-url")) {
+  button.addEventListener("click", () => void copyAdminUrl(button));
+}
 for (const id of ["load-config", "setup-load"]) {
   element(id).addEventListener("click", () => element("config-file").click());
 }

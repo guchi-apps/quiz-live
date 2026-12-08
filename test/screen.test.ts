@@ -12,7 +12,7 @@ import {
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
 import type { RevealView, ScreenState } from "../src/shared/protocol";
-import { command, run, setup, state, stubOf } from "./helpers";
+import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
 
 describe("スクリーン画面の計算", () => {
   it("残り時間から数字と電飾の数を決める", () => {
@@ -130,5 +130,49 @@ describe("同点決勝の表示", () => {
       [1, 2, 7],
       [13, 2, 0],
     ]);
+  });
+});
+
+describe("待機画面の参加方法", () => {
+  const teams = [
+    { code: "red", name: "赤", color: "#ff0000" },
+    { code: "blue", name: "青", color: "#0000ff" },
+  ];
+  let sent = 0;
+  const register = (eventId: string, nickname: string, teamCode: string | null) =>
+    request(`/api/events/${eventId}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ requestId: `request-id-${String(++sent).padStart(6, "0")}`, nickname, teamCode }),
+    });
+
+  it("共通のQRコードで選んだチームに登録し、待機中はチームごとの人数を送る", async () => {
+    await upload("screen-select", config({ mode: "team", teams, teamJoin: "select", screenQr: false }));
+    expect((await register("screen-select", "はなこ", "blue")).status).toBe(200);
+    expect((await register("screen-select", "たろう", "blue")).status).toBe(200);
+    expect((await register("screen-select", "じろう", "red")).status).toBe(200);
+    // チームを選ばずに送ったものは断る
+    expect((await register("screen-select", "さぶろう", null)).status).not.toBe(200);
+
+    const screen = await state<ScreenState>("screen-select", "screen");
+    expect(screen).toMatchObject({ teamJoin: "select", screenQr: false, teamCounts: [1, 2] });
+    await runInDurableObject(stubOf("screen-select"), (_, ctx) => {
+      expect(ctx.storage.kv.get<EventConfig>("config")).toMatchObject({ teamJoin: "select", screenQr: false });
+    });
+
+    await run("screen-select", { type: "open" });
+    expect((await state<ScreenState>("screen-select", "screen")).teamCounts).toEqual([]);
+  });
+
+  it("初期値の項目は保存せず、読むときにチームごとのQRコードを出す形で補う", async () => {
+    await setup("screen-old", { mode: "team", teams, teamJoin: "url", screenQr: true });
+    // 前の版へ戻しても、知らない項目で入力ページの保存が断られないように
+    await runInDurableObject(stubOf("screen-old"), (_, ctx) => {
+      const saved = ctx.storage.kv.get<EventConfig>("config")!;
+      expect("teamJoin" in saved || "screenQr" in saved).toBe(false);
+    });
+    expect(await state<ScreenState>("screen-old", "screen")).toMatchObject({
+      teamJoin: "url",
+      screenQr: true,
+    });
   });
 });

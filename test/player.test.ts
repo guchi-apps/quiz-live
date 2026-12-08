@@ -37,6 +37,8 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
     tiebreak: null,
     me: { nickname: "たろう", team: null, answer, tiebreak: null, standing: null },
     teams: [],
+    teamJoin: "url",
+    screenQr: true,
     ...overrides,
   } satisfies PlayerState;
 }
@@ -145,6 +147,20 @@ describe("画面の切り替え", () => {
     expect(name({ ...joining, teamCode: null })).toBe("message");
     expect(name({ ...joining, teamCode: "blue" })).toBe("message");
     expect(name({ ...joining, recovering: true })).toBe("recover");
+  });
+
+  it("共通のQRコードでチームを選ぶ設定では、チームの無いURLでも登録画面", () => {
+    const team = playerState({
+      mode: "team",
+      teamJoin: "select",
+      me: null,
+      teams: [{ code: "red", name: "赤", color: "#ff0000" }],
+    });
+    const joining = { hasIdentity: false, state: team };
+    expect(name({ ...joining, teamCode: null })).toBe("register");
+    expect(name({ ...joining, teamCode: "red" })).toBe("register");
+    // 印刷したチームのURLに誤りがあれば、選ばせずに知らせる
+    expect(name({ ...joining, teamCode: "blue" })).toBe("message");
   });
 
   it("接続前と、保存した参加者の確認中は待たせる", () => {

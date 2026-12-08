@@ -11,6 +11,8 @@ export type EventMode = "individual" | "team";
 export type TeamScoring = "average" | "sum";
 /** 正解の強調。`manual`は司会の操作（`highlight`）を待つ */
 export type RevealHighlight = "auto" | "manual";
+/** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
+export type TeamJoin = "url" | "select";
 export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
 
 export interface Team {
@@ -46,6 +48,10 @@ export interface EventConfig {
   mode: EventMode;
   teams: Team[];
   teamScoring: TeamScoring;
+  /** 個人戦では常に`url` */
+  teamJoin: TeamJoin;
+  /** 待機中のスクリーンに参加用のQRコードとURLを出すか（`false`は紙で配る運用） */
+  screenQr: boolean;
   defaultSeconds: number;
   graceSeconds: number;
   allowChange: boolean;
@@ -147,6 +153,8 @@ export function parseConfig(input: unknown): ConfigResult {
     "mode",
     "teams",
     "teamScoring",
+    "teamJoin",
+    "screenQr",
     "defaultSeconds",
     "graceSeconds",
     "allowChange",
@@ -183,6 +191,10 @@ export function parseConfig(input: unknown): ConfigResult {
   if (input.allowChange !== undefined && typeof input.allowChange !== "boolean") {
     errors.push("allowChange: true か false にしてください");
   }
+  if (input.screenQr !== undefined && typeof input.screenQr !== "boolean") {
+    errors.push("screenQr: true か false にしてください");
+  }
+  const teamJoin = oneOf<TeamJoin>(input.teamJoin, "teamJoin", ["url", "select"]);
 
   let tiebreak: Tiebreak = { type: "numeric", upToRank: 3 };
   if (input.tiebreak === "none") {
@@ -242,6 +254,8 @@ export function parseConfig(input: unknown): ConfigResult {
     mode,
     teams,
     teamScoring: oneOf<TeamScoring>(input.teamScoring, "teamScoring", ["average", "sum"]),
+    teamJoin: mode === "team" ? teamJoin : "url",
+    screenQr: input.screenQr !== false,
     defaultSeconds,
     graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
     allowChange: input.allowChange === true,

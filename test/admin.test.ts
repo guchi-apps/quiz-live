@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminPageUrl,
   adminStore,
   confirmationFor,
   isAvailable,
@@ -238,6 +239,12 @@ describe("司会用画面の判定", () => {
       "https://q.example/e/adm-team/t/blue-2",
     ]);
 
+    // 共通のQRコードでチームを選ぶなら、チーム戦でも1枚
+    await upload("adm-select", config({ mode: "team", teams, teamJoin: "select" }));
+    expect(posterPages(await adminState("adm-select"), "https://q.example", "adm-select")).toMatchObject([
+      { url: "https://q.example/e/adm-select", chooseTeam: true },
+    ]);
+
     await upload("adm-solo", config());
     expect(posterPages(await adminState("adm-solo"), "https://q.example", "adm-solo")).toMatchObject([
       { heading: "テスト大会", url: "https://q.example/e/adm-solo" },
@@ -247,5 +254,11 @@ describe("司会用画面の判定", () => {
 
     expect(textColorOn("#ffee00")).toBe("#000000");
     expect(textColorOn("#1b6ca8")).toBe("#ffffff");
+  });
+});
+
+describe("司会画面のURL", () => {
+  it("開いているサイトと大会IDから作り、キーは含めない", () => {
+    expect(adminPageUrl("https://q.example", "k7mq3x")).toBe("https://q.example/admin/?event=k7mq3x");
   });
 });
