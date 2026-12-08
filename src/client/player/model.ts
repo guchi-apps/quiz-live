@@ -84,6 +84,8 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   const { state, hasIdentity, teamCode } = input;
   const only = (name: ScreenName, message = "") => ({ name, message });
 
+  // 削除した大会。端末に保存が残っていても、接続中や復帰コードの表示にしない
+  if (state?.ended) return only("message", "この大会は終了しました");
   if (hasIdentity && input.showingCode) return only("code");
   if (!state || (hasIdentity && !state.me)) return only("message", "接続中…");
   if (!state.configured) {

@@ -43,6 +43,8 @@ export interface Participant {
 export interface Snapshot {
   now: number;
   config: EventConfig | null;
+  /** データを削除した大会 */
+  ended: boolean;
   progress: Progress;
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢） */
@@ -141,6 +143,7 @@ export function buildState(
   const base = {
     phase: progress.phase,
     configured: config !== null,
+    ...(snapshot.ended ? { ended: true } : {}),
     title: config?.title ?? "",
     mode: config?.mode ?? "individual",
     participantCount: snapshot.participants.size,

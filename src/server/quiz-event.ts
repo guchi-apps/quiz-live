@@ -8,10 +8,12 @@ import {
   type AnswerStatus,
   type ApiResult,
   type EventState,
+  type ExportKind,
   type Role,
   type ServerMessage,
 } from "../shared/protocol";
 import { isAdminKey } from "./auth";
+import { buildCsv } from "./export";
 import { isRole, parseAnswer, parseParticipantId } from "./input";
 import {
   recover,
@@ -58,6 +60,9 @@ interface Data {
 }
 
 const fail = (error: string, details?: string[]): ApiResult => ({ ok: false, error, details });
+
+const ENDED_MESSAGE = "この大会は終了しました";
+const ended = (): JoinResponse => ({ status: 410, body: { ok: false, error: ENDED_MESSAGE } });
 
 /**
  * 大会1つを担当するDurable Object。進行の状態・参加者・回答を持ち、全画面へ配る。
@@ -120,7 +125,8 @@ export class QuizEvent extends DurableObject<Env> {
 
   // ---- Workerから呼ぶ操作（RPC） ----
 
-  register(input: RegisterInput): Promise<JoinResponse> {
+  async register(input: RegisterInput): Promise<JoinResponse> {
+    if (this.ended()) return ended();
     return register(
       this.ctx.storage.sql,
       input,
@@ -129,7 +135,8 @@ export class QuizEvent extends DurableObject<Env> {
     );
   }
 
-  recover(input: { nickname: string; code: string; ip: string }): Promise<JoinResponse> {
+  async recover(input: { nickname: string; code: string; ip: string }): Promise<JoinResponse> {
+    if (this.ended()) return ended();
     return recover(this.ctx.storage.sql, input);
   }
 
@@ -179,7 +186,36 @@ export class QuizEvent extends DurableObject<Env> {
     }
 
     this.ctx.storage.kv.put("config", parsed.config);
+    this.ctx.storage.kv.delete("ended");
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } {
+    const { config, standings } = this.snapshot();
+    if (!config) return { ok: false, error: "大会の設定が読み込まれていません" };
+    const { participants, answers } = this.data();
+    const csv = buildCsv(kind, {
+      config,
+      standings,
+      participants: [...participants.values()],
+      answers,
+    });
+    return { ok: true, csv };
+  }
+
+  /**
+   * 大会のデータ（設定・参加者・回答）を丸ごと消し、「終了」の印だけを残す。
+   * テーブルはコンストラクタでしか作らないため、`deleteAll()`は使わず行を消す。
+   */
+  async deleteData(): Promise<ApiResult> {
+    this.deleteRecords(true);
+    this.ctx.storage.kv.delete("config");
+    this.ctx.storage.kv.put("ended", true);
+    // 通し番号は戻さない（削除前の回答が送り直されても受け付けないように）
+    this.saveProgress({ ...INITIAL_PROGRESS, round: this.progress().round });
+    await this.ctx.storage.deleteAlarm();
     this.broadcast();
     return { ok: true };
   }
@@ -296,6 +332,22 @@ export class QuizEvent extends DurableObject<Env> {
     return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
   }
 
+  private ended(): boolean {
+    return this.ctx.storage.kv.get<boolean>("ended") === true;
+  }
+
+  private deleteRecords(withParticipants: boolean): void {
+    const { sql } = this.ctx.storage;
+    sql.exec("DELETE FROM answers");
+    sql.exec("DELETE FROM answer_ids");
+    if (withParticipants) {
+      sql.exec("DELETE FROM participants");
+      sql.exec("DELETE FROM registrations");
+      sql.exec("DELETE FROM recovery_failures");
+    }
+    this.cache = null;
+  }
+
   private progress(): Progress {
     return this.ctx.storage.kv.get<Progress>("progress") ?? INITIAL_PROGRESS;
   }
@@ -401,14 +453,7 @@ export class QuizEvent extends DurableObject<Env> {
 
       case "resetAnswers":
       case "resetAll":
-        sql.exec("DELETE FROM answers");
-        sql.exec("DELETE FROM answer_ids");
-        if (command.type === "resetAll") {
-          sql.exec("DELETE FROM participants");
-          sql.exec("DELETE FROM registrations");
-          sql.exec("DELETE FROM recovery_failures");
-        }
-        this.cache = null;
+        this.deleteRecords(command.type === "resetAll");
         // 通し番号は戻さない（リセット前の回答が送り直されても受け付けないように）
         this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
         await this.ctx.storage.deleteAlarm();
@@ -492,6 +537,7 @@ export class QuizEvent extends DurableObject<Env> {
     return {
       now: Date.now(),
       config,
+      ended: this.ended(),
       progress,
       participants: data.participants,
       answers: (progress.number !== null && data.answers.get(progress.number)) || new Map(),
