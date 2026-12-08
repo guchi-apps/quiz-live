@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
+import type { AdminState, PlayerState, PlayersResult, ScreenState } from "../src/shared/protocol";
 import {
   ADMIN_KEY,
   answer,
@@ -134,6 +134,19 @@ describe("1チーム1回答", () => {
       "チーム,第1問（正解: う）,第2問（正解: 〇）\r\n赤組,う（あか1）,\r\n青組,,\r\n緑組,,\r\n",
     );
     expect((await csv("ranking")).status).toBe(409);
+
+    // 司会用画面の「参加者」は、各人にチームの順位・得点・回答を出す
+    await run("shared-csv", { type: "close" }, { type: "reveal" });
+    const response = await request("/api/events/shared-csv/players", {
+      headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+    });
+    const players = await response.json<PlayersResult>();
+    if (!players.ok) throw new Error("players");
+    expect(players.players.map((p) => [p.nickname, p.rank, p.score, p.choices])).toEqual([
+      ["あか1", 1, 1, [3]],
+      ["あか2", 1, 1, [3]],
+      ["あお1", 2, 0, [null]],
+    ]);
     expect((await csv("teams")).status).toBe(200);
   });
 });

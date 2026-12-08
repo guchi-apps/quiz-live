@@ -284,17 +284,34 @@ export function buildPlayers(
   );
   const teamNames = new Map(config?.teams.map((team) => [team.code, team.name]));
   const ranked = new Map(standings.individuals.map((entry) => [entry.participantId, entry]));
+  // 1チーム1回答は個人の順位が無い。各人にチームの順位・得点・回答（押した人の行）を出す
+  const shared = isSharedAnswer(config);
+  const teamRanks = new Map(standings.teams.map((team) => [team.code, team]));
+  const teamChoices = new Map(
+    questions.map(({ number }) => {
+      const byTeam = new Map<string | null, number>();
+      for (const [id, choice] of answers.get(number) ?? []) {
+        byTeam.set(participants.get(id)?.teamCode ?? null, choice);
+      }
+      return [number, byTeam];
+    }),
+  );
   return {
     ok: true,
     questions,
-    players: [...participants.values()].map(({ id, nickname, teamCode }, index) => ({
-      no: index + 1,
-      nickname,
-      teamName: teamNames.get(teamCode ?? "") ?? null,
-      rank: ranked.get(id)?.rank ?? null,
-      score: ranked.get(id)?.score ?? 0,
-      choices: questions.map(({ number }) => answers.get(number)?.get(id) ?? null),
-    })),
+    players: [...participants.values()].map(({ id, nickname, teamCode }, index) => {
+      const standing = shared ? teamRanks.get(teamCode ?? "") : ranked.get(id);
+      return {
+        no: index + 1,
+        nickname,
+        teamName: teamNames.get(teamCode ?? "") ?? null,
+        rank: standing?.rank ?? null,
+        score: standing?.score ?? 0,
+        choices: questions.map(({ number }) =>
+          (shared ? teamChoices.get(number)?.get(teamCode) : answers.get(number)?.get(id)) ?? null,
+        ),
+      };
+    }),
   };
 }
 
