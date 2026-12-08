@@ -32,6 +32,7 @@ export interface Progress {
   startedAt: number;
   /** 猶予時間を含めた締め切りの時刻 */
   deadline: number;
+  /** 最後に回答を受け付けた時刻。今は画面に出さないが、前の版へ戻したときに読めるよう保存は続ける */
   lastAnswerAt: number | null;
   /** 正解発表を始めた時刻。この項目より前に保存した進行には無い */
   revealedAt?: number;
@@ -291,10 +292,6 @@ export function buildState(
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
-    lastAnswerAgoMs:
-      (question || progress.tiebreak) && progress.lastAnswerAt !== null
-        ? snapshot.now - progress.lastAnswerAt
-        : null,
     ranking: rankingView(snapshot, ADMIN_RANKING_SIZE),
     questions: (config?.questions ?? []).map((item, index) => ({
       number: index + 1,

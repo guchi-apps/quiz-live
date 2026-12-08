@@ -48,7 +48,6 @@ describe("大会のWebSocket", () => {
     const counted = await admin.nextState<AdminState>((s) => s.answeredCount === 1);
     expect(counted.current).toEqual({ answer: 3, counts: [0, 0, 1, 0] });
     expect(counted.connections).toEqual({ player: 1, screen: 1, admin: 1 });
-    expect(counted.lastAnswerAgoMs).toBeGreaterThanOrEqual(0);
 
     for (const connection of [player, screen, admin]) connection.close();
   });

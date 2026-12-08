@@ -210,8 +210,6 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
-  /** 今の問題で最後に回答を受け付けてからの時間 */
-  lastAnswerAgoMs: number | null;
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];

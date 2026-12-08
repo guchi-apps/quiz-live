@@ -16,13 +16,13 @@ import {
   adminStore,
   awaitingHighlight,
   confirmationFor,
+  correctRate,
   isAvailable,
   liveAlert,
   mainAction,
   nextNumber,
   nextTiebreak,
   remaining,
-  STILL_MS,
   tiePanel,
   viewOf,
   type AdminView,
@@ -273,12 +273,6 @@ function renderTimers() {
     element("time-label").textContent = "残り時間";
     element("time").textContent = question ? "0秒" : "—";
   }
-
-  const ago = question && state?.lastAnswerAgoMs != null ? state.lastAnswerAgoMs + elapsed : null;
-  const still = ago !== null && ago >= STILL_MS;
-  element("ago-box").classList.toggle("still", still);
-  element("ago-label").textContent = still ? "最後の回答から（増えていません）" : "最後の回答から";
-  element("ago").textContent = ago === null ? "—" : `${Math.floor(ago / 1000)}秒`;
 }
 
 /** 同点決勝の出題中・発表中の、対象者と予想値 */
@@ -348,6 +342,10 @@ function renderLive(current: AdminState) {
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
   element("answered-label").textContent = tiebreak ? "回答数 / 対象" : "回答数 / 参加者";
   element("answered").textContent = `${current.answeredCount} / ${targets ?? current.participantCount}`;
+  const rate = correctRate(current);
+  element("rate").replaceChildren(
+    ...(rate ? [`${rate.percent}%`, node("em", "", `${rate.count}人`)] : ["—"]),
+  );
   renderGuesses(current);
 
   const list = element("choices");
