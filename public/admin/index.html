@@ -11,17 +11,20 @@
     <section id="login-view" class="login" hidden>
       <form id="login-form" class="panel">
         <h1>司会用画面</h1>
-        <label>
-          大会ID
-          <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" autocapitalize="none" autocomplete="off" />
-        </label>
-        <p id="recent" class="recent"></p>
         <label id="key-field">
           管理キー
           <input name="key" type="password" autocomplete="current-password" />
         </label>
+        <button type="button" id="create" class="btn blue">新しい大会を作る</button>
+        <p class="hint">大会IDは自動で決まります。</p>
+        <p class="or">作成済みの大会を開く</p>
+        <label>
+          大会ID
+          <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" placeholder="例: k7mq3x" autocapitalize="none" autocomplete="off" />
+        </label>
+        <p id="recent" class="recent"></p>
         <p id="login-error" class="error" role="alert"></p>
-        <button type="submit" class="btn blue">開く</button>
+        <button type="submit" class="btn">開く</button>
         <button type="button" id="forget" class="btn" hidden>保存した管理キーを消す</button>
         <p class="hint">管理キーはこのブラウザに保存し、次からは入力しません。</p>
       </form>
@@ -44,6 +47,14 @@
         <section class="card live">
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
+          <div id="setup" hidden>
+            <div class="id-box">
+              <small>大会ID（別の端末で開くときに入力します）</small>
+              <strong id="setup-id"></strong>
+            </div>
+            <p class="qtext">次に、設定ファイルを読み込んでください。</p>
+            <button type="button" id="setup-load" class="btn blue">設定ファイルを読み込む</button>
+          </div>
           <div id="stats" class="stats">
             <div class="stat"><small>回答数 / 参加者</small><strong id="answered"></strong></div>
             <div class="stat"><small id="time-label"></small><strong id="time"></strong></div>

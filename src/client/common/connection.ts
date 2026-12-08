@@ -9,6 +9,7 @@
  * テストから差し替えられるように、ソケット・fetch・保存先は引数で受ける。
  */
 import {
+  CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
   type AnswerInput,
   type AnswerResult,
@@ -81,6 +82,8 @@ export interface ConnectionOptions {
   onAnswer?: (result: AnswerResult) => void;
   /** 管理キーが違う。以後は接続し直さない */
   onUnauthorized?: () => void;
+  /** 大会が作成されていない。以後は接続し直さない */
+  onNotFound?: () => void;
   /** 参加者のみ。未登録なら`null` */
   participantId?: () => string | null;
   /** 司会のみ */
@@ -228,6 +231,11 @@ export function connect(options: ConnectionOptions): Connection {
       const response = await request(`${apiUrl}/state?role=${role}`, { headers });
       // 待つ間につながり直していれば、古い状態で上書きしない
       if (closed || open) return;
+      if (response.status === 404) {
+        stop();
+        options.onNotFound?.();
+        return;
+      }
       if (response.ok) onState((await response.json()) as EventState);
     } catch {
       // 圏外
@@ -319,6 +327,11 @@ export function connect(options: ConnectionOptions): Connection {
       if (code === CLOSE_UNAUTHORIZED) {
         stop();
         options.onUnauthorized?.();
+        return;
+      }
+      if (code === CLOSE_NOT_FOUND) {
+        stop();
+        options.onNotFound?.();
         return;
       }
       drop();

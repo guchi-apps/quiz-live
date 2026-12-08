@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { identityStore, parseJoinPath, type CookieJar } from "../src/client/player/identity";
 import type { AdminState, JoinResult, PlayerState } from "../src/shared/protocol";
-import { config, request, run, socket, state, stubOf, upload } from "./helpers";
+import { config, create, request, run, socket, state, stubOf, upload } from "./helpers";
 
 const teams = [
   { code: "red-7f3k", name: "赤組", color: "#ff0000" },
@@ -78,6 +78,7 @@ describe("参加登録", () => {
   });
 
   it("設定を読み込むまでは登録できない", async () => {
+    await create("not-ready");
     const { status, result } = await register("not-ready", "はなこ");
     expect(status).toBe(409);
     expect(result.ok).toBe(false);

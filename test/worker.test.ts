@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isValidEventId } from "../src/event-id";
 import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
-import { ADMIN_KEY, request, setup, socket, run } from "./helpers";
+import { ADMIN_KEY, create, request, setup, socket, run } from "./helpers";
 
 describe("大会のWebSocket", () => {
   it("大会ごとに別のDurable Objectへつながる", async () => {
     await setup("event-a");
+    await create("event-b");
 
     const a = await socket("event-a", "screen");
     const b = await socket("event-b", "screen");
@@ -60,6 +61,7 @@ describe("大会のWebSocket", () => {
   });
 
   it("鍵を送らない司会の接続は5本まで。古いものから閉じ、認証は通る", async () => {
+    await create("event-pending");
     const authed = await socket("event-pending", "admin");
     authed.send({ type: "auth", key: ADMIN_KEY });
     await authed.nextState();
@@ -81,6 +83,7 @@ describe("大会のWebSocket", () => {
   });
 
   it("pingにpongを返す", async () => {
+    await create("event-ping");
     const connection = await socket("event-ping", "player");
     connection.ws.send("ping");
     expect(await connection.next()).toBe("pong");

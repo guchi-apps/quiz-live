@@ -1,5 +1,5 @@
 import packageJson from "../package.json";
-import { isValidEventId } from "./event-id";
+import { isValidEventId, newEventId } from "./event-id";
 import { isAdminKey } from "./server/auth";
 import {
   isExportKind,
@@ -11,7 +11,8 @@ import {
 } from "./server/input";
 import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./server/participants";
 import { identityCookie } from "./shared/identity";
-import type { ApiResult } from "./shared/protocol";
+import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
+import type { ApiResult, CreateEventResult } from "./shared/protocol";
 
 export { QuizEvent } from "./server/quiz-event";
 
@@ -48,15 +49,33 @@ function joinResponse(eventId: string, { status, body }: JoinResponse): Response
   return response;
 }
 
+const notFound = () => failure(404, NOT_FOUND_MESSAGE);
+
+// 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
+// （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
+const eventOf = (env: Env, eventId: string) =>
+  env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
+
+/** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
+async function createEvent(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return failure(405, "method not allowed");
+  if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const eventId = newEventId();
+    if (await eventOf(env, eventId).create()) {
+      return json({ ok: true, eventId } satisfies CreateEventResult, 201);
+    }
+  }
+  return failure(503, "大会を作れませんでした。もう一度お試しください");
+}
+
 async function handleEvent(
   request: Request,
   env: Env,
   eventId: string,
   action: string,
 ): Promise<Response> {
-  // 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
-  // （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
-  const event = () => env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
+  const event = () => eventOf(env, eventId);
 
   switch (`${request.method} ${action}`) {
     case "GET ws":
@@ -72,7 +91,8 @@ async function handleEvent(
         return failure(401, "管理キーが違います");
       }
       const participantId = parseParticipantId(request.headers.get("X-Participant-Id"));
-      return json(await event().getState(role, participantId));
+      const state = await event().getState(role, participantId);
+      return state ? json(state) : notFound();
     }
 
     case "POST answers": {
@@ -80,6 +100,7 @@ async function handleEvent(
       const input = parseAnswer(body);
       const result =
         input && (await event().answer(parseParticipantId(body?.participantId), input));
+      if (result === "not_found") return notFound();
       return result ? json(result) : failure(400, "回答の形が正しくありません");
     }
 
@@ -88,6 +109,7 @@ async function handleEvent(
       const body = await readJson(request);
       if (body === undefined) return failure(400, "JSONとして読めません");
       const result = await event().uploadConfig(body);
+      if (!result) return notFound();
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
     }
 
@@ -96,6 +118,7 @@ async function handleEvent(
       const command = parseCommand(await readJson(request));
       if (!command) return failure(400, "操作の形が正しくありません");
       const result = await event().command(command);
+      if (!result) return notFound();
       return json(result, result.ok ? 200 : 409);
     }
 
@@ -104,6 +127,7 @@ async function handleEvent(
       const kind = new URL(request.url).searchParams.get("kind");
       if (!isExportKind(kind)) return failure(400, "invalid kind");
       const result = await event().exportCsv(kind);
+      if (!result) return notFound();
       if (!result.ok) return failure(409, result.error);
       return new Response(result.csv, {
         headers: {
@@ -114,9 +138,11 @@ async function handleEvent(
       });
     }
 
-    case "DELETE data":
+    case "DELETE data": {
       if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
-      return json(await event().deleteData());
+      const result = await event().deleteData();
+      return result ? json(result) : notFound();
+    }
 
     case "POST participants": {
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
@@ -153,6 +179,8 @@ export default {
       const sha = (env as { APP_COMMIT_SHA?: string }).APP_COMMIT_SHA ?? null;
       return json({ version: packageJson.version, sha });
     }
+
+    if (pathname === "/api/events") return createEvent(request, env);
 
     const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
     if (eventId !== undefined && action !== undefined) {

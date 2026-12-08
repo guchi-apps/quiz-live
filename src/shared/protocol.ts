@@ -180,10 +180,16 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: "state"; state: EventState }
   | { type: "answerResult"; result: AnswerResult }
-  | { type: "error"; code: "unauthorized" | "bad_message" };
+  | { type: "error"; code: "unauthorized" | "not_found" | "bad_message" };
 
 /** 管理キーが違うときにサーバーがソケットを閉じるコード */
 export const CLOSE_UNAUTHORIZED = 4401;
+
+/** 作成されていない大会につないだときにサーバーがソケットを閉じるコード */
+export const CLOSE_NOT_FOUND = 4404;
+
+/** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
+export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
 
 /** `POST /api/events/<大会ID>/commands`（管理キーが必要） */
 export type AdminCommand =

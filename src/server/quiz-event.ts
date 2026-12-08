@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { parseConfig, type EventConfig } from "../shared/config";
 import {
+  CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
   type AdminCommand,
   type AnswerInput,
@@ -60,6 +61,13 @@ interface Data {
 }
 
 const fail = (error: string, details?: string[]): ApiResult => ({ ok: false, error, details });
+
+/** 作成されていない大会への操作を断るときの文言（HTTPは404） */
+export const NOT_FOUND_MESSAGE = "大会がありません";
+const notFound = (): JoinResponse => ({
+  status: 404,
+  body: { ok: false, error: NOT_FOUND_MESSAGE },
+});
 
 const ENDED_MESSAGE = "この大会は終了しました";
 const ended = (): JoinResponse => ({ status: 410, body: { ok: false, error: ENDED_MESSAGE } });
@@ -124,8 +132,17 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   // ---- Workerから呼ぶ操作（RPC） ----
+  // 作成されていない大会では何も保存せず、`null`などを返して断る
+
+  /** この大会を作成済みにする。IDが使用済みなら`false`。 */
+  create(): boolean {
+    if (this.exists()) return false;
+    this.ctx.storage.kv.put("created", true);
+    return true;
+  }
 
   async register(input: RegisterInput): Promise<JoinResponse> {
+    if (!this.exists()) return notFound();
     if (this.ended()) return ended();
     return register(
       this.ctx.storage.sql,
@@ -136,6 +153,7 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   async recover(input: { nickname: string; code: string; ip: string }): Promise<JoinResponse> {
+    if (!this.exists()) return notFound();
     if (this.ended()) return ended();
     return recover(this.ctx.storage.sql, input);
   }
@@ -168,7 +186,8 @@ export class QuizEvent extends DurableObject<Env> {
     return id;
   }
 
-  uploadConfig(input: unknown): ApiResult {
+  uploadConfig(input: unknown): ApiResult | null {
+    if (!this.exists()) return null;
     const parsed = parseConfig(input);
     if (!parsed.ok) return fail("設定に誤りがあります", parsed.errors);
 
@@ -192,7 +211,8 @@ export class QuizEvent extends DurableObject<Env> {
     return { ok: true };
   }
 
-  exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } {
+  exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } | null {
+    if (!this.exists()) return null;
     const { config, standings } = this.snapshot();
     if (!config) return { ok: false, error: "大会の設定が読み込まれていません" };
     const { participants, answers } = this.data();
@@ -209,7 +229,9 @@ export class QuizEvent extends DurableObject<Env> {
    * 大会のデータ（設定・参加者・回答）を丸ごと消し、「終了」の印だけを残す。
    * テーブルはコンストラクタでしか作らないため、`deleteAll()`は使わず行を消す。
    */
-  async deleteData(): Promise<ApiResult> {
+  async deleteData(): Promise<ApiResult | null> {
+    // 無いIDに「終了」の印を付けると、作成済みの大会になってしまう
+    if (!this.exists()) return null;
     this.deleteRecords(true);
     this.ctx.storage.kv.delete("config");
     this.ctx.storage.kv.put("ended", true);
@@ -220,7 +242,8 @@ export class QuizEvent extends DurableObject<Env> {
     return { ok: true };
   }
 
-  async command(command: AdminCommand): Promise<ApiResult> {
+  async command(command: AdminCommand): Promise<ApiResult | null> {
+    if (!this.exists()) return null;
     const expired = this.expire();
     const result = await this.apply(command);
     // 操作が失敗しても、締め切った場合は配る（後のアラームでは配られない）
@@ -228,13 +251,15 @@ export class QuizEvent extends DurableObject<Env> {
     return result;
   }
 
-  getState(role: Role, participantId: string | null): EventState {
+  getState(role: Role, participantId: string | null): EventState | null {
+    if (!this.exists()) return null;
     if (this.expire()) this.broadcast();
     return buildState(this.snapshot(), role, participantId);
   }
 
-  /** 回答を受け付ける。今の問題に無い選択肢なら`null`。 */
-  answer(participantId: string | null, input: AnswerInput): AnswerResult | null {
+  /** 回答を受け付ける。今の問題に無い選択肢なら`null`、大会が無ければ`"not_found"`。 */
+  answer(participantId: string | null, input: AnswerInput): AnswerResult | "not_found" | null {
+    if (!this.exists()) return "not_found";
     const expired = this.expire();
     const result = this.record(participantId, input);
     if (expired) this.broadcast();
@@ -247,19 +272,24 @@ export class QuizEvent extends DurableObject<Env> {
     const role = new URL(request.url).searchParams.get("role") ?? "player";
     if (!isRole(role)) return new Response("invalid role", { status: 400 });
 
-    if (role === "admin") this.closeStalePendingAdmins();
+    const exists = this.exists();
+    if (exists && role === "admin") this.closeStalePendingAdmins();
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
     // スクリーンは公開情報だけなので、すぐ送る
-    const ready = role === "screen";
+    const ready = exists && role === "screen";
     server.serializeAttachment({
       role,
       ready,
       participantId: null,
       connectedAt: Date.now(),
     } satisfies Attachment);
-    if (ready) {
+    // HTTPのエラーで断ると画面は理由が分からず再接続を繰り返すので、つないでから閉じる
+    if (!exists) {
+      this.send(server, { type: "error", code: "not_found" });
+      server.close(CLOSE_NOT_FOUND, "not found");
+    } else if (ready) {
       this.sendState(server);
       this.liveCounts.request();
     }
@@ -267,6 +297,8 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    // 閉じる前に届いた`hello`などは扱わない
+    if (!this.exists()) return;
     const attachment = ws.deserializeAttachment() as Attachment;
     let data: Record<string, unknown> = {};
     if (typeof message === "string" && message.length <= 4096) {
@@ -302,7 +334,7 @@ export class QuizEvent extends DurableObject<Env> {
     if (data.type === "answer" && attachment.role === "player" && attachment.ready) {
       const input = parseAnswer(data);
       const result = input && this.answer(attachment.participantId, input);
-      if (result) {
+      if (result && result !== "not_found") {
         this.send(ws, { type: "answerResult", result });
         return;
       }
@@ -334,6 +366,13 @@ export class QuizEvent extends DurableObject<Env> {
 
   private ended(): boolean {
     return this.ctx.storage.kv.get<boolean>("ended") === true;
+  }
+
+  /** 作成の印が無くても、設定のある大会とデータを削除した大会は作成済み（印を付ける前からの大会） */
+  private exists(): boolean {
+    return (
+      this.ctx.storage.kv.get<boolean>("created") === true || this.config() !== null || this.ended()
+    );
   }
 
   private deleteRecords(withParticipants: boolean): void {

@@ -90,7 +90,10 @@ async function start() {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (!response.ok) {
-      message.textContent = "開けませんでした。司会用画面でログインし直してください。";
+      message.textContent =
+        response.status === 404
+          ? "その大会IDはありません。司会用画面から開き直してください。"
+          : "開けませんでした。司会用画面でログインし直してください。";
       return;
     }
     const pages = posterPages((await response.json()) as AdminState, location.origin, eventId);

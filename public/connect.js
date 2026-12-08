@@ -10,23 +10,29 @@ const PHASES = {
 };
 const STATUSES = { connecting: "接続中…", open: "接続しました", reconnecting: "再接続中…" };
 
-const eventId = new URLSearchParams(location.search).get("event") ?? "demo";
+const eventId = new URLSearchParams(location.search).get("event");
 const element = (id) => document.getElementById(id);
-element("event").textContent = eventId;
-
-connect({
-  eventId,
-  role: "screen",
-  baseUrl: location.origin,
-  onStatus: (status) => {
-    element("status").textContent = STATUSES[status];
-  },
-  onState: (state) => {
-    element("title").textContent = state.configured ? state.title : "（設定がありません）";
-    element("phase").textContent = PHASES[state.phase];
-    element("participants").textContent = String(state.participantCount);
-    element("question").textContent = state.question
-      ? `第${state.question.number}問 ${state.question.text}`
-      : "";
-  },
-});
+if (eventId) {
+  element("event").textContent = eventId;
+  connect({
+    eventId,
+    role: "screen",
+    baseUrl: location.origin,
+    onStatus: (status) => {
+      element("status").textContent = STATUSES[status];
+    },
+    onNotFound: () => {
+      element("status").textContent = "大会がありません";
+    },
+    onState: (state) => {
+      element("title").textContent = state.configured ? state.title : "（設定がありません）";
+      element("phase").textContent = PHASES[state.phase];
+      element("participants").textContent = String(state.participantCount);
+      element("question").textContent = state.question
+        ? `第${state.question.number}問 ${state.question.text}`
+        : "";
+    },
+  });
+} else {
+  element("status").textContent = "URLに ?event=<大会ID> を付けて開いてください";
+}

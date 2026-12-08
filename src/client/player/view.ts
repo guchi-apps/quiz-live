@@ -209,9 +209,11 @@ export function render(model: Model, choose: (choice: number) => void) {
   const screen = screenOf({ ...model, hasIdentity });
   const me = hasIdentity ? (state?.me ?? null) : null;
 
+  // 大会が無ければつなぎ直さないので、接続の表示は出さない
+  element("connection").hidden = model.missing === true;
   element("connection").classList.toggle("offline", !model.connected);
   element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
-  element("who").hidden = !hasIdentity || state?.ended === true;
+  element("who").hidden = !hasIdentity || state?.ended === true || model.missing === true;
   element("my-name").textContent = me?.nickname ?? "";
 
   for (const view of document.querySelectorAll<HTMLElement>("[data-screen]")) {

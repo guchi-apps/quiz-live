@@ -8,7 +8,9 @@ const viewport = document.getElementById("viewport")!;
 const eventId = parseEventId(location.search);
 
 if (eventId === null) {
-  viewport.textContent = "大会IDが正しくありません。URLを確かめてください。";
+  viewport.textContent = new URLSearchParams(location.search).has("event")
+    ? "大会IDが正しくありません。URLを確かめてください。"
+    : "大会IDが指定されていません。司会用画面の「スクリーン画面」から開いてください。";
 } else {
   const screen = createScreen(viewport, { eventId, origin: location.origin });
   const connection = connect({
@@ -19,6 +21,9 @@ if (eventId === null) {
     storage: null,
     onState: (state) => screen.render(state as ScreenState),
     onStatus: (status) => screen.setReconnecting(status === "reconnecting"),
+    onNotFound: () => {
+      viewport.textContent = "大会がありません。URLを確かめてください。";
+    },
   });
 
   addEventListener("online", () => connection.wake());
