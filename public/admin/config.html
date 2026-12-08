@@ -8,12 +8,25 @@
     <link rel="stylesheet" href="/admin/admin.css" />
   </head>
   <body class="editor-page">
-    <header>
-      <b>大会の設定</b>
-      <span class="chip">大会ID <strong id="event-id" class="event-id"></strong></span>
-      <span class="spacer"></span>
-      <a id="back">← 司会用画面</a>
-    </header>
+    <div class="topbar">
+      <header>
+        <button type="button" id="menu-button" class="menu-button" aria-label="メニュー" aria-controls="menu" aria-expanded="false">☰</button>
+        <b>大会の設定</b>
+        <span class="chip">大会ID <strong id="event-id" class="event-id"></strong></span>
+      </header>
+
+      <nav id="menu" class="menu" aria-label="画面の切り替え">
+        <div class="menu-panel">
+          <a data-view="live">進行<small>出題・締め切り・正解発表</small></a>
+          <a data-view="settings" aria-current="page">問題・設定<small>問題の登録・設定の読み込み・QR</small></a>
+          <a data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
+          <a id="screen-link" class="narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
+          <a class="narrow-only" href="/admin/">大会を切り替える</a>
+        </div>
+      </nav>
+
+      <a id="live-alert" class="live-alert" hidden><span></span><b>進行へ戻る</b></a>
+    </div>
 
     <div class="editor">
       <nav id="outline-box" class="card outline" aria-label="目次" hidden>

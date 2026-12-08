@@ -18,6 +18,7 @@
     "src/client/*/view.ts",
     "src/client/*/sample.ts",
     "src/client/admin/poster.ts",
-    "src/client/admin/editor.ts"
+    "src/client/admin/editor.ts",
+    "src/client/admin/nav.ts"
   ]
 }
