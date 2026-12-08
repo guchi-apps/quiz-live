@@ -15,6 +15,8 @@ if (eventId === null) {
     eventId,
     role: "screen",
     baseUrl: location.origin,
+    // 同じブラウザで参加者として返事待ちになった回答を、読み込んで送らないようにする
+    storage: null,
     onState: (state) => screen.render(state as ScreenState),
     onStatus: (status) => screen.setReconnecting(status === "reconnecting"),
   });

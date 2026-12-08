@@ -84,6 +84,19 @@ const open = (view: QuestionView, answeredCount: number): ScreenState => ({
 const samples: [string, string, ScreenState][] = [
   ["idle", "待機（個人戦）", base],
   ["teams", "待機（チーム戦）", { ...base, mode: "team", teams }],
+  [
+    "many-teams",
+    "待機（30チーム）",
+    {
+      ...base,
+      mode: "team",
+      teams: Array.from({ length: 30 }, (_, index) => ({
+        ...teams[index % teams.length]!,
+        code: `team-${index + 1}`,
+        name: `チーム${index + 1}`,
+      })),
+    },
+  ],
   ["question", "出題中", open(question, 132)],
   ["marks", "出題中（〇×・残り6秒）", open({ ...marks, remainingMs: 6000 }, 171)],
   ["long", "出題中（長い文章）", open(long, 20)],
