@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   addChoice,
+  clearImages,
   fieldErrors,
   fitSize,
   fromConfig,
+  hasImages,
   newQuestion,
   removeChoice,
   setImage,
@@ -98,6 +100,19 @@ describe("入力ページの画像の下書き", () => {
     setImage(draft.questions[0]!, 1, ID);
     expect(parsed(toInput(draft)).questions[0]?.images).toEqual([null, ID, null, null]);
     setImage(draft.questions[0]!, 1, null);
+    expect(JSON.stringify(draft)).toBe(before);
+  });
+
+  it("画像をまとめて外すと、保存済みと同じ形に戻る", () => {
+    const draft = fromConfig(parsed(config()));
+    const before = JSON.stringify(draft);
+    const question = draft.questions[0]!;
+    expect(hasImages(question)).toBe(false);
+    setImage(question, 0, ID);
+    setImage(question, 2, ID);
+    expect(hasImages(question)).toBe(true);
+    clearImages(question);
+    expect(hasImages(question)).toBe(false);
     expect(JSON.stringify(draft)).toBe(before);
   });
 
