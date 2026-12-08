@@ -491,6 +491,29 @@ header:has(+ .menu) { border-bottom: 0; }
   .events-list.narrow-only { display: block; }
 }
 
+/* AIで問題を作る（管理キーで入っているときだけ出る） */
+.chip.ai { flex: none; border-color: #a78bfa; color: #d6c8ff; padding: 1px 8px; font-size: 0.75rem; font-weight: bold; }
+.btn.ai { background: linear-gradient(90deg, #4c2f9e, #2c3d93); border-color: #7c5cff; }
+.aibox { border: 1px solid #7c5cff; border-radius: 12px; background: #151a3d; padding: 12px 14px; margin-top: 10px; }
+.aihead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.aihead .mini { margin-left: auto; }
+.aibox .hint { margin: 0; }
+.ai-row { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.ai-row .seg span { padding: 9px 14px; }
+.ai-status { font-size: 0.85rem; color: #9aa5cc; margin: 8px 0 0; }
+.ai-status:empty { display: none; }
+.ai-status.failed { color: #ff9a9d; font-weight: bold; }
+.cands { display: grid; gap: 8px; margin: 10px 0; }
+.cand { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; background: #0e1630; border: 1px solid #2b3760; border-radius: 10px; padding: 9px 11px; cursor: pointer; }
+.cand.off { opacity: 0.5; }
+.cand input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: #7c5cff; }
+.cq { font-weight: bold; overflow-wrap: anywhere; }
+.cc { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.85rem; }
+.cc span { border: 1px solid #2b3760; border-radius: 6px; padding: 1px 7px; color: #c3cbe8; }
+.cc span.ok { border-color: #2fae6d; color: #7be0ab; font-weight: bold; }
+.cn { grid-column: 2; font-size: 0.8rem; color: #9aa5cc; }
+.ai-warn { font-size: 0.82rem; color: #ffd978; background: rgb(255 210 63 / 10%); border-radius: 8px; padding: 7px 10px; margin: 0 0 10px; }
+
 /* ---- 参加者の回答状況（司会用画面の「参加者」） ---- */
 .players-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1400px; margin: 0 auto; }
 .player-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
