@@ -6,7 +6,7 @@
 - 公開URL: `https://quiz-live.<アカウントのサブドメイン>.workers.dev`
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
-いまは土台だけで、画面は大会のDurable ObjectへつながるWebSocketの接続確認のみ。
+いまは進行の仕組みと回答の受付までで、画面は接続と進行状態を表示する確認用の1枚のみ。
 
 ## 手元で動かす
 
@@ -18,14 +18,25 @@ npm run dev
 ```
 
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
+- 参加者の画面は `http://localhost:8787/e/demo`（チーム戦は `/e/demo/t/<チームコード>`）。下の設定を読み込むと登録できる
+- 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる
 - 管理キーを使う機能を試すときは `.dev.vars.example` を `.dev.vars` にコピーして値を入れる
 
+司会用画面ができるまでは、次のように操作する（`<管理キー>` は `.dev.vars` の値）。
+
+```bash
+curl -X PUT http://localhost:8787/api/events/demo/config \
+  -H 'Authorization: Bearer <管理キー>' --data-binary @events/sample.json
+curl -X POST http://localhost:8787/api/events/demo/commands \
+  -H 'Authorization: Bearer <管理キー>' --data '{"type":"open"}'
+```
+
 ## 検証
 
 ```bash
-npm run typecheck   # wrangler types で型を生成してから tsc
+npm run typecheck   # wrangler types で型を生成してから tsc（サーバーと画面の2回）
 npm test            # vitest（workerd上で実行。固定ポートを使わない）
 npm run build:ci    # wrangler deploy --dry-run
 ```
@@ -35,15 +46,15 @@ npm run build:ci    # wrangler deploy --dry-run
 | パス | 内容 |
 |---|---|
 | `src/index.ts` | Worker。`/api/*` を処理する |
-| `src/quiz-event.ts` | 大会1つを担当するDurable Object（SQLite・Hibernation API） |
+| `src/server/` | 大会1つを担当するDurable Object（SQLite・Hibernation API）と集計 |
+| `src/shared/` | サーバーと画面で共有する型・大会の設定の形式チェック |
+| `src/client/` | 画面用のTypeScript |
+| `events/sample.json` | サンプルの大会の設定。本番の設定はコミットしない |
 | `public/` | 静的ファイル。Workerを起動せずに配信される |
 | `test/` | テスト |
 | `wrangler.jsonc` | Workerの設定 |
 
-| API | 内容 |
-|---|---|
-| `GET /api/events/<大会ID>/ws` | 大会のWebSocket。接続直後に `hello` を受け取る。`ping` を送ると `pong` が返る |
-| `GET /api/app-version` | 稼働中の版とコミット |
+APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 
 大会IDは英小文字・数字・ハイフンの1〜32文字。
 
@@ -65,9 +76,13 @@ npm run build:ci    # wrangler deploy --dry-run
 
 - 新方式で本番反映に失敗したときは、公開画面で「前の版へ戻す」を選べる（`deploy.yml` を戻す先のタグで
   起動する）。Durable Objectsの `migrations` が現在の `main` と違う版へは戻せず、実行が失敗する
-- GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`。対応表は
-  `.github/secrets-manifest.tsv`、値の正は1Password
+- GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`／`PREVIEW_ADMIN_KEY`。
+  対応表は `.github/secrets-manifest.tsv`、値の正は1Password
 - `ADMIN_KEY` はデプロイのたびにWorkerのSecretとして登録される
 - リポジトリはパブリックなので、接続先などの構成情報もvariableではなくsecretに置く
-- プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。URLは誰でも開けるため、
-  本番の `ADMIN_KEY` は渡していない。フォークからのPRには作られない
+- プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
+- プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
+  URLは誰でも開けるため、本番の `ADMIN_KEY` は渡していない
+- プレビューで司会の操作をするときは、手元で動かすときの `curl` のURLをプレビューのURLに、
+  `<管理キー>` を `$(op read op://apps/quiz-live/preview-admin-key)` に置き換える
+  （ヘッダーの引用符は二重引用符にする）

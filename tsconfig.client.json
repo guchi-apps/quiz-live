@@ -1,0 +1,17 @@
+{
+  // ブラウザで動くコードを public/build/ へ出力する（バンドルはせず、ESモジュールのまま配る）。
+  // ブラウザが解決できるよう、相対importには拡張子 .js が要る。nodenextにして付け忘れを型エラーにする
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": [],
+    "rootDir": "src",
+    "outDir": "public/build"
+  },
+  "include": ["src/client/**/*.ts", "src/shared/**/*.ts"]
+}

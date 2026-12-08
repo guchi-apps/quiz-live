@@ -47,9 +47,15 @@ npm run build:ci
 - Workerを先に通すのは `/api/*` だけ（`assets.run_worker_first`）。静的ファイルは無料枠を消費しない
 - Durable Objectsの `migrations` は追記のみ。適用済みのタグは書き換えない
 - bindingを足したら `wrangler.jsonc` の **`previews` にも同じものを書く**（本番の設定は引き継がれない）
+- プレビューで要るWorkerのSecretは `preview.yml` が `wrangler preview --secrets-file` で渡す。
+  プレビューのURLは公開されるため、本番と別の値にする
 - PRのプレビューは `wrangler preview` を使う。**バージョンのpreview URL（`wrangler versions upload`）は
   Durable ObjectsのあるWorkerでは発行されない**
 - `compatibility_date` は、テストが使うworkerdが対応する日付より後にしない
+- メッセージの型は `src/shared/protocol.ts` にだけ置く。選択肢の番号は1始まり
+- 画面（`src/client/`）は `tsc` で `public/build/` へそのまま出力する。**`src/client/`・`src/shared/` の
+  相対importには拡張子 `.js` を付ける**（付けないとブラウザで読み込めない）。出力は
+  `wrangler.jsonc` の `build.command` が行う（`dev`・`deploy`・`preview`・`types` で走る）
 
 ## 依存関係の追加
 

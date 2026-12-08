@@ -1,0 +1,31 @@
+{
+  "title": "サンプルクイズ大会",
+  "mode": "team",
+  "teams": [
+    { "code": "red-7k2", "name": "赤チーム", "color": "#d7263d" },
+    { "code": "blue-9m4", "name": "青チーム", "color": "#1b6ca8" }
+  ],
+  "teamScoring": "average",
+  "defaultSeconds": 15,
+  "graceSeconds": 10,
+  "allowChange": false,
+  "rankingSize": 10,
+  "tiebreak": { "type": "numeric", "upToRank": 3 },
+  "questions": [
+    {
+      "q": "日本で一番高い山は？",
+      "choices": ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
+      "answer": 1,
+      "note": "富士山は3776m、2番目の北岳は3193mです。"
+    },
+    { "q": "1日は86,400秒である。〇か×か", "choices": ["〇", "×"], "answer": 1 },
+    {
+      "q": "次のうち、哺乳類はどれ？",
+      "choices": ["ペンギン", "イルカ", "サメ"],
+      "answer": 2,
+      "points": 2,
+      "seconds": 20
+    }
+  ],
+  "tiebreakQuestions": [{ "q": "東京タワーの高さは何m？", "answer": 333, "unit": "m" }]
+}

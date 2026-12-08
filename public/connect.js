@@ -1,18 +1,32 @@
 // 接続確認用の最小画面。参加者・スクリーン・司会の画面は後続のIssueで置き換える。
+import { connect } from "/build/client/common/connection.js";
+
+const PHASES = {
+  idle: "待機中",
+  question: "出題中",
+  closed: "締め切り",
+  reveal: "正解発表",
+  ranking: "ランキング",
+};
+const STATUSES = { connecting: "接続中…", open: "接続しました", reconnecting: "再接続中…" };
+
 const eventId = new URLSearchParams(location.search).get("event") ?? "demo";
-const status = document.getElementById("status");
-document.getElementById("event").textContent = eventId;
+const element = (id) => document.getElementById(id);
+element("event").textContent = eventId;
 
-const url = new URL(`/api/events/${encodeURIComponent(eventId)}/ws`, location.href);
-url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-
-const socket = new WebSocket(url);
-socket.addEventListener("message", (message) => {
-  const data = JSON.parse(message.data);
-  if (data.type === "hello") {
-    status.textContent = `接続しました（この大会の接続数: ${data.connections}）`;
-  }
-});
-socket.addEventListener("close", () => {
-  status.textContent = "切断されました";
+connect({
+  eventId,
+  role: "screen",
+  baseUrl: location.origin,
+  onStatus: (status) => {
+    element("status").textContent = STATUSES[status];
+  },
+  onState: (state) => {
+    element("title").textContent = state.configured ? state.title : "（設定がありません）";
+    element("phase").textContent = PHASES[state.phase];
+    element("participants").textContent = String(state.participantCount);
+    element("question").textContent = state.question
+      ? `第${state.question.number}問 ${state.question.text}`
+      : "";
+  },
 });

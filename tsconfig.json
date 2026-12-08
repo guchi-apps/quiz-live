@@ -11,5 +11,7 @@
     "skipLibCheck": true,
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["worker-configuration.d.ts", "src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": ["worker-configuration.d.ts", "src/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
+  // 画面の入り口はDOMを使う。型チェックは tsconfig.client.json で行う
+  "exclude": ["src/client/*/main.ts"]
 }
