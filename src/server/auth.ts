@@ -23,6 +23,12 @@ export async function sha256(value: string): Promise<string> {
 export interface StoredAccessKey {
   salt: string;
   hash: string;
+  /** アクセスキーで入れた画面へ渡す通行証。キーを変えると作り直す */
+  pass: string;
 }
+
+/** アクセスキーとして使える長さを超えるので、キーと取り違えない */
+export const newAccessPass = () =>
+  `pass.${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
 
 export const accessKeyHash = (salt: string, key: string) => sha256(`access:${salt}\n${key}`);

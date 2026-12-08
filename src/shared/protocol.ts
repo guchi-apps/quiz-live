@@ -131,6 +131,11 @@ export interface AdminState extends BaseState {
   hasAccessKey: boolean;
   /** 管理キーで開いていて、アクセスキーを決める・変えることができる */
   canSetAccessKey: boolean;
+  /**
+   * アクセスキーで入った画面にだけ入る通行証。以後はキーの代わりに送る
+   * （失敗回数の制限を受けない。キーを変えると使えなくなる）
+   */
+  accessPass: string | null;
   teams: Team[];
   /** つながっている画面の数 */
   connections: Record<Role, number>;

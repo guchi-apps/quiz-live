@@ -17,6 +17,7 @@ import {
   accessKeyHash,
   isAdminKey,
   isValidAccessKey,
+  newAccessPass,
   sha256,
   type StoredAccessKey,
 } from "./auth";
@@ -169,7 +170,11 @@ export class QuizEvent extends DurableObject<Env> {
     if (!this.exists()) return null;
     const salt = crypto.randomUUID();
     const hash = await accessKeyHash(salt, key);
-    this.ctx.storage.kv.put("accessKey", { salt, hash } satisfies StoredAccessKey);
+    this.ctx.storage.kv.put("accessKey", {
+      salt,
+      hash,
+      pass: newAccessPass(),
+    } satisfies StoredAccessKey);
     for (const ws of this.openSockets()) {
       if (!(ws.deserializeAttachment() as Attachment).viaAccessKey) continue;
       this.send(ws, { type: "error", code: "unauthorized" });
@@ -437,9 +442,12 @@ export class QuizEvent extends DurableObject<Env> {
 
   private async verifyAccessKey(key: unknown, ipHash: string): Promise<AccessResult> {
     if (!this.exists()) return "not_found";
-    const salt = this.ctx.storage.kv.get<StoredAccessKey>("accessKey")?.salt;
-    if (salt === undefined || !isValidAccessKey(key)) return "denied";
-    const hash = await accessKeyHash(salt, key);
+    const stored = this.ctx.storage.kv.get<StoredAccessKey>("accessKey");
+    if (!stored) return "denied";
+    // 入れた後の操作は通行証で通す。同じIPの他人が間違え続けても止まらないように、回数の制限より先に見る
+    if (key === stored.pass) return "ok";
+    if (!isValidAccessKey(key)) return "denied";
+    const hash = await accessKeyHash(stored.salt, key);
     // ここから下はawaitを挟まない（同時の試行が上限をすり抜けないように）
 
     const { sql, kv } = this.ctx.storage;
@@ -679,7 +687,7 @@ export class QuizEvent extends DurableObject<Env> {
           })
         : { individuals: [], teams: [] },
       connections,
-      hasAccessKey: this.ctx.storage.kv.get("accessKey") !== undefined,
+      accessPass: this.ctx.storage.kv.get<StoredAccessKey>("accessKey")?.pass ?? null,
     };
   }
 

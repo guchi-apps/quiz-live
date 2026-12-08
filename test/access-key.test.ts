@@ -99,6 +99,26 @@ describe("アクセスキー", () => {
     expect((await open("ak-limit", ADMIN_KEY, "10.0.0.1")).status).toBe(200);
   });
 
+  it("入れた画面の通行証は、同じIPの他人が間違え続けても通り、キーを変えると使えない", async () => {
+    await upload("ak-pass", config());
+    await setKey("ak-pass", KEY);
+    const entered = (await (await open("ak-pass", KEY, "10.0.1.1")).json()) as AdminState;
+    const pass = entered.accessPass!;
+    expect(pass.length).toBeGreaterThan(64);
+    expect((await state<AdminState>("ak-pass", "admin")).accessPass).toBeNull();
+
+    for (let i = 0; i < 10; i++) await open("ak-pass", "wrong-key-00", "10.0.1.1");
+    const command = { method: "POST", body: { type: "open" }, ip: "10.0.1.1" };
+    expect((await send("ak-pass/commands", pass, command)).status).toBe(200);
+    const connection = await socket("ak-pass", "admin");
+    connection.send({ type: "auth", key: pass });
+    expect(await connection.nextState<AdminState>()).toMatchObject({ canSetAccessKey: false });
+    connection.close();
+
+    await setKey("ak-pass", "new-helper-key");
+    expect((await open("ak-pass", pass)).status).toBe(401);
+  });
+
   it("端末では大会ごとに覚え、通らないキーだけを消す", () => {
     const items = new Map<string, string>();
     const store = adminStore({

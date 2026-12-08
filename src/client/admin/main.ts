@@ -509,6 +509,7 @@ function open(id: string) {
       receivedAt = Date.now();
       // 無いIDが「最近使った大会ID」に残らないように、開けてから覚える
       if (!previous) store.remember(id);
+      if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (previous && (previous.phase !== state.phase || previous.question?.round !== state.question?.round)) {
         lockedUntil = Date.now() + 700;
         setTimeout(render, 720);
@@ -550,7 +551,9 @@ loginForm.addEventListener("submit", async (event) => {
           : ((await response.json()) as { error: string }).error;
       return;
     }
-    store.saveKeyFor(id, key);
+    // アクセスキーで入れたら、キーではなく通行証を覚える
+    const { accessPass } = (await response.json()) as AdminState;
+    store.saveKeyFor(id, accessPass ?? key);
     store.remember(id);
     loginForm.reset();
     open(id);
