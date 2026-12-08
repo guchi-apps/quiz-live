@@ -25,6 +25,36 @@ export function nextNumber(state: AdminState): number | null {
   return next <= state.questions.length ? next : null;
 }
 
+/**
+ * 問題のカードが普段出す問題の番号（今の問題、無ければ次に出る問題）。
+ * 同点決勝の間と、全問を出して問題が出ていないときは`null`
+ */
+export function homeNumber(state: AdminState): number | null {
+  return state.tiebreak ? null : (state.question?.number ?? nextNumber(state));
+}
+
+/** カードで他の問題を見ている番号を、今の状態に合わせる。普段の表示なら`null` */
+export function browsingNumber(state: AdminState, browsing: number | null): number | null {
+  if (browsing === null || browsing > state.questions.length) return null;
+  return browsing === homeNumber(state) ? null : browsing;
+}
+
+/**
+ * 矢印で前後の問題へ移った先（`browsingNumber`と同じ表し方）。移れなければ`undefined`。
+ * 普段の表示に番号が無いときは、最後の問題の次にあるものとする
+ */
+export function stepBrowsing(
+  state: AdminState,
+  browsing: number | null,
+  step: -1 | 1,
+): number | null | undefined {
+  const total = state.questions.length;
+  const home = homeNumber(state);
+  const target = (browsing ?? home ?? total + 1) + step;
+  if (target === (home ?? total + 1)) return null;
+  return target >= 1 && target <= total ? target : undefined;
+}
+
 export interface MainAction {
   command: AdminCommand;
   label: string;

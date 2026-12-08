@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   adminPageUrl,
   adminStore,
+  browsingNumber,
   confirmationFor,
   correctRate,
+  homeNumber,
   isAvailable,
   liveAlert,
   mainAction,
   posterPages,
   remaining,
+  stepBrowsing,
   textColorOn,
   viewOf,
 } from "../src/client/admin/model";
@@ -268,6 +271,47 @@ describe("司会用画面の判定", () => {
 
     expect(textColorOn("#ffee00")).toBe("#000000");
     expect(textColorOn("#1b6ca8")).toBe("#ffffff");
+  });
+});
+
+describe("問題のカードの下見", () => {
+  /** 判定に使う項目だけを持つ状態。`asked`は問題ごとの出題済み */
+  const of = (asked: boolean[], question: number | null = null, tiebreak = false) =>
+    ({
+      questions: asked.map((value, index) => ({ number: index + 1, asked: value })),
+      question: question === null ? null : { number: question },
+      tiebreak: tiebreak ? {} : null,
+    }) as unknown as AdminState;
+
+  it("今の問題から前後へ移り、戻ると普段の表示になる", () => {
+    const now = of([true, true, false], 2);
+    expect(homeNumber(now)).toBe(2);
+    expect(stepBrowsing(now, null, 1)).toBe(3);
+    expect(stepBrowsing(now, 3, -1)).toBeNull();
+    expect(stepBrowsing(now, 3, 1)).toBeUndefined();
+    expect(stepBrowsing(now, null, -1)).toBe(1);
+    expect(stepBrowsing(now, 1, -1)).toBeUndefined();
+  });
+
+  it("問題が出ていないときは、次に出る問題を基準にする", () => {
+    const waiting = of([true, false, false]);
+    expect(homeNumber(waiting)).toBe(2);
+    expect(stepBrowsing(waiting, null, -1)).toBe(1);
+  });
+
+  it("全問の出題後と同点決勝中は、最後の問題の次を普段の表示にする", () => {
+    for (const done of [of([true, true]), of([true, true], null, true)]) {
+      expect(homeNumber(done)).toBeNull();
+      expect(stepBrowsing(done, null, -1)).toBe(2);
+      expect(stepBrowsing(done, 2, 1)).toBeNull();
+      expect(stepBrowsing(done, null, 1)).toBeUndefined();
+    }
+  });
+
+  it("見ていた問題が今の問題になるか無くなると、普段の表示に戻る", () => {
+    expect(browsingNumber(of([true, true, false], 2), 2)).toBeNull();
+    expect(browsingNumber(of([true, false], 1), 3)).toBeNull();
+    expect(browsingNumber(of([true, false, false], 1), 3)).toBe(3);
   });
 });
 
