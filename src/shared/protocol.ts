@@ -120,6 +120,8 @@ export interface RankingView {
 }
 
 interface BaseState {
+  /** 配っているアプリの版（`package.json`）。開いたままの画面が古くなったことに気付くためのもの */
+  version?: string;
   phase: Phase;
   /** 設定がアップロードされているか */
   configured: boolean;

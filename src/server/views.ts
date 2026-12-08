@@ -2,6 +2,7 @@
  * 役割ごとに送る内容を作る。何を誰に見せるかはこのファイルで決まる
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
+import packageJson from "../../package.json";
 import { TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
 import {
   REVEAL_COUNTS_MS,
@@ -280,6 +281,7 @@ export function buildState(
 ): EventState {
   const { config, progress } = snapshot;
   const base = {
+    version: packageJson.version,
     phase: progress.phase,
     configured: config !== null,
     ...(snapshot.ended ? { ended: true } : {}),
