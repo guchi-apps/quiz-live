@@ -26,6 +26,15 @@ export function timerView(remainingMs: number, seconds: number) {
   };
 }
 
+/** 正解率の分母は、その問題に回答した人。回答が無ければ`rate`は`null`（司会画面で使う） */
+export function revealStats(counts: number[], answer: number) {
+  const answered = counts.reduce((sum, count) => sum + count, 0);
+  return {
+    answered,
+    rate: answered === 0 ? null : Math.round(((counts[answer - 1] ?? 0) / answered) * 100),
+  };
+}
+
 export function joinUrl(origin: string, eventId: string, teamCode: string | null): string {
   const base = `${origin}/e/${eventId}`;
   return teamCode === null ? base : `${base}/t/${teamCode}`;

@@ -4,6 +4,7 @@ import {
   joinUrl,
   paginate,
   parseEventId,
+  revealStats,
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
@@ -33,6 +34,11 @@ describe("スクリーン画面の計算", () => {
     expect(timerView(44000, 45)).toEqual({ number: 44, lit: 22, low: false });
     expect(timerView(60000, 61)).toEqual({ number: 60, lit: 12, low: false });
     expect(timerView(-100, 15)).toEqual({ number: 0, lit: 0, low: true });
+  });
+
+  it("正解率は回答した人を分母にする", () => {
+    expect(revealStats([3, 1, 0, 0], 1)).toEqual({ answered: 4, rate: 75 });
+    expect(revealStats([0, 0], 2)).toEqual({ answered: 0, rate: null });
   });
 
   it("参加URLと大会IDを組み立てる", () => {
