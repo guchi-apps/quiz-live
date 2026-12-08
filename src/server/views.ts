@@ -214,6 +214,14 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
   };
 }
 
+function teamCounts(snapshot: Snapshot, teams: { code: string }[]): number[] {
+  const counts = new Map(teams.map(({ code }) => [code, 0]));
+  for (const { teamCode } of snapshot.participants.values()) {
+    if (teamCode !== null && counts.has(teamCode)) counts.set(teamCode, counts.get(teamCode)! + 1);
+  }
+  return teams.map(({ code }) => counts.get(code)!);
+}
+
 export function buildState(
   snapshot: Snapshot,
   role: Role,
@@ -228,6 +236,8 @@ export function buildState(
     ...(snapshot.ended ? { ended: true } : {}),
     title: config?.title ?? "",
     mode: config?.mode ?? "individual",
+    teamJoin: config?.teamJoin ?? "url",
+    screenQr: config?.screenQr ?? true,
     participantCount: snapshot.participants.size,
     question: questionView(snapshot),
     reveal: revealView(snapshot),
@@ -251,6 +261,7 @@ export function buildState(
       ...base,
       role,
       teams: config?.teams ?? [],
+      teamCounts: config?.mode === "team" && progress.phase === "idle" ? teamCounts(snapshot, config.teams) : [],
       answeredCount,
     } satisfies ScreenState;
   }

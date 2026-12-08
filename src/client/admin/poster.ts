@@ -40,7 +40,8 @@ function qrImage(url: string): HTMLElement {
   return box;
 }
 
-function poster({ heading, kicker, color, url }: PosterPage): HTMLElement {
+function poster({ heading, kicker, color, url, chooseTeam }: PosterPage): HTMLElement {
+  const steps = chooseTeam ? [STEPS[0]!, "自分のチームを選び、ニックネームを入れて「参加する」", STEPS[2]!] : STEPS;
   const band = node("div", "band", node("small", "", kicker), node("strong", "", heading));
   band.style.background = color;
   band.style.color = textColorOn(color);
@@ -55,7 +56,7 @@ function poster({ heading, kicker, color, url }: PosterPage): HTMLElement {
     band,
     node("p", "join", "スマホで読み取って参加"),
     qrImage(url),
-    node("ol", "", ...STEPS.map((step) => node("li", "", step))),
+    node("ol", "", ...steps.map((step) => node("li", "", step))),
     node("p", "url", url),
   );
 }

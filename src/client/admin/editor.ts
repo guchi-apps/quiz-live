@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
-import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamScoring } from "../../shared/config.js";
+import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamJoin, type TeamScoring } from "../../shared/config.js";
 import type { AdminState, ApiResult, ConfigResponse } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
@@ -260,7 +260,41 @@ function basicSection() {
       draft.mode = mode;
       while (mode === "team" && draft.teams.length < 2) draft.teams.push(newTeam(draft.teams));
     }),
+    ...(draft.mode === "team"
+      ? [
+          withHint(
+            segment<TeamJoin>(
+              "teamJoin",
+              "チーム戦の参加方法",
+              [["url", "チームごとのQRコード"], ["select", "共通のQRコードでチームを選ぶ"]],
+              draft.teamJoin ?? "url",
+              (value) => (draft.teamJoin = value),
+            ),
+            (draft.teamJoin ?? "url") === "select"
+              ? "参加者が登録するときにチームを選びます。チームごとのQRコード（ポスター）もそのまま使えます。"
+              : "チームごとに別のQRコードを読み取って参加します。",
+          ),
+        ]
+      : []),
+    withHint(
+      segment<"yes" | "no">(
+        "screenQr",
+        "スクリーンのQRコード",
+        [["yes", "出す"], ["no", "出さない"]],
+        draft.screenQr === false ? "no" : "yes",
+        (value) => (draft.screenQr = value === "yes"),
+      ),
+      draft.screenQr === false
+        ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
+        : "待機中のスクリーンに参加用のQRコードとURLを映します。",
+    ),
   );
+}
+
+/** 入力欄の下に説明を添える */
+function withHint(box: HTMLElement, text: string) {
+  box.append(node("p", "hint", text));
+  return box;
 }
 
 async function removeTeam(index: number) {

@@ -459,7 +459,9 @@ export class QuizEvent extends DurableObject<Env> {
   // ---- 内部 ----
 
   private config(): EventConfig | null {
-    return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
+    const saved = this.ctx.storage.kv.get<Partial<EventConfig>>("config");
+    // 項目を足す前に保存した設定は、足した項目を初期値で補う
+    return saved ? ({ teamJoin: "url", screenQr: true, ...saved } as EventConfig) : null;
   }
 
   /** 今は設定を変えられない理由。変えられるなら`null` */

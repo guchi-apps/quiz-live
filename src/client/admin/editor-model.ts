@@ -71,6 +71,8 @@ export const emptyDraft = (): Draft => ({
   mode: "individual",
   teams: [],
   teamScoring: "average",
+  teamJoin: "url",
+  screenQr: true,
   defaultSeconds: "15",
   graceSeconds: "10",
   allowChange: false,
@@ -85,6 +87,9 @@ export function fromConfig(config: EventConfig): Draft {
   const { tiebreak, ...rest } = structuredClone(config);
   return {
     ...rest,
+    // 前の版で保存した設定には無い
+    teamJoin: config.teamJoin ?? "url",
+    screenQr: config.screenQr ?? true,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),

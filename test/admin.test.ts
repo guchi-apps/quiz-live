@@ -226,6 +226,12 @@ describe("司会用画面の判定", () => {
       "https://q.example/e/adm-team/t/blue-2",
     ]);
 
+    // 共通のQRコードでチームを選ぶなら、チーム戦でも1枚
+    await upload("adm-select", config({ mode: "team", teams, teamJoin: "select" }));
+    expect(posterPages(await adminState("adm-select"), "https://q.example", "adm-select")).toMatchObject([
+      { url: "https://q.example/e/adm-select", chooseTeam: true },
+    ]);
+
     await upload("adm-solo", config());
     expect(posterPages(await adminState("adm-solo"), "https://q.example", "adm-solo")).toMatchObject([
       { heading: "テスト大会", url: "https://q.example/e/adm-solo" },

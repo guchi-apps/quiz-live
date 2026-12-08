@@ -6,6 +6,8 @@
     { "code": "blue-9m4", "name": "青チーム", "color": "#1b6ca8" }
   ],
   "teamScoring": "average",
+  "teamJoin": "url",
+  "screenQr": true,
   "defaultSeconds": 15,
   "graceSeconds": 10,
   "allowChange": false,
