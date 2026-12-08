@@ -74,9 +74,9 @@ export const formatScore = (score: number) => String(Math.round(score * 100) / 1
 /** 同点決勝の結果の1列に並べる行数 */
 export const TIEBREAK_ROWS = 5;
 
-/** 「1位 2人・3位 3人」 */
-export const tiebreakTargets = (groups: TiebreakView["groups"]) =>
-  groups.map((group) => `${group.rank}位 ${group.count}人`).join("・");
+/** 「1位 2人・3位 3人」。チーム戦は`unit`を「チーム」にする */
+export const tiebreakTargets = (groups: TiebreakView["groups"], unit = "人") =>
+  groups.map((group) => `${group.rank}位 ${group.count}${unit}`).join("・");
 
 export interface TiebreakColumn {
   /** 組が並んでいた順位 */

@@ -131,7 +131,8 @@ describe("1チーム1回答", () => {
 
     const answers = await (await csv("answers")).text();
     expect(answers).toBe(
-      "チーム,第1問（正解: う）,第2問（正解: 〇）\r\n赤組,う（あか1）,\r\n青組,,\r\n緑組,,\r\n",
+      "チーム,第1問（正解: う）,第2問（正解: 〇）,数値予想問題1（正解: 333）\r\n" +
+        "赤組,う（あか1）,,\r\n青組,,,\r\n緑組,,,\r\n",
     );
     expect((await csv("ranking")).status).toBe(409);
 

@@ -285,24 +285,37 @@ function renderTimers() {
   }
 }
 
-/** 同点決勝の出題中・発表中の、対象者と予想値 */
+/** チームの色の点 */
+function colorDot(color: string) {
+  const dot = node("span", "dot");
+  dot.style.background = color;
+  return dot;
+}
+
+/** 同点決勝の対象の数え方。チーム戦はチームの同点を分ける */
+const targetUnit = (state: AdminState) => (state.mode === "team" ? "チーム" : "人");
+
+/** 同点決勝の出題中・発表中の、対象（チーム戦はチーム）と予想値。チーム戦は送った人も出す */
 function renderGuesses(current: AdminState) {
   const { tiebreak, tiebreakGuesses } = current;
   element("guesses-table").hidden = !tiebreak;
   if (!tiebreak) return;
   const { unit, result } = tiebreak;
+  const team = current.mode === "team";
   const rows = result
     ? result.groups.flatMap((group) => group.entries)
     : (tiebreakGuesses ?? []);
   element("guesses-rank").textContent = result ? "決まった順位" : "いまの順位";
+  element("guesses-by").hidden = !team;
   element("guesses").replaceChildren(
     ...rows.map((row) =>
       node(
         "tr",
         "",
-        node("td", "grow", row.nickname),
+        node("td", "grow", ...(row.color ? [colorDot(row.color)] : []), row.nickname),
         node("td", "", `${row.rank}位`),
         node("td", "", row.value === null ? "—" : number(row.value, unit)),
+        ...(team ? [node("td", "", row.by ?? "")] : []),
       ),
     ),
   );
@@ -408,7 +421,9 @@ function renderLive(current: AdminState) {
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
   const unit = current.sharedAnswer ? "チーム" : "人";
   element("answered-label").textContent = tiebreak
-    ? "回答数 / 対象"
+    ? current.mode === "team"
+      ? "回答数 / 対象チーム"
+      : "回答数 / 対象"
     : current.sharedAnswer
       ? "回答数 / チーム"
       : "回答数 / 参加者";
@@ -519,30 +534,32 @@ function renderTie(current: AdminState) {
   element("tie-title").textContent = panel.title;
   element("tie-note").textContent = panel.note;
   element("tie-groups").replaceChildren(
-    ...current.ties.map((tie) =>
-      node(
+    ...current.ties.map((tie) => {
+      // チーム戦はチームの同点。名前に色の点を添える
+      const shown = tie.members.slice(0, 5).flatMap((member, index) => [
+        index > 0 ? "、" : "",
+        ...(member.color ? [colorDot(member.color)] : []),
+        member.name,
+      ]);
+      return node(
         "li",
         "",
         `${tie.rank}位が `,
-        node("b", "", String(tie.nicknames.length)),
-        " 人",
-        node(
-          "small",
-          "",
-          `${tie.nicknames.slice(0, 5).join("、")}${tie.nicknames.length > 5 ? " ほか" : ""}`,
-        ),
-      ),
-    ),
+        node("b", "", String(tie.members.length)),
+        ` ${targetUnit(current)}`,
+        node("small", "", ...shown, tie.members.length > 5 ? " ほか" : ""),
+      );
+    }),
   );
   const next = nextTiebreak(current);
-  const count = current.ties.reduce((sum, tie) => sum + tie.nicknames.length, 0);
+  const count = current.ties.reduce((sum, tie) => sum + tie.members.length, 0);
   element("tie-questions").replaceChildren(
     ...current.tiebreakQuestions.map((question) => {
       const primary = question.number === next?.number && count > 0;
       const button = node(
         "button",
         primary ? "mini gold" : "mini",
-        question.asked ? "出し直し" : primary ? `対象の${count}人に出題` : "出題",
+        question.asked ? "出し直し" : primary ? `対象の${count}${targetUnit(current)}に出題` : "出題",
       );
       button.type = "button";
       // 反映済みの問題は、出し直すと同点が戻るので押せる
@@ -581,8 +598,7 @@ function renderRanking(current: AdminState) {
   element("team-heading").textContent = `チームの順位（${kind}）`;
   element("teams").replaceChildren(
     ...(teams ?? []).map((team) => {
-      const dot = node("span", "dot");
-      dot.style.background = team.color;
+      const dot = colorDot(team.color);
       return node(
         "tr",
         "",

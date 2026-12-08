@@ -155,7 +155,7 @@ describe("司会の操作で正解を強調する大会", () => {
 });
 
 describe("同点決勝の表示", () => {
-  const entry = (rank: number) => ({ rank, nickname: `p${rank}`, teamName: null, value: rank });
+  const entry = (rank: number) => ({ rank, nickname: `p${rank}`, color: null, by: null, value: rank });
 
   it("対象の順位と人数", () => {
     expect(tiebreakTargets([{ rank: 1, count: 2 }, { rank: 3, count: 3 }])).toBe("1位 2人・3位 3人");

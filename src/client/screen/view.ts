@@ -529,9 +529,12 @@ export function createScreen(
   function tiebreakAsking(state: ScreenState) {
     const view = state.tiebreak!;
     const targets = view.groups.reduce((sum, group) => sum + group.count, 0);
-    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups)}`, state);
+    // チーム戦はチームの同点を分ける（予想はチームで1つ）
+    const team = state.mode === "team";
+    const unit = team ? "チーム" : "人";
+    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups, unit)}`, state);
     const answered = h("b");
-    const progress = h("p", "count", "回答", answered, `／ ${targets}人`);
+    const progress = h("p", "count", "回答", answered, `／ ${targets}${unit}`);
 
     const timer = clock(view.seconds);
     update = (next) => {
@@ -541,7 +544,18 @@ export function createScreen(
     return [
       head,
       h("div", "ask", fitted("question", view.text, 40), timer.element),
-      h("footer", "tb-footer", h("p", "", "数値で予想してください。正解に近い順に順位が決まります"), progress),
+      h(
+        "footer",
+        "tb-footer",
+        h(
+          "p",
+          "",
+          team
+            ? "チームで相談して、誰か1人が数値を送ってください。正解に近い順に順位が決まります"
+            : "数値で予想してください。正解に近い順に順位が決まります",
+        ),
+        progress,
+      ),
     ];
   }
 
@@ -551,6 +565,7 @@ export function createScreen(
     const { answer, groups, highlightInMs } = view.result!;
     const unit = view.unit ?? "";
     const format = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 6 });
+    const unitOf = state.mode === "team" ? "チーム" : "人";
 
     const columns = tiebreakColumns(groups).map((column) =>
       h(
@@ -567,17 +582,18 @@ export function createScreen(
             const best = entry.value !== null && entry.rank === column.rank;
             const row = h(
               "li",
-              best ? "row first" : "row",
+              `${best ? "row first" : "row"}${entry.color ? " team-row" : ""}`,
               h("span", "rank", `${entry.rank}位`),
               h("span", "name", entry.nickname),
               h("span", "score", entry.value === null ? "—" : `${format(entry.value)}${unit}`),
               h("span", "diff", diff === null ? "未回答" : `差 ${format(diff)}`),
             );
+            if (entry.color) row.style.borderColor = entry.color;
             row.style.animationDelay = `${index * 0.8}s`;
             return row;
           }),
         ),
-        column.others > 0 ? h("p", "others", `ほか${column.others}人`) : null,
+        column.others > 0 ? h("p", "others", `ほか${column.others}${unitOf}`) : null,
       ),
     );
 
@@ -609,7 +625,7 @@ export function createScreen(
     const highlight = highlighter(open);
     highlight(highlightInMs);
     update = (next) => highlight(next.tiebreak?.result?.highlightInMs ?? null);
-    return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups), state), root];
+    return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups, unitOf), state), root];
   }
 
   /** この値が変わったときだけ画面を組み直す */
