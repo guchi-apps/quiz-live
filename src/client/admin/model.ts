@@ -81,7 +81,7 @@ export function mainAction(state: AdminState): MainAction | null {
         sub: "猶予時間が終わると自動で締め切ります",
       };
     case "closed":
-      return { command: { type: "reveal" }, label: "正解発表", sub: "スクリーンと参加者に正解が出ます" };
+      return revealAction(state);
     case "reveal":
       if (awaitingHighlight(state)) {
         return {
@@ -96,6 +96,39 @@ export function mainAction(state: AdminState): MainAction | null {
     case "ranking":
       return open;
   }
+}
+
+/**
+ * 大きなボタンを「次の問題を確認」にするときの、確認する問題の番号。今の操作のままなら`null`。
+ * 次の問題を開始する前に、その問題がこの画面のカードに出ていなければ確認を挟む
+ */
+export function nextCheck(state: AdminState, browsing: number | null): number | null {
+  const next = nextNumber(state);
+  if (!mainAction(state)?.go || (browsing ?? homeNumber(state)) === next) return null;
+  return next;
+}
+
+/**
+ * 締め切り後のボタン。押すとまず選択肢ごとの人数が出るので、その名前にする
+ * （同点決勝は数値の予想で、人数の画面が無い）
+ */
+function revealAction(state: AdminState): MainAction {
+  const command: AdminCommand = { type: "reveal" };
+  const manual = state.revealHighlight === "manual";
+  if (state.tiebreak) {
+    return {
+      command,
+      label: "正解発表",
+      sub: manual ? "結果の画面に進みます（正解はまだ出ません）" : "スクリーンと参加者に正解が出ます",
+    };
+  }
+  return {
+    command,
+    label: "回答人数を確認",
+    sub: manual
+      ? "スクリーンに人数が出ます（正解はまだ出ません）"
+      : "スクリーンに人数が出て、続けて正解が光ります",
+  };
 }
 
 function lastAction(state: AdminState): MainAction {

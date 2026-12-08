@@ -18,21 +18,27 @@
     <section id="login-view" class="login" hidden>
       <form id="login-form" class="panel">
         <h1>司会用画面</h1>
-        <p class="or">作成済みの大会を開く</p>
-        <label>
-          大会ID
-          <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" placeholder="例: k7mq3x" autocapitalize="none" autocomplete="off" />
-        </label>
-        <p id="recent" class="recent"></p>
-        <label>
-          アクセスキー
-          <input name="access" type="password" autocomplete="current-password" />
-        </label>
-        <p id="login-error" class="error" role="alert"></p>
-        <button type="submit" class="btn">開く</button>
-        <p class="or">新しい大会を作る</p>
-        <button type="button" id="create" class="btn blue">新しい大会を作る</button>
-        <p class="hint">配られた「大会を作るためのキー」を上のアクセスキーに入れて押します。大会IDは自動で決まり、続けてその大会のアクセスキーを決めます。</p>
+        <div class="sec">
+          <h2><span class="ic ic-basic" aria-hidden="true">→</span>作成済みの大会を開く</h2>
+          <div class="grp">
+            <label class="line">
+              大会ID
+              <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" placeholder="例: k7mq3x" autocapitalize="none" autocomplete="off" />
+            </label>
+            <p id="recent" class="recent"></p>
+            <label class="line">
+              アクセスキー
+              <input name="access" type="password" autocomplete="current-password" />
+            </label>
+          </div>
+          <p id="login-error" class="error" role="alert"></p>
+          <button type="submit" class="btn">開く</button>
+        </div>
+        <div class="sec">
+          <h2><span class="ic ic-teams" aria-hidden="true">＋</span>新しい大会を作る</h2>
+          <button type="button" id="create" class="btn blue">新しい大会を作る</button>
+          <p class="hint">配られた「大会を作るためのキー」を上のアクセスキーに入れて押します。大会IDは自動で決まり、続けてその大会のアクセスキーを決めます。</p>
+        </div>
         <button type="button" id="forget" class="btn" hidden>保存したキーを消す</button>
       </form>
     </section>
@@ -65,7 +71,9 @@
 
       <main>
         <div class="live">
-        <section class="card" id="question-card">
+        <section class="sec">
+        <h2><span class="ic ic-basic" aria-hidden="true">▶</span>問題</h2>
+        <div class="card" id="question-card">
           <div id="pager" class="pager" hidden>
             <button type="button" id="prev-question" class="arrow" aria-label="前の問題" title="前の問題（←キー）">◀</button>
             <p id="position" class="position" role="status"><b></b><small></small></p>
@@ -112,6 +120,7 @@
             <thead><tr><th>対象</th><th id="guesses-rank"></th><th>予想</th><th id="guesses-by" hidden>送った人</th></tr></thead>
             <tbody id="guesses"></tbody>
           </table>
+        </div>
         </section>
 
         <section class="card tie" id="tie" aria-labelledby="tie-title" hidden>
@@ -123,8 +132,9 @@
         </div>
 
         <div class="control">
-        <section class="card ops" aria-label="進行の操作">
-          <h2>進行の操作</h2>
+        <section class="sec ops-sec" aria-label="進行の操作">
+        <h2><span class="ic ic-questions" aria-hidden="true">★</span>進行の操作</h2>
+        <div class="card ops">
           <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
           <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
           <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
@@ -133,15 +143,18 @@
             <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
+        </div>
         </section>
 
-        <details id="preview" class="card preview" open>
-          <summary>スクリーンの映像（プレビュー）</summary>
-          <div id="preview-frame" class="frame"></div>
+        <details id="preview" class="sec preview" open>
+          <summary><h2><span class="ic ic-plain" aria-hidden="true">▣</span>スクリーンの映像（プレビュー）</h2><span class="toggle-text" aria-hidden="true"></span></summary>
+          <div class="card"><div id="preview-frame" class="frame"></div></div>
         </details>
         </div>
 
-        <section class="card rank">
+        <section class="sec rank">
+        <h2><span class="ic ic-teams" aria-hidden="true">♛</span>順位</h2>
+        <div class="card">
           <div id="team-ranking" hidden>
             <h2 id="team-heading"></h2>
             <table><tbody id="teams"></tbody></table>
@@ -149,16 +162,19 @@
           <h2 id="rank-heading"></h2>
           <table><tbody id="individuals"></tbody></table>
           <p id="rank-empty" class="hint">順位はまだありません。</p>
+        </div>
         </section>
 
-        <section class="card list" id="questions-card">
-          <h2>問題の一覧</h2>
+        <section class="sec list" id="questions-card">
+          <h2><span class="ic ic-progress" aria-hidden="true">≡</span>問題の一覧</h2>
+          <div class="card">
           <table class="questions">
             <thead>
               <tr><th>#</th><th>問題</th><th>正解</th><th class="wide-only">点</th><th>回答</th><th>発表</th><th></th></tr>
             </thead>
             <tbody id="questions"></tbody>
           </table>
+          </div>
         </section>
       </main>
 
@@ -169,8 +185,9 @@
           <div class="stat"><small>全体の正解率</small><strong id="players-correct">—</strong></div>
           <div class="stat"><small>全体の回答率</small><strong id="players-answered">—</strong></div>
         </div>
-        <section class="card" aria-labelledby="players-title">
-          <h2 id="players-title">参加者の回答状況</h2>
+        <section class="sec" aria-labelledby="players-title">
+          <h2 id="players-title"><span class="ic ic-basic" aria-hidden="true">人</span>参加者の回答状況</h2>
+          <div class="card">
           <div class="players-tools">
             <input type="search" id="players-search" placeholder="名前・チームで絞り込む" aria-label="名前・チームで絞り込む" autocomplete="off" />
             <select id="players-sort" aria-label="並び順">
@@ -188,60 +205,60 @@
             </div>
             <ul id="players-list" class="players-list"></ul>
           </div>
+          </div>
         </section>
       </div>
 
       <div id="view-settings" class="page" hidden>
-        <div class="stack">
-          <section class="card">
-            <h2>大会の設定と問題</h2>
-            <a id="edit-config" class="btn blue">設定を入力・修正する</a>
-            <p class="hint">大会名・個人戦とチーム戦・問題・同点決勝の問題を入力します。</p>
-          </section>
-          <section class="card" aria-labelledby="theme-title">
-            <h2 id="theme-title">カラーテーマ</h2>
+        <section class="sec">
+          <h2><span class="ic ic-basic" aria-hidden="true">✎</span>大会の設定と問題</h2>
+          <div class="grp">
+            <a id="edit-config" class="item"><span>設定を入力・修正する<small>大会名・個人戦とチーム戦・問題・同点決勝の問題を入力します。</small></span></a>
+            <button type="button" id="load-config" class="item">設定ファイルを読み込む</button>
+          </div>
+        </section>
+        <section class="sec">
+          <h2><span class="ic ic-questions" aria-hidden="true">▦</span>参加のための準備</h2>
+          <div class="grp">
+            <a id="poster-button" class="item out" target="_blank" rel="noopener">QRポスター</a>
+          </div>
+        </section>
+        <section class="sec" aria-labelledby="theme-title">
+          <h2 id="theme-title"><span class="ic ic-teams" aria-hidden="true">◐</span>カラーテーマ</h2>
+          <div class="grp theme-grp">
             <p class="theme-lead">スクリーン・参加者のスマホ・司会画面の色を変えます。押すとすぐ全員の画面に反映されます（進行中でも変えられます）。</p>
             <div id="themes" class="themes"></div>
-            <p class="hint">選択肢の色（A赤・B青・C黄・D緑）はどのテーマでも同じです。ライト／ダークは、参加者・司会がそれぞれの端末で上の ◐ から選べます。</p>
-          </section>
-        </div>
-        <div class="stack">
-          <section class="card url-share">
-            <h2>司会画面のURL</h2>
-            <p class="admin-url"></p>
-            <button type="button" class="btn copy-url">URLをコピー</button>
-            <p class="hint">別の端末や司会を手伝う人は、このURLを開いてアクセスキーを入れます。参加者には配らないでください。</p>
-          </section>
-          <section class="card">
-            <h2>設定ファイル</h2>
-            <button type="button" id="load-config" class="btn">設定ファイルを読み込む</button>
-          </section>
-          <section class="card">
-            <h2>参加のための準備</h2>
-            <a id="poster-button" class="btn" target="_blank" rel="noopener">QRポスター ↗</a>
-          </section>
-          <section class="card" id="key-card" hidden>
-            <h2>アクセスキー</h2>
-            <button type="button" id="change-key" class="btn"></button>
-          </section>
-        </div>
+          </div>
+          <p class="foot">選択肢の色（A赤・B青・C黄・D緑）はどのテーマでも同じです。ライト／ダークは、参加者・司会がそれぞれの端末で上の ◐ から選べます。</p>
+        </section>
+        <section class="sec">
+          <h2><span class="ic ic-progress" aria-hidden="true">⚿</span>司会</h2>
+          <div class="grp">
+            <div class="item-box url-row url-share">
+              <div>司会画面のURL<p class="admin-url"></p></div>
+              <button type="button" class="mini copy-url">URLをコピー</button>
+            </div>
+            <div id="key-card" hidden><button type="button" id="change-key" class="item"></button></div>
+          </div>
+          <p class="foot">別の端末や司会を手伝う人は、このURLを開いてアクセスキーを入れます。参加者には配らないでください。</p>
+        </section>
       </div>
 
       <div id="view-results" class="page" hidden>
-        <section class="card">
-          <h2>結果の保存（CSV）</h2>
-          <div class="stack">
-            <button type="button" class="btn" data-export="ranking" id="export-ranking">個人の順位をCSV</button>
-            <button type="button" class="btn" data-export="teams" id="export-teams">チームの順位をCSV</button>
-            <button type="button" class="btn" data-export="answers">回答の一覧をCSV</button>
+        <section class="sec">
+          <h2><span class="ic ic-teams" aria-hidden="true">↓</span>結果の保存（CSV）</h2>
+          <div class="grp">
+            <button type="button" class="item down" data-export="ranking" id="export-ranking">個人の順位をCSV</button>
+            <button type="button" class="item down" data-export="teams" id="export-teams">チームの順位をCSV</button>
+            <button type="button" class="item down" data-export="answers">回答の一覧をCSV</button>
           </div>
         </section>
-        <section class="card danger-card">
-          <h2>取り消せない操作</h2>
-          <div class="stack">
-            <button type="button" class="btn danger" data-command="resetAnswers">回答のリセット</button>
-            <button type="button" class="btn danger" data-command="resetAll">全体のリセット</button>
-            <button type="button" id="delete" class="btn danger">大会のデータを削除</button>
+        <section class="sec">
+          <h2><span class="ic ic-tiebreaks" aria-hidden="true">!</span>取り消せない操作</h2>
+          <div class="grp">
+            <button type="button" class="item danger" data-command="resetAnswers">回答のリセット</button>
+            <button type="button" class="item danger" data-command="resetAll">全体のリセット</button>
+            <button type="button" id="delete" class="item danger">大会のデータを削除</button>
           </div>
         </section>
       </div>

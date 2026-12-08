@@ -17,13 +17,17 @@
     <section id="login-view" class="login" hidden>
       <form id="login-form" class="panel">
         <h1>大会の一覧</h1>
-        <label>
-          アクセスキー
-          <input name="admin" type="password" required autocomplete="off" />
-        </label>
-        <p id="login-error" class="error" role="alert"></p>
-        <button type="submit" class="btn blue">開く</button>
-        <p class="hint">この画面は管理者のキーでだけ開けます。司会用画面で管理者のキーを入れたことがあれば、入力せずに一覧を出します。</p>
+        <div class="sec">
+          <div class="grp">
+            <label class="line">
+              アクセスキー
+              <input name="admin" type="password" required autocomplete="off" />
+            </label>
+          </div>
+          <p id="login-error" class="error" role="alert"></p>
+          <button type="submit" class="btn blue">開く</button>
+          <p class="hint">この画面は管理者のキーでだけ開けます。司会用画面で管理者のキーを入れたことがあれば、入力せずに一覧を出します。</p>
+        </div>
       </form>
     </section>
 
@@ -37,32 +41,34 @@
       </header>
 
       <div class="events-wrap">
-        <section class="card">
-          <h2>大会を作るためのキー</h2>
+        <section class="sec">
+          <h2><span class="ic ic-progress" aria-hidden="true">⚿</span>大会を作るためのキー</h2>
+          <div class="grp">
           <p id="create-key-status" class="hint"></p>
           <form id="create-key-form" class="key-row">
             <input name="createKey" required minlength="4" maxlength="64" pattern="[!-~]+" placeholder="例: 4桁の数字" aria-label="大会を作るためのキー" autocapitalize="none" autocomplete="off" />
             <button type="submit" id="create-key-save" class="btn blue">決める</button>
             <button type="button" id="create-key-stop" class="btn" hidden>止める</button>
           </form>
-          <p class="hint">このキーを渡した人は、司会用画面の最初の画面で大会を作れます（この一覧や、ほかの人の大会は開けません）。決めたキーは後から表示できないので控えておいてください。変えると前のキーは使えなくなります。</p>
+          </div>
+          <p class="foot">このキーを渡した人は、司会用画面の最初の画面で大会を作れます（この一覧や、ほかの人の大会は開けません）。決めたキーは後から表示できないので控えておいてください。変えると前のキーは使えなくなります。</p>
         </section>
 
-        <section class="card">
-          <h2 class="wide-only">大会の件数</h2>
+        <section class="sec">
+          <h2 class="wide-only"><span class="ic ic-questions" aria-hidden="true">#</span>大会の件数</h2>
           <div class="event-counts" role="group" aria-label="状態で絞り込む">
             <button type="button" class="event-count" data-filter="all"><small>全部</small><strong></strong></button>
             <button type="button" class="event-count live" data-filter="live"><small>進行中<span class="wide-only">（出題・発表などの途中）</span></small><strong></strong></button>
             <button type="button" class="event-count" data-filter="prep"><small>設定待ち・準備済み</small><strong></strong></button>
             <button type="button" class="event-count" data-filter="ended"><small>終了<span class="wide-only">（実施済み・データ削除済み）</span></small><strong></strong></button>
           </div>
-          <p class="hint wide-only">箱を押すと、その状態の大会だけを下に出します。最後の操作から24時間たった大会は、進行中ではなく実施済みに数えます。</p>
+          <p class="foot wide-only">箱を押すと、その状態の大会だけを下に出します。最後の操作から24時間たった大会は、進行中ではなく実施済みに数えます。</p>
         </section>
 
-        <section class="card">
+        <section class="sec">
+          <h2><span class="ic ic-basic" aria-hidden="true">≡</span><span id="list-heading"></span></h2>
+          <div class="card">
           <div class="events-tools">
-            <h2 id="list-heading"></h2>
-            <span class="spacer"></span>
             <input id="search" type="search" placeholder="大会ID・大会名で探す" aria-label="大会ID・大会名で探す" autocapitalize="none" autocomplete="off" />
           </div>
           <table class="events-table wide-only">
@@ -73,7 +79,8 @@
           </table>
           <ul id="event-items" class="events-list narrow-only"></ul>
           <p id="events-empty" class="hint" hidden></p>
-          <p class="hint">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時や最後の操作が「不明」の大会は、この一覧ができる前に作った大会です。</p>
+          </div>
+          <p class="foot">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時や最後の操作が「不明」の大会は、この一覧ができる前に作った大会です。</p>
         </section>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmationFor, isAvailable, tiePanel } from "../src/client/admin/model";
+import { confirmationFor, isAvailable, mainAction, tiePanel } from "../src/client/admin/model";
 import type { AdminState, AnswerResult, PlayerState, ScreenState } from "../src/shared/protocol";
 import {
   answer,
@@ -105,6 +105,8 @@ describe("同点決勝の進行", () => {
     await elapse("tb-flow", 60_000);
     expect((await guess("tb-flow", c, 333, round, "late")).body.status).toBe("closed");
     expect((await state("tb-flow", "screen")).phase).toBe("closed");
+    // 同点決勝は選択肢ごとの人数が無いので「正解発表」のまま
+    expect(mainAction(await admin("tb-flow"))?.label).toBe("正解発表");
 
     await run("tb-flow", { type: "reveal" });
     const result = (await state<ScreenState>("tb-flow", "screen")).tiebreak!.result!;
