@@ -118,7 +118,7 @@ JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で
 
 | API | 内容 | 管理キー |
 |---|---|---|
-| `GET /api/events/<大会ID>/ws?role=player\|screen\|admin` | WebSocket。状態が変わるたびに役割ごとの状態が届く | 司会は接続後に `auth` を送る |
+| `GET /api/events/<大会ID>/ws?role=player\|screen\|admin` | WebSocket。状態が変わるたびに役割ごとの状態が届く。スクリーンの `preview=1` は司会画面の小窓 | 司会は接続後に `auth` を送る |
 | `GET /api/events/<大会ID>/state?role=…` | 現在の状態（切断中の確認用）。参加者IDは `X-Participant-Id` | 司会のみ |
 | `POST /api/events/<大会ID>/answers` | 回答（切断中の送信用） | 不要 |
 | `POST /api/events/<大会ID>/participants` | 参加登録 | 不要 |
@@ -198,6 +198,10 @@ JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で
 - CSVはUTF-8のBOM付き。`=` などで始まる値は、Excelが数式として実行しないように先頭に `'` を付ける
 - 司会の `connect()` には `storage: null` を渡す。既定では、同じブラウザで参加者として返事待ちになった
   回答を読み込み、司会の接続から送り直し続けてしまう（`src/client/common/connection.ts`）
+- 「進行の操作」の下（スマホでは一番上）に、スクリーンの小窓を出す。中身は
+  `/screen/?event=<大会ID>&preview=1` をiframeで縮小表示したもの。折りたたむと読み込まない
+  - 実物の映像ではなく同じ状態を別に描くため、ランキングやチームのQRコードのページ送りは実物とずれる
+  - 小窓の接続は「接続 スクリーンN」に数えない（プロジェクターがつながっているかを確かめられるように）
 - 同点決勝の操作は#8で追加する
 
 ### 大会のデータの削除

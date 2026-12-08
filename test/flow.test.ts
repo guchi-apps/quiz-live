@@ -46,6 +46,23 @@ describe("進行の状態", () => {
     expect((await state("flow", "screen")).question?.number).toBe(1);
   });
 
+  it("司会画面の小窓には状態を配るが、接続中のスクリーンには数えない", async () => {
+    await setup("preview");
+    const preview = await socket("preview", "screen", "&preview=1");
+    await preview.nextState();
+    const screens = async () => (await state<AdminState>("preview", "admin")).connections.screen;
+    expect(await screens()).toBe(0);
+
+    const projector = await socket("preview", "screen");
+    await projector.nextState();
+    expect(await screens()).toBe(1);
+
+    await run("preview", { type: "open" });
+    await preview.nextState<ScreenState>((next) => next.phase === "question");
+    preview.close();
+    projector.close();
+  });
+
   it("順番を飛ばす操作は断る", async () => {
     expect((await command("flow-error", { type: "open" })).status).toBe(409);
     await setup("flow-error");
