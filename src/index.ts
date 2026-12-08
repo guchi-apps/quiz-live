@@ -194,7 +194,7 @@ async function handleEvent(
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const key = body?.accessKey;
       if (!isValidAccessKey(key)) {
-        return failure(400, "アクセスキーは半角の英数字・記号で8〜64文字にしてください");
+        return failure(400, "アクセスキーは半角の英数字・記号で4〜64文字にしてください");
       }
       return (await event().setAccessKey(key)) ? json({ ok: true }) : notFound();
     }

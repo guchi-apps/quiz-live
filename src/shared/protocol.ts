@@ -302,7 +302,7 @@ export type ExportKind = "ranking" | "teams" | "answers";
 
 /** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
 export interface AccessKeyRequest {
-  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  /** 空白を除く半角の英数字・記号で4〜64文字 */
   accessKey: string;
 }
 

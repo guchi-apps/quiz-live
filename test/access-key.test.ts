@@ -60,9 +60,11 @@ describe("アクセスキー", () => {
 
   it("短いキーと半角でないキーは断る。無い大会には決められない", async () => {
     await create("ak-format");
-    for (const bad of ["short", "a".repeat(65), "with space 1", "あいうえおかきく", 12345678]) {
+    for (const bad of ["abc", "a".repeat(65), "with space 1", "あいうえおかきく", 12345678]) {
       expect((await setKey("ak-format", bad)).status).toBe(400);
     }
+    expect((await setKey("ak-format", "test")).status).toBe(200);
+    expect((await open("ak-format", "test")).status).toBe(200);
     expect((await setKey("ak-missing", KEY)).status).toBe(404);
     expect((await open("ak-missing", KEY)).status).toBe(404);
   });
