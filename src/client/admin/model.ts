@@ -6,14 +6,17 @@ import type {
   QuestionView,
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
+import { revealStats } from "../screen/logic.js";
 
 /**
- * 今の問題の正解率（回答した人のうち正解した人）。回答が無い・同点決勝のときは`null`
+ * 今の問題の正解率と正解した人数。回答が無い・同点決勝のときは`null`。
+ * スクリーンの正解発表と同じ値を読み上げられるよう、計算はスクリーンのものを使う
  */
 export function correctRate(state: AdminState): { percent: number; count: number } | null {
-  if (state.tiebreak || !state.current || state.answeredCount === 0) return null;
-  const count = state.current.counts[state.current.answer - 1] ?? 0;
-  return { percent: Math.round((count / state.answeredCount) * 100), count };
+  if (state.tiebreak || !state.current) return null;
+  const { counts, answer } = state.current;
+  const { rate } = revealStats(counts, answer);
+  return rate === null ? null : { percent: rate, count: counts[answer - 1] ?? 0 };
 }
 
 /** サーバーが次に出す問題の番号。残りが無ければ`null`（番号の決め方はサーバーの`open`と同じ） */

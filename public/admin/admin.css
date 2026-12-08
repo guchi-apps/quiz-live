@@ -82,8 +82,8 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .stat { background: #0e1630; border-radius: 10px; padding: 8px 12px; }
 .stat small { display: block; color: #9aa5cc; font-size: 0.75rem; }
 .stat strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
-/* 正解した人数。割合の横に小さく添える */
-.stat strong em { font-style: normal; font-size: 1rem; font-weight: 600; color: #9aa5cc; margin-left: 6px; }
+/* 正解した人数。狭い欄でも割合が折り返さないよう、下の行に小さく出す */
+.stat strong em { display: block; font-style: normal; font-size: 0.85rem; font-weight: 600; line-height: 1.2; color: #9aa5cc; }
 
 .choices { list-style: none; margin: 10px 0 0; padding: 0; }
 .choices li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 64px; gap: 8px; align-items: center; margin: 5px 0; }

@@ -210,17 +210,16 @@ describe("司会用画面の判定", () => {
   });
 
   it("正解率は回答した人のうち正解した人で出し、出せないときは出さない", () => {
-    const rate = (answeredCount: number, counts: number[], tiebreak = false) =>
+    const rate = (counts: number[], tiebreak = false) =>
       correctRate({
-        answeredCount,
         current: { answer: 2, counts },
         tiebreak: tiebreak ? {} : null,
       } as unknown as AdminState);
-    expect(rate(25, [17, 8])).toEqual({ percent: 32, count: 8 });
-    expect(rate(3, [0, 3])).toEqual({ percent: 100, count: 3 });
-    expect(rate(0, [0, 0])).toBeNull();
-    expect(rate(2, [1, 1], true)).toBeNull();
-    expect(correctRate({ answeredCount: 1, current: null, tiebreak: null } as unknown as AdminState)).toBeNull();
+    expect(rate([17, 8])).toEqual({ percent: 32, count: 8 });
+    expect(rate([0, 200])).toEqual({ percent: 100, count: 200 });
+    expect(rate([0, 0])).toBeNull();
+    expect(rate([1, 1], true)).toBeNull();
+    expect(correctRate({ current: null, tiebreak: null } as unknown as AdminState)).toBeNull();
   });
 
   it("管理キーを保存し、使えない保存先でもその場では覚える", () => {
