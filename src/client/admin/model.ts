@@ -7,8 +7,14 @@ import type {
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
 
-/** 回答がこの時間増えなければ、締め切ってよい目安として強調する */
-export const STILL_MS = 3000;
+/**
+ * 今の問題の正解率（回答した人のうち正解した人）。回答が無い・同点決勝のときは`null`
+ */
+export function correctRate(state: AdminState): { percent: number; count: number } | null {
+  if (state.tiebreak || !state.current || state.answeredCount === 0) return null;
+  const count = state.current.counts[state.current.answer - 1] ?? 0;
+  return { percent: Math.round((count / state.answeredCount) * 100), count };
+}
 
 /** サーバーが次に出す問題の番号。残りが無ければ`null`（番号の決め方はサーバーの`open`と同じ） */
 export function nextNumber(state: AdminState): number | null {
