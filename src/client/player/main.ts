@@ -7,7 +7,7 @@ import type {
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
-import { receiptFromState, type Receipt } from "./model.js";
+import { parseGuess, receiptFromState, type Receipt } from "./model.js";
 import { element, render as renderView, renderTimer } from "./view.js";
 
 /** 回答の返事がこれだけ来なければ、接続が生きているかを確かめる */
@@ -69,6 +69,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   let connection: Connection;
 
   const remainingMs = () => Math.max(0, limitAt - performance.now());
+  /** 今出ている問題（通常の問題か同点決勝） */
+  const asking = (of: PlayerState | null) => of?.question ?? of?.tiebreak ?? null;
 
   function render() {
     renderView(
@@ -91,10 +93,11 @@ function start({ eventId, teamCode }: JoinUrl) {
   /** 出題中だけ残り時間を進め、0になったらボタンを押せなくする。 */
   function tick() {
     clearInterval(ticker);
-    if (state?.phase !== "question" || !state.question || remainingMs() === 0) return;
+    if (state?.phase !== "question" || !asking(state) || remainingMs() === 0) return;
     ticker = setInterval(() => {
       if (remainingMs() > 0) {
-        renderTimer(state!.question!, remainingMs());
+        // 同点決勝の対象外の人には、残り時間を出していない
+        renderTimer(asking(state)!, remainingMs());
       } else {
         clearInterval(ticker);
         render();
@@ -102,26 +105,29 @@ function start({ eventId, teamCode }: JoinUrl) {
     }, 200);
   }
 
-  function choose(choice: number) {
-    if (!state?.question || remainingMs() === 0) return;
-    const { answerId } = connection.answer(state.question.round, choice);
-    // 切れたことに気付かないまま送り続けると、締め切りに間に合わないことがある
+  /** 切れたことに気付かないまま送り続けると、締め切りに間に合わないことがある */
+  function watch(answerId: string) {
     setTimeout(() => {
       if (connected && connection.pendingAnswer?.answerId === answerId) connection.wake();
     }, ANSWER_CHECK_MS);
     render();
   }
 
+  function choose(choice: number) {
+    if (!state?.question || remainingMs() === 0) return;
+    watch(connection.answer(state.question.round, choice).answerId);
+  }
+
   function onState(next: PlayerState) {
     // 次の問題が出たら、復帰コードの表示は閉じる
-    const round = next.phase === "question" ? next.question?.round : undefined;
-    if (state && round !== undefined && round !== state.question?.round) showingCode = false;
+    const round = next.phase === "question" ? asking(next)?.round : undefined;
+    if (state && round !== undefined && round !== asking(state)?.round) showingCode = false;
 
     state = next;
     receipt = receiptFromState(next, receipt);
-    limitAt = performance.now() + (next.question?.remainingMs ?? 0);
+    limitAt = performance.now() + (asking(next)?.remainingMs ?? 0);
     // スクリーンが正解を強調するまで、締め切りの画面のまま待つ
-    const holdMs = next.reveal?.highlightInMs ?? 0;
+    const holdMs = next.reveal?.highlightInMs ?? next.tiebreak?.result?.highlightInMs ?? 0;
     revealAt = performance.now() + holdMs;
     clearTimeout(revealTimer);
     if (holdMs > 0) revealTimer = setTimeout(render, holdMs);
@@ -249,6 +255,17 @@ function start({ eventId, teamCode }: JoinUrl) {
       nickname: String(data.get("nickname")),
       code: String(data.get("code")),
     });
+  });
+
+  element<HTMLFormElement>("guess-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!state?.tiebreak || remainingMs() === 0) return;
+    const input = element<HTMLInputElement>("guess");
+    const value = parseGuess(input.value);
+    element("guess-error").textContent = value === null ? "数値を入力してください" : "";
+    if (value === null) return;
+    input.blur();
+    watch(connection.guess(state.tiebreak.round, value).answerId);
   });
 
   element("switch").addEventListener("click", () => {

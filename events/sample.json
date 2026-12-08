@@ -28,5 +28,8 @@
       "seconds": 20
     }
   ],
-  "tiebreakQuestions": [{ "q": "東京タワーの高さは何m？", "answer": 333, "unit": "m" }]
+  "tiebreakQuestions": [
+    { "q": "東京タワーの高さは何m？", "answer": 333, "unit": "m" },
+    { "q": "東京スカイツリーの高さは何m？", "answer": 634, "unit": "m", "seconds": 20 }
+  ]
 }

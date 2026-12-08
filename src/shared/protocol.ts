@@ -46,6 +46,49 @@ export interface RevealView {
 /** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
 export const REVEAL_BARS_MS = 1500;
 
+/**
+ * 同点決勝（数値予想問題）。出題中・締め切り・正解発表のあいだ送る。
+ * この間は`question`と`reveal`が`null`になる。
+ */
+export interface TiebreakView {
+  /** 通常の問題と共通の通し番号。回答に添えて返す */
+  round: number;
+  /** 数値予想問題の番号（1始まり） */
+  number: number;
+  text: string;
+  unit: string | null;
+  seconds: number;
+  allowChange: boolean;
+  remainingMs: number;
+  graceRemainingMs: number;
+  /** 決着させる順位と人数 */
+  groups: { rank: number; count: number }[];
+  /** `phase`が`reveal`のときだけ */
+  result: TiebreakResult | null;
+}
+
+export interface TiebreakResult {
+  answer: number;
+  /** 正解と順位を見せるまでの残り。`RevealView.highlightInMs`と同じ扱い */
+  highlightInMs: number;
+  /** 出題前の同点の組ごと。`rank`はその組が並んでいた順位 */
+  groups: {
+    rank: number;
+    count: number;
+    /** 正解に近い順。参加者とスクリーンには先頭の`rankingSize`人まで */
+    entries: TiebreakEntry[];
+  }[];
+}
+
+export interface TiebreakEntry {
+  /** この問題で決まった順位 */
+  rank: number;
+  nickname: string;
+  teamName: string | null;
+  /** 未回答は`null` */
+  value: number | null;
+}
+
 export interface RankingEntry {
   rank: number;
   nickname: string;
@@ -85,6 +128,8 @@ interface BaseState {
   reveal: RevealView | null;
   /** 参加者・スクリーンでは`phase`が`ranking`のときだけ */
   ranking: RankingView | null;
+  /** 同点決勝の問題を出している間だけ */
+  tiebreak: TiebreakView | null;
 }
 
 export interface PlayerSelf {
@@ -92,6 +137,8 @@ export interface PlayerSelf {
   team: TeamInfo | null;
   /** 今の問題に記録されている回答 */
   answer: number | null;
+  /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
+  tiebreak: { value: number | null } | null;
   /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る */
   standing: { rank: number; total: number; score: number; correct: number } | null;
 }
@@ -125,6 +172,13 @@ export interface AdminQuestion {
   revealed: boolean;
 }
 
+export interface AdminTiebreakQuestion extends TiebreakQuestion {
+  number: number;
+  asked: boolean;
+  /** 結果が順位に反映されている */
+  revealed: boolean;
+}
+
 export interface AdminState extends BaseState {
   role: "admin";
   teams: Team[];
@@ -138,7 +192,11 @@ export interface AdminState extends BaseState {
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];
-  tiebreakQuestions: TiebreakQuestion[];
+  tiebreakQuestions: AdminTiebreakQuestion[];
+  /** 同点決勝が必要な順位と、その順位の人 */
+  ties: { rank: number; nicknames: string[] }[];
+  /** 出題中の同点決勝の対象者と予想値。`rank`は出題前の順位 */
+  tiebreakGuesses: { rank: number; nickname: string; value: number | null }[] | null;
 }
 
 export type EventState = PlayerState | ScreenState | AdminState;
@@ -149,8 +207,9 @@ export type EventState = PlayerState | ScreenState | AdminState;
  * - `already`: 先に別の回答が記録されている（変更不可の大会）
  * - `closed`: 受付時間外。または出し直し・リセットで`round`が古い
  * - `unknown`: 参加者IDが無効
+ * - `ineligible`: 同点決勝の対象ではない
  */
-export type AnswerStatus = "accepted" | "already" | "closed" | "unknown";
+export type AnswerStatus = "accepted" | "already" | "closed" | "unknown" | "ineligible";
 
 export interface AnswerResult {
   answerId: string;
@@ -158,14 +217,22 @@ export interface AnswerResult {
   status: AnswerStatus;
   /** サーバーに記録されている選択肢 */
   choice: number | null;
+  /** サーバーに記録されている予想値（同点決勝の回答の返事だけ） */
+  value?: number | null;
 }
 
-export interface AnswerInput {
+export type AnswerInput = {
   /** 端末で作る一意のID。届くまで同じIDで送り直す */
   answerId: string;
   round: number;
-  choice: number;
-}
+} & (
+  | { choice: number; value?: undefined }
+  /** 同点決勝の予想値 */
+  | { value: number; choice?: undefined }
+);
+
+/** 予想値と数値予想問題の正解の上限（絶対値） */
+export const GUESS_LIMIT = 1_000_000_000;
 
 /**
  * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
@@ -189,6 +256,8 @@ export const CLOSE_UNAUTHORIZED = 4401;
 export type AdminCommand =
   /** `number`を省くと次の問題 */
   | { type: "open"; number?: number }
+  /** 同点決勝を出す。`number`を省くと次の数値予想問題。締め切り・正解発表は通常と同じ操作 */
+  | { type: "openTiebreak"; number?: number }
   | { type: "close" }
   | { type: "reveal" }
   | { type: "ranking" }

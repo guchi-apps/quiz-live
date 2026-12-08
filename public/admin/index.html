@@ -41,17 +41,30 @@
       </header>
 
       <main>
-        <section class="card live">
+        <div class="live">
+        <section class="card">
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
           <div id="stats" class="stats">
-            <div class="stat"><small>回答数 / 参加者</small><strong id="answered"></strong></div>
+            <div class="stat"><small id="answered-label">回答数 / 参加者</small><strong id="answered"></strong></div>
             <div class="stat"><small id="time-label"></small><strong id="time"></strong></div>
             <div class="stat" id="ago-box"><small id="ago-label"></small><strong id="ago"></strong></div>
           </div>
           <ol id="choices" class="choices"></ol>
           <p id="note" class="hint"></p>
+          <table id="guesses-table" hidden>
+            <thead><tr><th>対象</th><th id="guesses-rank"></th><th>予想</th></tr></thead>
+            <tbody id="guesses"></tbody>
+          </table>
         </section>
+
+        <section class="card tie" id="tie" aria-labelledby="tie-title" hidden>
+          <p id="tie-title" class="tie-title"></p>
+          <ul id="tie-groups" class="tie-groups"></ul>
+          <p id="tie-note" class="hint"></p>
+          <table><tbody id="tie-questions"></tbody></table>
+        </section>
+        </div>
 
         <div class="control">
         <section class="card ops" aria-label="進行の操作">

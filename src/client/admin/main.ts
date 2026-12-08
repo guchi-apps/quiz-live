@@ -14,8 +14,10 @@ import {
   isAvailable,
   mainAction,
   nextNumber,
+  nextTiebreak,
   remaining,
   STILL_MS,
+  tiePanel,
   type Confirmation,
 } from "./model.js";
 
@@ -61,6 +63,13 @@ let sending = false;
 let lockedUntil = 0;
 let shownList = "";
 let shownRanking = "";
+let shownTie = "";
+
+/** 今出ている問題（通常の問題か同点決勝） */
+const asking = (of: AdminState | null) => of?.question ?? of?.tiebreak ?? null;
+
+const number = (value: number, unit: string | null = null) =>
+  `${value.toLocaleString("ja-JP", { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ""}`;
 
 const apiUrl = (path: string) => `/api/events/${eventId}/${path}`;
 
@@ -118,7 +127,8 @@ function ask({ title, body, ok }: Confirmation, type?: string): Promise<boolean>
 
 async function send(command: AdminCommand) {
   if (!state || sending) return;
-  const left = state.question ? remaining(state.question, Date.now() - receivedAt).limitMs : 0;
+  const current = asking(state);
+  const left = current ? remaining(current, Date.now() - receivedAt).limitMs : 0;
   const confirmation = confirmationFor(command, state, left);
   const target = eventId;
   if (confirmation && !(await ask(confirmation))) return;
@@ -203,7 +213,7 @@ async function deleteEvent() {
 // ---- 表示 ----
 
 function renderTimers() {
-  const question = state?.question;
+  const question = asking(state);
   const elapsed = Date.now() - receivedAt;
 
   if (question && state?.phase === "question") {
@@ -222,10 +232,34 @@ function renderTimers() {
   element("ago").textContent = ago === null ? "—" : `${Math.floor(ago / 1000)}秒`;
 }
 
+/** 同点決勝の出題中・発表中の、対象者と予想値 */
+function renderGuesses(current: AdminState) {
+  const { tiebreak, tiebreakGuesses } = current;
+  element("guesses-table").hidden = !tiebreak;
+  if (!tiebreak) return;
+  const { unit, result } = tiebreak;
+  const rows = result
+    ? result.groups.flatMap((group) => group.entries)
+    : (tiebreakGuesses ?? []);
+  element("guesses-rank").textContent = result ? "決まった順位" : "いまの順位";
+  element("guesses").replaceChildren(
+    ...rows.map((row) =>
+      node(
+        "tr",
+        "",
+        node("td", "grow", row.nickname),
+        node("td", "", `${row.rank}位`),
+        node("td", "", row.value === null ? "—" : number(row.value, unit)),
+      ),
+    ),
+  );
+}
+
 function renderLive(current: AdminState) {
-  const { question } = current;
+  const { question, tiebreak } = current;
   const next = nextNumber(current);
-  const upcoming = !question && current.configured && next ? current.questions[next - 1]! : null;
+  const upcoming =
+    !question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null;
   const shown = question
     ? { text: question.text, choices: question.choices }
     : upcoming
@@ -233,20 +267,29 @@ function renderLive(current: AdminState) {
       : null;
 
   const tag = element("phase");
-  tag.textContent = current.ended ? "削除済み" : PHASE_LABELS[current.phase];
+  tag.textContent = current.ended
+    ? "削除済み"
+    : `${tiebreak ? "同点決勝・" : ""}${PHASE_LABELS[current.phase]}`;
   tag.className = `tag ${current.phase}`;
-  element("number").textContent = question
-    ? `第${question.number}問 / ${question.total}問・${question.points}点`
-    : upcoming
+  element("number").textContent = tiebreak
+    ? `数値予想問題${tiebreak.number}`
+    : question
+      ? `第${question.number}問 / ${question.total}問・${question.points}点`
+      : upcoming
       ? `次は第${upcoming.number}問 / ${current.questions.length}問・${upcoming.points}点`
       : "";
   element("question").textContent = current.ended
     ? "この大会のデータは削除されました。設定ファイルを読み込むと、同じ大会IDで使い直せます。"
     : !current.configured
       ? "「大会の管理」から、設定ファイルを読み込んでください。"
-      : (shown?.text ?? "全問を出題しました。");
-  element("stats").hidden = !question;
-  element("answered").textContent = `${current.answeredCount} / ${current.participantCount}`;
+      : tiebreak
+        ? `${tiebreak.text}（正解 ${number(current.tiebreakQuestions[tiebreak.number - 1]!.answer, tiebreak.unit)}）`
+        : (shown?.text ?? "全問を出題しました。");
+  element("stats").hidden = !asking(current);
+  const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
+  element("answered-label").textContent = tiebreak ? "回答数 / 対象" : "回答数 / 参加者";
+  element("answered").textContent = `${current.answeredCount} / ${targets ?? current.participantCount}`;
+  renderGuesses(current);
 
   const list = element("choices");
   list.replaceChildren();
@@ -324,6 +367,71 @@ function renderQuestions(current: AdminState) {
   );
 }
 
+function renderTie(current: AdminState) {
+  const panel = tiePanel(current);
+  const canOpen = isAvailable("openTiebreak", current);
+  const key = JSON.stringify([panel, canOpen, current.ties, current.tiebreakQuestions]);
+  if (key === shownTie) return;
+  shownTie = key;
+
+  const box = element("tie");
+  box.hidden = !panel;
+  if (!panel) return;
+  box.classList.toggle("urgent", panel.urgent);
+  element("tie-title").textContent = panel.title;
+  element("tie-note").textContent = panel.note;
+  element("tie-groups").replaceChildren(
+    ...current.ties.map((tie) =>
+      node(
+        "li",
+        "",
+        `${tie.rank}位が `,
+        node("b", "", String(tie.nicknames.length)),
+        " 人",
+        node(
+          "small",
+          "",
+          `${tie.nicknames.slice(0, 5).join("、")}${tie.nicknames.length > 5 ? " ほか" : ""}`,
+        ),
+      ),
+    ),
+  );
+  const next = nextTiebreak(current);
+  const count = current.ties.reduce((sum, tie) => sum + tie.nicknames.length, 0);
+  element("tie-questions").replaceChildren(
+    ...current.tiebreakQuestions.map((question) => {
+      const primary = question.number === next?.number && count > 0;
+      const button = node(
+        "button",
+        primary ? "mini gold" : "mini",
+        question.asked ? "出し直し" : primary ? `対象の${count}人に出題` : "出題",
+      );
+      button.type = "button";
+      // 反映済みの問題は、出し直すと同点が戻るので押せる
+      button.disabled = !canOpen || (count === 0 && !question.revealed);
+      button.addEventListener(
+        "click",
+        () => void send({ type: "openTiebreak", number: question.number }),
+      );
+      return node(
+        "tr",
+        "",
+        node(
+          "td",
+          "grow",
+          question.q,
+          node(
+            "small",
+            "",
+            `正解 ${number(question.answer, question.unit)}・${question.revealed ? "反映済み" : question.asked ? "出題済み" : "未出題"}`,
+          ),
+        ),
+        node("td", "", button),
+      );
+    }),
+  );
+}
+
 function renderRanking(current: AdminState) {
   const { entries, teams, final } = current.ranking;
   const key = JSON.stringify(current.ranking);
@@ -373,6 +481,7 @@ function render() {
   renderLive(state);
   renderOps(state);
   renderQuestions(state);
+  renderTie(state);
   renderRanking(state);
 }
 
@@ -431,6 +540,7 @@ function open(id: string) {
   state = null;
   shownList = "";
   shownRanking = "";
+  shownTie = "";
   store.remember(id);
   history.replaceState(null, "", `?event=${id}`);
 
@@ -449,10 +559,12 @@ function open(id: string) {
   for (const part of ["question", "number", "phase", "note", "connections", "participants"]) {
     element(part).textContent = "";
   }
-  for (const part of ["choices", "questions", "teams", "individuals"]) {
+  for (const part of ["choices", "questions", "teams", "individuals", "guesses"]) {
     element(part).replaceChildren();
   }
   element("stats").hidden = true;
+  element("tie").hidden = true;
+  element("guesses-table").hidden = true;
 
   connection = connect({
     eventId: id,
@@ -471,7 +583,7 @@ function open(id: string) {
       const previous = state;
       state = next as AdminState;
       receivedAt = Date.now();
-      if (previous && (previous.phase !== state.phase || previous.question?.round !== state.question?.round)) {
+      if (previous && (previous.phase !== state.phase || asking(previous)?.round !== asking(state)?.round)) {
         lockedUntil = Date.now() + 700;
         setTimeout(render, 720);
       }
