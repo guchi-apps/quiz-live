@@ -17,6 +17,7 @@
     "src/client/*/main.ts",
     "src/client/*/view.ts",
     "src/client/*/sample.ts",
-    "src/client/admin/poster.ts"
+    "src/client/admin/poster.ts",
+    "src/client/admin/editor.ts"
   ]
 }

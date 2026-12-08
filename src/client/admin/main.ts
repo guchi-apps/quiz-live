@@ -22,6 +22,7 @@ import {
   tiePanel,
   type Confirmation,
 } from "./model.js";
+import { writeDraft } from "./editor-model.js";
 
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "待機中",
@@ -74,6 +75,7 @@ const number = (value: number, unit: string | null = null) =>
   `${value.toLocaleString("ja-JP", { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ""}`;
 
 const apiUrl = (path: string) => `/api/events/${eventId}/${path}`;
+const editorUrl = (id: string) => `/admin/config?event=${id}`;
 
 async function api(path: string, init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
@@ -204,6 +206,8 @@ async function deleteEvent() {
   if (!confirmed || target !== eventId) return;
   try {
     const response = await api("data", { method: "DELETE" });
+    // 入力ページの下書きにも問題と正解が残るので、一緒に消す
+    if (response.ok) writeDraft(localStore(), target, null);
     if (response.ok) toast("大会のデータを削除しました");
     else toast("削除できませんでした", true);
     connection?.refresh();
@@ -287,12 +291,12 @@ function renderLive(current: AdminState) {
   element("access-form").hidden = !deciding;
   element("access-done").hidden = !(current.canSetAccessKey && current.hasAccessKey);
   element("load-label").textContent = deciding
-    ? "2. 設定ファイルを読み込んでください"
-    : "次に、設定ファイルを読み込んでください。";
-  element("setup-load").classList.toggle("blue", !deciding);
+    ? "2. 問題などの設定を入力してください"
+    : "次に、問題などの設定を入力してください。";
+  element("setup-edit").classList.toggle("blue", !deciding);
   element("question").hidden = setup;
   element("question").textContent = current.ended
-    ? "この大会のデータは削除されました。設定ファイルを読み込むと、同じ大会IDで使い直せます。"
+    ? "この大会のデータは削除されました。設定を入力するか読み込むと、同じ大会IDで使い直せます。"
     : tiebreak
         ? `${tiebreak.text}（正解 ${number(current.tiebreakQuestions[tiebreak.number - 1]!.answer, tiebreak.unit)}）`
         : (shown?.text ?? "全問を出題しました。");
@@ -340,7 +344,7 @@ function renderOps(current: AdminState) {
   const locked = sending || Date.now() < lockedUntil;
   main.querySelector("span")!.textContent = action?.label ?? "—";
   main.querySelector("small")!.textContent =
-    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を読み込んでください");
+    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
   main.disabled = locked || !action;
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -596,6 +600,9 @@ function open(id: string) {
   element("stats").hidden = true;
   element("setup").hidden = true;
   element("setup-id").textContent = id;
+  for (const link of ["setup-edit", "edit-config"]) {
+    element<HTMLAnchorElement>(link).href = editorUrl(id);
+  }
   element<HTMLFormElement>("access-form").reset();
   element("change-key").hidden = true;
   element("tie").hidden = true;
@@ -744,7 +751,11 @@ async function setAccessKey(accessKey: string): Promise<boolean> {
 element<HTMLFormElement>("access-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget as HTMLFormElement;
-  if (await setAccessKey(String(new FormData(form).get("accessKey")))) form.reset();
+  const target = eventId;
+  if (!(await setAccessKey(String(new FormData(form).get("accessKey"))))) return;
+  form.reset();
+  // 新規作成の流れ。キーを決めたら、続けて設定の入力へ進む
+  if (target === eventId && state && !state.configured) location.assign(editorUrl(target));
 });
 
 const keyDialog = element<HTMLDialogElement>("key-dialog");

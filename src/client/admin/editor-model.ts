@@ -1,0 +1,270 @@
+/** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
+import { TIEBREAK_SECONDS, type EventConfig, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
+import { newEventId } from "../../event-id.js";
+import type { KeyValueStore } from "../common/connection.js";
+
+// 入力欄の値は、打ちかけ（空欄や「-」）も残せるように文字列で持つ。
+// 型にない項目は元の設定のまま引き継ぐので、組み立て直すときは必ず展開（...）する。
+
+export type DraftQuestion = Omit<Question, "points" | "seconds" | "note"> & {
+  /** 0は、まだ選んでいない */
+  answer: number;
+  points: string;
+  seconds: string;
+  note: string;
+};
+
+export type DraftTiebreak = Omit<TiebreakQuestion, "answer" | "unit" | "seconds"> & {
+  answer: string;
+  unit: string;
+  seconds: string;
+};
+
+export type Draft = Omit<
+  EventConfig,
+  | "defaultSeconds"
+  | "graceSeconds"
+  | "rankingSize"
+  | "revealDelaySeconds"
+  | "tiebreak"
+  | "questions"
+  | "tiebreakQuestions"
+> & {
+  defaultSeconds: string;
+  graceSeconds: string;
+  rankingSize: string;
+  revealDelaySeconds: string;
+  /** 同点決勝を行う順位。"0"は行わない */
+  tiebreakRank: string;
+  questions: DraftQuestion[];
+  tiebreakQuestions: DraftTiebreak[];
+};
+
+export const newQuestion = (choices: string[] = ["", ""]): DraftQuestion => ({
+  q: "",
+  choices,
+  answer: 0,
+  points: "1",
+  seconds: "",
+  note: "",
+});
+
+export const newTiebreakQuestion = (): DraftTiebreak => ({ q: "", answer: "", unit: "", seconds: "" });
+
+const TEAM_COLORS = ["#d7263d", "#1b6ca8", "#e8a90c", "#219a5b", "#8e44ad", "#e8590c", "#0c8599", "#c2255c"];
+
+/**
+ * チームコードは参加URLに使うので、決めた後は変えない。消したチームのコードを使い回すと、
+ * 印刷したQRポスターと登録済みの参加者が別のチームに付くので、連番ではなく乱数にする。
+ */
+export function newTeam(teams: Team[]): Team {
+  let code = newEventId();
+  while (teams.some((team) => team.code === code)) code = newEventId();
+  const color =
+    TEAM_COLORS.find((value) => !teams.some((team) => team.color === value)) ??
+    TEAM_COLORS[teams.length % TEAM_COLORS.length]!;
+  return { code, name: "", color };
+}
+
+export const emptyDraft = (): Draft => ({
+  title: "",
+  mode: "individual",
+  teams: [],
+  teamScoring: "average",
+  defaultSeconds: "15",
+  graceSeconds: "10",
+  allowChange: false,
+  rankingSize: "10",
+  revealDelaySeconds: "3",
+  tiebreakRank: "3",
+  questions: [newQuestion()],
+  tiebreakQuestions: [],
+});
+
+export function fromConfig(config: EventConfig): Draft {
+  const { tiebreak, ...rest } = structuredClone(config);
+  return {
+    ...rest,
+    defaultSeconds: String(config.defaultSeconds),
+    graceSeconds: String(config.graceSeconds),
+    rankingSize: String(config.rankingSize),
+    revealDelaySeconds: String(config.revealDelaySeconds),
+    tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
+    questions: rest.questions.map((question) => ({
+      ...question,
+      points: String(question.points),
+      // 初期値と同じ問題は空欄にして、初期値を変えたら追従するようにする
+      seconds: question.seconds === config.defaultSeconds ? "" : String(question.seconds),
+      note: question.note ?? "",
+    })),
+    tiebreakQuestions: rest.tiebreakQuestions.map((question) => ({
+      ...question,
+      answer: String(question.answer),
+      unit: question.unit ?? "",
+      seconds: question.seconds === TIEBREAK_SECONDS ? "" : String(question.seconds),
+    })),
+  };
+}
+
+/** 空欄は省略（初期値）にする。全角の数字も受け付け、数値でなければ検査で誤りになる */
+function numeric(value: string): number | undefined {
+  const text = value.normalize("NFKC").trim();
+  return text === "" ? undefined : Number(text);
+}
+
+/** 保存で送る形（`parseConfig`にかける前の入力） */
+export function toInput(draft: Draft): Record<string, unknown> {
+  const { tiebreakRank, ...rest } = draft;
+  const rank = numeric(tiebreakRank);
+  return {
+    ...rest,
+    teams: draft.mode === "team" ? draft.teams : [],
+    defaultSeconds: numeric(draft.defaultSeconds),
+    graceSeconds: numeric(draft.graceSeconds),
+    rankingSize: numeric(draft.rankingSize),
+    revealDelaySeconds: numeric(draft.revealDelaySeconds),
+    tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
+    questions: draft.questions.map((question) => ({
+      ...question,
+      points: numeric(question.points),
+      seconds: numeric(question.seconds),
+    })),
+    tiebreakQuestions: draft.tiebreakQuestions.map((question) => ({
+      ...question,
+      answer: numeric(question.answer),
+      seconds: numeric(question.seconds),
+    })),
+  };
+}
+
+// ---- 誤りの表示 ----
+
+export interface FieldError {
+  /** `parseConfig`の項目の場所（`questions[3].choices[2]`など。番号は1始まり） */
+  path: string;
+  /** どの項目か */
+  label: string;
+  message: string;
+}
+
+const LABELS: Record<string, string> = {
+  title: "大会名",
+  teams: "チーム",
+  defaultSeconds: "制限時間の初期値",
+  graceSeconds: "締め切りの猶予時間",
+  rankingSize: "ランキングの表示人数",
+  revealDelaySeconds: "正解を強調するまでの間",
+  "tiebreak.upToRank": "同点決勝を行う順位",
+  questions: "問題",
+  tiebreakQuestions: "同点決勝の問題",
+};
+
+const ITEM_LABELS: Record<string, string> = {
+  q: "の問題文",
+  answer: "の正解",
+  points: "の点数",
+  seconds: "の制限時間",
+  note: "の解説",
+  unit: "の単位",
+  choices: "の選択肢",
+  name: "の名前",
+  color: "の色",
+  code: "のコード",
+};
+
+function label(path: string): string {
+  const item = /^(questions|tiebreakQuestions|teams)\[(\d+)\](?:\.(\w+)(?:\[(\d+)\])?)?$/.exec(path);
+  if (!item) return LABELS[path] ?? path;
+  const [, list, number, key, choice] = item;
+  const head =
+    list === "questions" ? `第${number}問` : list === "teams" ? `チーム${number}` : `同点決勝${number}`;
+  return `${head}${key ? (ITEM_LABELS[key] ?? `の${key}`) : ""}${choice ?? ""}`;
+}
+
+function message(path: string, original: string): string {
+  if (path === "questions") return "問題を1〜200問にしてください";
+  if (path === "teams") return "チームを2〜50にしてください";
+  if (/^questions\[\d+\]\.answer$/.test(path)) return "正解を選んでください";
+  return original.replace("文字の文字列にしてください", "文字で入力してください");
+}
+
+/** 画面の上からの順番（基本・チーム・問題・同点決勝・詳しい設定） */
+function position(path: string): number {
+  const order = [/^title/, /^teams/, /^questions/, /^tiebreakQuestions/];
+  const at = order.findIndex((pattern) => pattern.test(path));
+  return at < 0 ? order.length : at;
+}
+
+/** `parseConfig`の誤り（`場所: 内容`）を、画面で示せる形にして、画面の順に並べる */
+export function fieldErrors(errors: string[]): FieldError[] {
+  return errors
+    .map((error) => {
+      const at = error.indexOf(": ");
+      const path = at < 0 ? "" : error.slice(0, at);
+      return { path, label: label(path), message: message(path, error.slice(at + 2)) };
+    })
+    .sort(
+      (a, b) =>
+        position(a.path) - position(b.path) ||
+        // 同じ区分では問題の番号順（番号の中の順は、検査した順のまま）
+        Number(/\[(\d+)\]/.exec(a.path)?.[1] ?? 0) - Number(/\[(\d+)\]/.exec(b.path)?.[1] ?? 0),
+    );
+}
+
+// ---- 下書き ----
+
+export const draftKey = (eventId: string) => `quiz-live:draft:${eventId}`;
+
+export interface StoredDraft {
+  /** 下書きの元にした保存済みの設定（`savedText`） */
+  base: string;
+  draft: Draft;
+}
+
+/** 保存済みの設定が変わったかを比べるための文字列 */
+export const savedText = (config: EventConfig | null) => JSON.stringify(config);
+
+export const draftOf = (config: EventConfig | null) => (config ? fromConfig(config) : emptyDraft());
+
+export function readDraft(storage: KeyValueStore | null, eventId: string): StoredDraft | null {
+  try {
+    const value = JSON.parse(storage?.getItem(draftKey(eventId)) ?? "null") as StoredDraft | null;
+    const draft = value?.draft;
+    return typeof value?.base === "string" &&
+      Array.isArray(draft?.questions) &&
+      Array.isArray(draft.teams) &&
+      Array.isArray(draft.tiebreakQuestions)
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 下書きを書く（`null`なら消す）。端末に保存できなければ`false` */
+export function writeDraft(storage: KeyValueStore | null, eventId: string, value: StoredDraft | null): boolean {
+  try {
+    if (!storage) return false;
+    if (value) storage.setItem(draftKey(eventId), JSON.stringify(value));
+    else storage.removeItem(draftKey(eventId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 開いたときに下書きをどう扱うか。
+ * - `none`: 下書きは要らない（無いか、保存済みと同じ内容）
+ * - `restore`: 下書きの後に保存済みの設定は変わっていないので、そのまま続ける
+ * - `conflict`: 別の経路で変わったので、どちらを使うかを選んでもらう
+ */
+export function draftStatus(
+  stored: StoredDraft | null,
+  saved: EventConfig | null,
+): "none" | "restore" | "conflict" {
+  if (!stored) return "none";
+  const input = JSON.stringify(toInput(stored.draft));
+  if (input === JSON.stringify(toInput(draftOf(saved)))) return "none";
+  return stored.base === savedText(saved) ? "restore" : "conflict";
+}

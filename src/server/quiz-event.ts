@@ -8,6 +8,7 @@ import {
   type AnswerResult,
   type AnswerStatus,
   type ApiResult,
+  type ConfigResponse,
   type EventState,
   type ExportKind,
   type Role,
@@ -264,17 +265,15 @@ export class QuizEvent extends DurableObject<Env> {
     const parsed = parseConfig(input);
     if (!parsed.ok) return fail("設定に誤りがあります", parsed.errors);
 
+    const blocked = this.configBlocked();
+    if (blocked) return fail(blocked);
     const progress = this.progress();
-    if (progress.phase !== "idle") return fail("待機中にしてから読み込んでください");
-    if (this.data().answers.size > 0 || this.data().guesses.size > 0) {
-      return fail("回答が残っています。回答をリセットしてから読み込んでください");
-    }
     // 登録済みの参加者が、チームなしや無いチームの所属にならないようにする
     const { mode, teams } = parsed.config;
     const allowed: (string | null)[] = mode === "team" ? teams.map((team) => team.code) : [null];
     const participants = [...this.data().participants.values()];
     if (participants.some((participant) => !allowed.includes(participant.teamCode))) {
-      return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから読み込んでください");
+      return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから、設定を変えてください");
     }
 
     this.ctx.storage.kv.put("config", parsed.config);
@@ -282,6 +281,13 @@ export class QuizEvent extends DurableObject<Env> {
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
     this.broadcast();
     return { ok: true };
+  }
+
+  /** 保存してある設定（正解を含む）。司会の入力ページで直すために返す */
+  getConfig(): ConfigResponse | null {
+    if (!this.exists()) return null;
+    if (this.expire()) this.broadcast();
+    return { ok: true, config: this.config(), blocked: this.configBlocked() };
   }
 
   exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } | null {
@@ -454,6 +460,15 @@ export class QuizEvent extends DurableObject<Env> {
 
   private config(): EventConfig | null {
     return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
+  }
+
+  /** 今は設定を変えられない理由。変えられるなら`null` */
+  private configBlocked(): string | null {
+    if (this.progress().phase !== "idle") return "待機中にしてから、設定を変えてください";
+    const { answers, guesses } = this.data();
+    return answers.size > 0 || guesses.size > 0
+      ? "回答が残っています。回答をリセットしてから、設定を変えてください"
+      : null;
   }
 
   private ended(): boolean {
