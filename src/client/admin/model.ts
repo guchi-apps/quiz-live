@@ -86,18 +86,24 @@ export function tiePanel(state: AdminState): TiePanel | null {
     note:
       state.tiebreakQuestions.length === 0
         ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"
-        : urgent
+        : awaitingReveal(state)
+          ? "締め切った問題の正解を発表すると、出題できます。"
+          : urgent
           ? ""
           : "同点決勝は、ふつう全問の正解発表の後に出します。",
   };
 }
 
+/** 締め切った通常の問題が、正解発表を待っている */
+const awaitingReveal = (state: AdminState) => state.phase === "closed" && state.question !== null;
+
 /** その状態で使える操作か（サーバーが断る操作は押せないようにする） */
 export function isAvailable(type: AdminCommand["type"], state: AdminState): boolean {
   switch (type) {
     case "open":
-    case "openTiebreak":
       return state.configured && state.phase !== "question";
+    case "openTiebreak":
+      return state.configured && state.phase !== "question" && !awaitingReveal(state);
     case "close":
       return state.phase === "question";
     case "reveal":
@@ -152,7 +158,12 @@ export function confirmationFor(
       if (!question?.asked) return null;
       return {
         title: `数値予想問題${question.number}を出し直す`,
-        body: "この問題の予想と順位への反映を消して、もう一度出題します。",
+        body: `この問題の予想と順位への反映を消して、もう一度出題します。${
+          question.revealed &&
+          state.tiebreakQuestions.some((item) => item.revealed && item.number !== question.number)
+            ? "この問題より後に反映した同点決勝の結果も取り消します。"
+            : ""
+        }`,
         ok: "出し直す",
       };
     }

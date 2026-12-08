@@ -223,12 +223,13 @@ export class QuizEvent extends DurableObject<Env> {
   exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } {
     const { config, standings } = this.snapshot();
     if (!config) return { ok: false, error: "大会の設定が読み込まれていません" };
-    const { participants, answers } = this.data();
+    const { participants, answers, guesses } = this.data();
     const csv = buildCsv(kind, {
       config,
       standings,
       participants: [...participants.values()],
       answers,
+      guesses,
     });
     return { ok: true, csv };
   }
@@ -467,15 +468,20 @@ export class QuizEvent extends DurableObject<Env> {
         if (!config) return fail("大会の設定が読み込まれていません");
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
         if (config.tiebreak.type !== "numeric") return fail("同点決勝を行わない設定です");
+        // ここで別の出題に移ると、締め切った問題を発表できなくなる
+        if (progress.phase === "closed" && progress.number !== null) {
+          return fail("締め切った問題の正解を発表してから出してください");
+        }
 
         const number = command.number ?? Math.max(0, ...(progress.tiebreakAsked ?? [])) + 1;
         const question = config.tiebreakQuestions[number - 1];
         if (!question) return fail("出せる数値予想問題がありません");
 
-        // 出し直しは、その問題の結果を外した順位で対象を決める
-        const tiebreakResults = (progress.tiebreakResults ?? []).filter(
-          (item) => item.number !== number,
-        );
+        // 出し直しは、その問題と後に反映した結果を外した順位で対象を決める。
+        // 後の問題は、この問題で残った人に出したもので、順番が変わると同点を分けられない
+        const results = progress.tiebreakResults ?? [];
+        const index = results.findIndex((item) => item.number === number);
+        const tiebreakResults = index < 0 ? results : results.slice(0, index);
         const { ties } = this.standings(config, { ...progress, tiebreakResults });
         if (ties.length === 0) return fail("同点決勝が必要な同点はありません");
 
