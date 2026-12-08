@@ -523,7 +523,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const requested = new URLSearchParams(location.search).get("event");
-if (requested && /^[a-z0-9-]{1,32}$/.test(requested) && store.key() !== null) open(requested);
+if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.key() !== null) open(requested);
 else {
   eventId = requested ?? "";
   showLogin();

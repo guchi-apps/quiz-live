@@ -9,6 +9,7 @@ import { choiceSymbols } from "../common/choices.js";
 import {
   formatScore,
   joinUrl,
+  TEAMS_PER_PAGE,
   paginate,
   RANKING_ROWS,
   revealStats,
@@ -28,7 +29,7 @@ declare const qrcode: (
   isDark(row: number, column: number): boolean;
 };
 
-/** ランキングが1画面に入らないときに、次の組へ切り替える間隔 */
+/** ランキングやチームのQRコードが1画面に入らないときに、次の組へ切り替える間隔 */
 const RANKING_PAGE_MS = 8000;
 
 type Child = Node | string | null;
@@ -188,21 +189,45 @@ export function createScreen(
     const layout = teamQrLayout(state.teams.length);
     const grid = h("div", "teams");
     grid.style.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
-    for (const team of state.teams) {
+    const cards = state.teams.map((team) => {
       const url = joinUrl(origin, eventId, team.code);
       const card = h(
         "div",
         "team",
         fitted("team-name", team.name, 20),
         qrCode(url, layout.size),
-        layout.showUrl ? h("p", "team-url", url.replace(/^https?:\/\//, "")) : null,
+        h("p", "team-url", url.replace(/^https?:\/\//, "")),
       );
       card.style.borderColor = team.color;
-      grid.append(card);
+      return card;
+    });
+    const pages = paginate(cards, TEAMS_PER_PAGE);
+    const pageNumber = h("p", "team-page");
+    let page = 0;
+    const show = () => {
+      grid.replaceChildren(...(pages[page] ?? []));
+      pageNumber.textContent = `${page + 1} / ${pages.length}`;
+    };
+    show();
+    if (pages.length > 1) {
+      intervals.push(
+        setInterval(() => {
+          page = (page + 1) % pages.length;
+          show();
+          // 表示していない間は大きさを測れないので、出すたびに合わせる
+          fitText(grid);
+        }, RANKING_PAGE_MS),
+      );
     }
     return [
       fitted("title small", state.title, 40),
-      h("div", "team-lead", h("p", "lead", "自分のチームのQRコードを読み取って参加"), counter),
+      h(
+        "div",
+        "team-lead",
+        h("p", "lead", "自分のチームのQRコードを読み取って参加"),
+        counter,
+        pages.length > 1 ? pageNumber : null,
+      ),
       grid,
     ];
   }

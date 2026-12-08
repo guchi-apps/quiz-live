@@ -40,15 +40,18 @@ export function parseEventId(search: string): string | null {
   return /^[a-z0-9][a-z0-9-]{0,31}$/.test(value) ? value : null;
 }
 
+/** チーム戦の待機画面で、1画面に並べるチームの数。超える分は切り替えて出す */
+export const TEAMS_PER_PAGE = 12;
+
 /** チーム戦の待機画面で、QRコードを並べる行数・列数・1個の大きさ（1920×1080上のpx） */
 export function teamQrLayout(teams: number) {
-  const rows = teams <= 4 ? 1 : teams <= 12 ? 2 : teams <= 24 ? 3 : 4;
-  const columns = Math.max(1, Math.ceil(teams / rows));
-  const showUrl = rows <= 2;
+  const shown = Math.min(teams, TEAMS_PER_PAGE);
+  const rows = shown <= 4 ? 1 : 2;
+  const columns = Math.max(1, Math.ceil(shown / rows));
   const cardWidth = (1776 - 32 * (columns - 1)) / columns;
   const cardHeight = (720 - 32 * (rows - 1)) / rows;
-  const size = Math.floor(Math.min(420, cardWidth - 48, cardHeight - (showUrl ? 150 : 90)));
-  return { rows, columns, showUrl, size };
+  const size = Math.floor(Math.min(420, cardWidth - 48, cardHeight - 150));
+  return { rows, columns, size };
 }
 
 export function paginate<T>(items: T[], size: number): T[][] {

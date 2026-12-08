@@ -36,11 +36,11 @@ describe("スクリーン画面の計算", () => {
     expect(parseEventId("?event=../x")).toBeNull();
   });
 
-  it("チームのQRコードは、数が増えると段を増やす", () => {
-    expect(teamQrLayout(4)).toMatchObject({ rows: 1, columns: 4, showUrl: true });
-    expect(teamQrLayout(8)).toMatchObject({ rows: 2, columns: 4, showUrl: true });
-    expect(teamQrLayout(8).size).toBeGreaterThanOrEqual(150);
-    expect(teamQrLayout(50).size).toBeGreaterThan(0);
+  it("チームのQRコードは段を増やし、多ければ1画面の数を固定する", () => {
+    expect(teamQrLayout(4)).toMatchObject({ rows: 1, columns: 4 });
+    expect(teamQrLayout(8)).toMatchObject({ rows: 2, columns: 4 });
+    expect(teamQrLayout(50)).toEqual(teamQrLayout(12));
+    expect(teamQrLayout(50).size).toBeGreaterThanOrEqual(190);
   });
 
   it("ランキングを組に分ける", () => {
