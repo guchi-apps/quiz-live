@@ -49,6 +49,39 @@ export const newQuestion = (choices: string[] = ["", ""]): DraftQuestion => ({
   note: "",
 });
 
+// 画像の並びは選択肢とそろえる。画像が1枚も無くなったら項目ごと消す
+// （保存済みの設定と同じ形にして、未保存の判定がずれないように）
+
+export function setImage(question: DraftQuestion, at: number, id: string | null): void {
+  const images = question.choices.map((_, index) => question.images?.[index] ?? null);
+  images[at] = id;
+  if (images.some(Boolean)) question.images = images;
+  else delete question.images;
+}
+
+export function addChoice(question: DraftQuestion): void {
+  question.choices.push("");
+  question.images?.push(null);
+}
+
+export function removeChoice(question: DraftQuestion, at: number): void {
+  question.choices.splice(at, 1);
+  question.images?.splice(at, 1);
+  if (question.images && !question.images.some(Boolean)) delete question.images;
+  // 正解の番号は、残った選択肢に合わせてずらす
+  if (question.answer === at + 1) question.answer = 0;
+  else if (question.answer > at + 1) question.answer -= 1;
+}
+
+/** 縦横の比を保って、長い辺を`max`までに縮める（拡大はしない） */
+export function fitSize(width: number, height: number, max: number) {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 export const newTiebreakQuestion = (): DraftTiebreak => ({ q: "", answer: "", unit: "", seconds: "" });
 
 const TEAM_COLORS = ["#d7263d", "#1b6ca8", "#e8a90c", "#219a5b", "#8e44ad", "#e8590c", "#0c8599", "#c2255c"];
@@ -74,6 +107,8 @@ export const emptyDraft = (): Draft => ({
   mode: "individual",
   teams: [],
   teamScoring: "average",
+  teamJoin: "url",
+  screenQr: true,
   defaultSeconds: "15",
   graceSeconds: "10",
   allowChange: false,
@@ -88,6 +123,9 @@ export function fromConfig(config: EventConfig): Draft {
   const { tiebreak, ...rest } = structuredClone(config);
   return {
     ...rest,
+    // 前の版で保存した設定には無い
+    teamJoin: config.teamJoin ?? "url",
+    screenQr: config.screenQr ?? true,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
@@ -189,6 +227,9 @@ function message(path: string, original: string): string {
   if (path === "questions") return "問題を1〜200問にしてください";
   if (path === "teams") return "チームを2〜50にしてください";
   if (/^questions\[\d+\]\.answer$/.test(path)) return "正解を選んでください";
+  if (/\.choices\[\d+\]$/.test(path) && original.endsWith("文字の文字列にしてください")) {
+    return "文字（100文字まで）を入力するか、画像を追加してください";
+  }
   return original.replace("文字の文字列にしてください", "文字で入力してください");
 }
 
@@ -225,8 +266,16 @@ export interface StoredDraft {
   draft: Draft;
 }
 
+/** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
+const comparable = (value: object | null) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
 /** 保存済みの設定が変わったかを比べるための文字列 */
-export const savedText = (config: EventConfig | null) => JSON.stringify(config);
+export const savedText = (config: EventConfig | null) => comparable(config);
 
 export const draftOf = (config: EventConfig | null) => (config ? fromConfig(config) : emptyDraft());
 
@@ -238,7 +287,8 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
       Array.isArray(draft?.questions) &&
       Array.isArray(draft.teams) &&
       Array.isArray(draft.tiebreakQuestions)
-      ? value
+      ? // 前の版で残した`base`も、今の形にそろえて比べる
+        { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) }
       : null;
   } catch {
     return null;
@@ -268,7 +318,6 @@ export function draftStatus(
   saved: EventConfig | null,
 ): "none" | "restore" | "conflict" {
   if (!stored) return "none";
-  const input = JSON.stringify(toInput(stored.draft));
-  if (input === JSON.stringify(toInput(draftOf(saved)))) return "none";
+  if (comparable(toInput(stored.draft)) === comparable(toInput(draftOf(saved)))) return "none";
   return stored.base === savedText(saved) ? "restore" : "conflict";
 }

@@ -20,6 +20,8 @@
     "src/client/admin/poster.ts",
     "src/client/admin/editor.ts",
     "src/client/admin/events.ts",
-    "src/client/admin/nav.ts"
+    "src/client/admin/nav.ts",
+    "src/client/admin/compress.ts",
+    "src/client/common/picture.ts"
   ]
 }

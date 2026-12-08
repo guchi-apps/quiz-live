@@ -3,6 +3,7 @@
  * 全部の状態を出す。画面の要素と見た目は、本物の`/player/`のHTMLを読み込んで使う。
  */
 import type { PlayerState, QuestionView, TiebreakView } from "../../shared/protocol.js";
+import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
 import { element, render, type Model } from "./view.js";
 
 const question: QuestionView = {
@@ -26,6 +27,8 @@ const base: PlayerState = {
   configured: true,
   title: "サンプルクイズ大会",
   mode: "team",
+  teamJoin: "url",
+  screenQr: true,
   participantCount: 187,
   question: null,
   reveal: null,
@@ -48,6 +51,13 @@ const revealed = (answer: number | null): PlayerState => ({
     highlightInMs: 0,
   },
 });
+
+const pictures: QuestionView = {
+  ...question,
+  text: "この中で「丸」はどれ？",
+  choices: ["山", "丸", "", "橋"],
+  images: SAMPLE_IMAGE_IDS,
+};
 
 const entry = (rank: number, nickname: string, correct: number) => ({
   rank,
@@ -92,6 +102,7 @@ const model: Model = {
   pending: null,
   receipt: null,
   remainingMs: 11_000,
+  imageUrl: sampleImageUrl,
 };
 
 const unregistered: Partial<Model> = {
@@ -101,6 +112,24 @@ const unregistered: Partial<Model> = {
 
 const SAMPLES: [string, string, Partial<Model>][] = [
   ["register", "未登録（チーム戦）", unregistered],
+  [
+    "register-select",
+    "未登録（共通のQRでチームを選ぶ）",
+    {
+      ...unregistered,
+      state: {
+        ...base,
+        me: null,
+        teamJoin: "select",
+        teams: [
+          team,
+          { code: "blue", name: "青チーム", color: "#1b6ca8" },
+          { code: "yellow", name: "黄チーム", color: "#f2b705" },
+        ],
+      },
+      teamCode: null,
+    },
+  ],
   ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
   ["code", "復帰コードの確認", { showingCode: true }],
   ["idle", "待機", {}],
@@ -139,6 +168,8 @@ const SAMPLES: [string, string, Partial<Model>][] = [
       },
     },
   ],
+  ["pictures", "出題中（画像）", { state: { ...asking, question: pictures } }],
+  ["pictures-reveal", "正解発表（画像）", { state: { ...revealed(1), question: pictures } }],
   [
     "sending",
     "回答後：送信待ち",

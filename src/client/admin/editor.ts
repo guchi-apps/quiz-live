@@ -1,9 +1,12 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
-import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamScoring } from "../../shared/config.js";
-import type { AdminState, ApiResult, ConfigResponse } from "../../shared/protocol.js";
+import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamJoin, type TeamScoring } from "../../shared/config.js";
+import type { AdminState, ApiResult, ConfigResponse, ImageUploadResult } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
+import { imageUrl, picture } from "../common/picture.js";
+import { compressImage } from "./compress.js";
 import {
+  addChoice,
   draftOf,
   draftStatus,
   fieldErrors,
@@ -11,7 +14,9 @@ import {
   newTeam,
   newTiebreakQuestion,
   readDraft,
+  removeChoice,
   savedText,
+  setImage,
   toInput,
   writeDraft,
   type Draft,
@@ -65,6 +70,8 @@ let justSaved = false;
 /** 開いている問題。並べ替えても開いたままになるように、中身そのもので覚える */
 const opened = new Set<DraftQuestion>();
 let detailsOpen = false;
+/** 画像を送っている選択肢の番号（0始まり）。問題は並べ替えられるので、中身そのもので覚える */
+const uploading = new Map<DraftQuestion, Set<number>>();
 
 const dirty = () => JSON.stringify(draft) !== clean;
 
@@ -260,7 +267,41 @@ function basicSection() {
       draft.mode = mode;
       while (mode === "team" && draft.teams.length < 2) draft.teams.push(newTeam(draft.teams));
     }),
+    ...(draft.mode === "team"
+      ? [
+          withHint(
+            segment<TeamJoin>(
+              "teamJoin",
+              "チーム戦の参加方法",
+              [["url", "チームごとのQRコード"], ["select", "共通のQRコードでチームを選ぶ"]],
+              draft.teamJoin ?? "url",
+              (value) => (draft.teamJoin = value),
+            ),
+            (draft.teamJoin ?? "url") === "select"
+              ? "参加者が登録するときにチームを選びます。チームごとのQRコード（ポスター）もそのまま使えます。"
+              : "チームごとに別のQRコードを読み取って参加します。",
+          ),
+        ]
+      : []),
+    withHint(
+      segment<"yes" | "no">(
+        "screenQr",
+        "スクリーンのQRコード",
+        [["yes", "出す"], ["no", "出さない"]],
+        draft.screenQr === false ? "no" : "yes",
+        (value) => (draft.screenQr = value === "yes"),
+      ),
+      draft.screenQr === false
+        ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
+        : "待機中のスクリーンに参加用のQRコードとURLを映します。",
+    ),
   );
+}
+
+/** 入力欄の下に説明を添える */
+function withHint(box: HTMLElement, text: string) {
+  box.append(node("p", "hint", text));
+  return box;
 }
 
 async function removeTeam(index: number) {
@@ -332,9 +373,108 @@ async function removeQuestion<T extends { q: string }>(list: T[], item: T, name:
   restructured(focus);
 }
 
+/** 画像を縮小して送り、IDを下書きに入れる */
+async function uploadImage(question: DraftQuestion, at: number, file: File) {
+  const sending = uploading.get(question) ?? new Set<number>();
+  uploading.set(question, sending.add(at));
+  refreshImages(question);
+  try {
+    let image: Blob;
+    try {
+      image = await compressImage(file);
+    } catch {
+      toast("この画像は読み込めません。JPEGかPNGの画像を選んでください", true);
+      return;
+    }
+    const response = await api("images", { method: "POST", body: image });
+    const result = (await response.json()) as ImageUploadResult;
+    if (!result.ok) {
+      toast(result.error, true);
+      return;
+    }
+    setImage(question, at, result.id);
+  } catch (error) {
+    toast(error instanceof Refused ? error.message : "画像を送れませんでした。もう一度選んでください", true);
+  } finally {
+    sending.delete(at);
+    if (sending.size === 0) uploading.delete(question);
+    refreshImages(question);
+    changed();
+  }
+}
+
+/** ファイルを選ぶ操作。見た目はラベルで作る */
+function filePicker(id: string, label: string, className: string, name: string, pick: (file: File) => void) {
+  const input = node("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.id = id;
+  input.setAttribute("aria-label", name);
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) pick(file);
+  });
+  return node("label", `file ${className}`, input, node("span", "", label));
+}
+
+/** 画像の枠。送っている間は、その旨を出す */
+function imageSlot(question: DraftQuestion, index: number, at: number) {
+  const id = question.images?.[at];
+  const sending = uploading.get(question)?.has(at);
+  const slot = node("div", "slot");
+  slot.dataset.slot = String(at);
+  if (sending) slot.append(node("span", "empty", "送信中…"));
+  else if (id) slot.append(picture(imageUrl(eventId, id), `選択肢${at + 1}の画像`));
+  else {
+    slot.append(
+      filePicker(`q-${index}-image-${at}`, "＋ 画像", "empty", `選択肢${at + 1}の画像を追加`, (file) =>
+        void uploadImage(question, at, file),
+      ),
+    );
+  }
+  return slot;
+}
+
+/** 画像がある選択肢の、差し替えと取り外し */
+function imageActions(question: DraftQuestion, index: number, at: number) {
+  const box = node("div", "image-actions");
+  box.dataset.actions = String(at);
+  if (!question.images?.[at] || uploading.get(question)?.has(at)) return box;
+  box.append(
+    filePicker(`q-${index}-image-${at}`, "差し替え", "mini", `選択肢${at + 1}の画像を差し替え`, (file) =>
+      void uploadImage(question, at, file),
+    ),
+    button("画像を外す", "mini del", () => {
+      setImage(question, at, null);
+      refreshImages(question);
+      changed();
+      element(`q-${index}-image-${at}`)?.focus();
+    }),
+  );
+  return box;
+}
+
+/**
+ * 画像の欄だけを描き直す。欄全体を作り直すと、送っている間に入力している文字が失われる。
+ */
+function refreshImages(question: DraftQuestion) {
+  const index = draft.questions.indexOf(question);
+  const card = element(`question-${index}`);
+  if (index < 0 || !card) return;
+  const { symbols } = choiceSymbols(question.choices, question.images);
+  card.querySelectorAll(".choice-row").forEach((row, at) => {
+    row.querySelector(".mark")!.textContent = symbols[at] ?? String(at + 1);
+    row.querySelector("[data-slot]")!.replaceWith(imageSlot(question, index, at));
+    row.querySelector("[data-actions]")!.replaceWith(imageActions(question, index, at));
+    // 送っている間に選択肢を詰めると、画像が別の選択肢に付く
+    row.querySelector<HTMLButtonElement>(".remove")!.disabled =
+      question.choices.length <= 2 || uploading.has(question);
+  });
+}
+
 function choiceRows(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
-  const { symbols } = choiceSymbols(question.choices);
+  const { symbols } = choiceSymbols(question.choices, question.images);
   const rows = question.choices.map((choice, at) => {
     const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), "", 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
@@ -347,32 +487,30 @@ function choiceRows(question: DraftQuestion, index: number) {
       question.answer = at + 1;
       restructured(radio.id);
     });
-    const remove = button("×", "mini del", () => {
-      question.choices.splice(at, 1);
-      // 正解の番号は、残った選択肢に合わせてずらす
-      if (question.answer === at + 1) question.answer = 0;
-      else if (question.answer > at + 1) question.answer -= 1;
+    const remove = button("×", "mini del remove", () => {
+      removeChoice(question, at);
       restructured(`q-${index}-add-choice`);
     });
-    remove.disabled = question.choices.length <= 2;
+    remove.disabled = question.choices.length <= 2 || uploading.has(question);
     remove.setAttribute("aria-label", `選択肢${at + 1}を削除`);
     const row = node(
       "div",
       "choice-row",
       node("span", `mark k${at + 1}`, symbols[at] ?? String(at + 1)),
-      input,
-      node("label", "correct-toggle", radio, node("span", "", "正解")),
-      remove,
+      imageSlot(question, index, at),
+      node("div", "choice-input", input, imageActions(question, index, at)),
+      node("div", "choice-acts", node("label", "correct-toggle", radio, node("span", "", "正解")), remove),
     );
     row.dataset.path = `${path}.choices[${at + 1}]`;
     return row;
   });
   const add = button("＋ 選択肢を追加", "mini", () => {
-    question.choices.push("");
+    addChoice(question);
     restructured(`q-${index}-choice-${question.choices.length - 1}`);
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add);
+  const hint = node("p", "hint image-hint", "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
+  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add, hint);
   box.dataset.path = `${path}.answer`;
   return box;
 }
@@ -597,7 +735,7 @@ function jump(error: FieldError) {
   render();
   const found = target(error.path);
   found?.scrollIntoView({ block: "center" });
-  found?.querySelector<HTMLElement>("input, textarea, button")?.focus({ preventScroll: true });
+  found?.querySelector<HTMLElement>("input:not([type=file]), textarea, button")?.focus({ preventScroll: true });
 }
 
 function showErrors() {
@@ -639,11 +777,11 @@ function showRejected() {
   banner("auth", "failed", "キーが違います。入力はこの端末に残っています。", link("司会用画面で入り直す", adminUrl));
 }
 
-async function api(init: RequestInit = {}): Promise<Response> {
+async function api(path: "config" | "images", init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
   try {
-    const response = await fetch(`/api/events/${eventId}/config`, {
+    const response = await fetch(`/api/events/${eventId}/${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${store.keyFor(eventId) ?? ""}` },
       signal: abort.signal,
@@ -660,7 +798,7 @@ async function api(init: RequestInit = {}): Promise<Response> {
 }
 
 async function fetchConfig(): Promise<ConfigResponse> {
-  const response = await api();
+  const response = await api("config");
   const result = (await response.json()) as ConfigResponse | { ok: false; error: string };
   if (!result.ok) throw new Refused(result.error);
   return result;
@@ -672,6 +810,10 @@ function showBlocked(reason: string | null) {
 
 async function save() {
   if (saving) return;
+  if (uploading.size > 0) {
+    toast("画像を送っています。終わってから保存してください", true);
+    return;
+  }
   checking = true;
   const result = check();
   showErrors();
@@ -711,7 +853,7 @@ async function save() {
       return;
     }
 
-    const response = await api({ method: "PUT", body });
+    const response = await api("config", { method: "PUT", body });
     const reply = (await response.json()) as ApiResult;
     if (!reply.ok) {
       toast([reply.error, ...(reply.details ?? [])].join("\n"), true);

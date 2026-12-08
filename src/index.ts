@@ -13,12 +13,19 @@ import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./s
 import { identityCookie } from "./shared/identity";
 import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
 import { REGISTRY_NAME } from "./server/event-registry";
-import type { ApiResult, CreateEventResult, EventListResult } from "./shared/protocol";
+import {
+  MAX_IMAGE_BYTES,
+  type ApiResult,
+  type CreateEventResult,
+  type EventListResult,
+} from "./shared/protocol";
 
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images)$/;
+/** 保存した画像1枚の場所 */
+const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
 /** 受け付ける本文の上限（大会の設定が最も大きい） */
 const MAX_BODY_BYTES = 512 * 1024;
@@ -76,6 +83,22 @@ async function syncRegistry(env: Env, eventId: string): Promise<void> {
   } catch (error) {
     console.error("大会の台帳を更新できませんでした", eventId, error);
   }
+}
+
+/**
+ * 選択肢の画像。`<img>`から読むのでキーは求めず、推測できないIDで守る。
+ * 同じIDの中身は変わらないので、端末に長く残して取り直さない。
+ */
+async function imageResponse(env: Env, eventId: string, imageId: string): Promise<Response> {
+  const data = await eventOf(env, eventId).getImage(imageId);
+  if (!data) return failure(404, "画像がありません");
+  return new Response(data, {
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 /** `/api/events`。POSTは大会の作成、GETは大会の一覧。どちらも管理キーだけ */
@@ -188,6 +211,17 @@ async function handleEvent(
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
     }
 
+    case "POST images": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      if (Number(request.headers.get("Content-Length")) > MAX_IMAGE_BYTES) {
+        return failure(413, "画像が大きすぎます");
+      }
+      const result = await event().addImage(await request.arrayBuffer());
+      if (!result) return notFound();
+      return json(result, result.ok ? 201 : 400);
+    }
+
     case "POST commands": {
       const auth = await authorize(request, env, eventId);
       if (auth instanceof Response) return auth;
@@ -231,7 +265,7 @@ async function handleEvent(
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const key = body?.accessKey;
       if (!isValidAccessKey(key)) {
-        return failure(400, "アクセスキーは半角の英数字・記号で8〜64文字にしてください");
+        return failure(400, "アクセスキーは半角の英数字・記号で4〜64文字にしてください");
       }
       if (!(await event().setAccessKey(key))) return notFound();
       await syncRegistry(env, eventId);
@@ -275,6 +309,13 @@ export default {
     }
 
     if (pathname === "/api/events") return handleEvents(request, env);
+
+    const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
+    if (imageEventId !== undefined && imageId !== undefined) {
+      if (!isValidEventId(imageEventId)) return failure(400, "invalid event id");
+      if (request.method !== "GET") return failure(405, "method not allowed");
+      return imageResponse(env, imageEventId, imageId);
+    }
 
     const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
     if (eventId !== undefined && action !== undefined) {

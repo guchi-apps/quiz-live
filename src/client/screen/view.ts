@@ -6,6 +6,7 @@
  */
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
   formatScore,
   joinUrl,
@@ -116,7 +117,11 @@ export interface ScreenView {
 
 export function createScreen(
   viewport: HTMLElement,
-  { eventId, origin }: { eventId: string; origin: string },
+  {
+    eventId,
+    origin,
+    imageUrl = (imageId) => eventImageUrl(eventId, imageId),
+  }: { eventId: string; origin: string; imageUrl?: (imageId: string) => string },
 ): ScreenView {
   const stage = h("div", "stage");
   const scene = h("main", "scene", h("div", "center", h("p", "lead", "接続中…")));
@@ -154,10 +159,35 @@ export function createScreen(
     );
   }
 
+  /** チームのカードを1画面`TEAMS_PER_PAGE`個ずつ切り替えて出す。2画面以上ならページ番号を返す */
+  function teamPages(grid: HTMLElement, cards: HTMLElement[]): HTMLElement | null {
+    const pages = paginate(cards, TEAMS_PER_PAGE);
+    const pageNumber = h("p", "team-page");
+    let page = 0;
+    const show = () => {
+      grid.replaceChildren(...(pages[page] ?? []));
+      pageNumber.textContent = `${page + 1} / ${pages.length}`;
+    };
+    show();
+    if (pages.length <= 1) return null;
+    intervals.push(
+      setInterval(() => {
+        page = (page + 1) % pages.length;
+        show();
+        // 表示していない間は大きさを測れないので、出すたびに合わせる
+        fitText(grid);
+      }, RANKING_PAGE_MS),
+    );
+    return pageNumber;
+  }
+
   function idle(state: ScreenState) {
     const participants = h("b");
+    /** チームごとの参加人数（QRコードを出さないチーム戦だけ） */
+    const teamCounts: HTMLElement[] = [];
     update = (next) => {
       participants.textContent = String(next.participantCount);
+      teamCounts.forEach((value, index) => (value.textContent = String(next.teamCounts[index] ?? 0)));
     };
     if (!state.configured) {
       const message = state.ended ? "この大会は終了しました" : "準備中です";
@@ -165,8 +195,48 @@ export function createScreen(
     }
 
     const counter = count("参加者", participants, "人");
-    if (state.mode !== "team") {
+    const isTeam = state.mode === "team";
+
+    // QRコードは紙で配る。会場では集まり具合だけを見せる
+    if (!state.screenQr) {
+      const message = h("p", "lead", "お手元のQRコードから参加してください");
+      if (!isTeam) {
+        return [fitted("title", state.title, 56), h("div", "center", message, counter)];
+      }
+      const layout = teamQrLayout(state.teams.length);
+      const grid = h("div", "teams team-counts");
+      grid.style.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
+      const cards = state.teams.map((team) => {
+        const value = h("b");
+        teamCounts.push(value);
+        const card = h("div", "team", fitted("team-name", team.name, 20), h("p", "team-count", value, "人"));
+        card.style.borderColor = team.color;
+        return card;
+      });
+      const pageNumber = teamPages(grid, cards);
+      return [
+        fitted("title small", state.title, 40),
+        h("div", "team-lead", message, counter, pageNumber),
+        grid,
+      ];
+    }
+
+    // 個人戦と、共通のQRコードでチームを選ぶチーム戦は、QRコード1つ
+    if (!isTeam || state.teamJoin === "select") {
       const url = joinUrl(origin, eventId, null);
+      // チームが多いと名札で埋まるので、1画面に入る数までにする
+      const chips =
+        isTeam && state.teams.length <= TEAMS_PER_PAGE
+          ? h(
+              "div",
+              "chips",
+              ...state.teams.map((team) => {
+                const chip = h("span", "", team.name);
+                chip.style.borderColor = team.color;
+                return chip;
+              }),
+            )
+          : null;
       return [
         h(
           "div",
@@ -179,7 +249,8 @@ export function createScreen(
             h(
               "div",
               "join-text",
-              h("p", "lead", "スマホで読み取って参加"),
+              h("p", "lead", isTeam ? "スマホで読み取って、自分のチームを選んで参加" : "スマホで読み取って参加"),
+              chips,
               h("p", "url", url.replace(/^https?:\/\//, "")),
               counter,
             ),
@@ -203,24 +274,7 @@ export function createScreen(
       card.style.borderColor = team.color;
       return card;
     });
-    const pages = paginate(cards, TEAMS_PER_PAGE);
-    const pageNumber = h("p", "team-page");
-    let page = 0;
-    const show = () => {
-      grid.replaceChildren(...(pages[page] ?? []));
-      pageNumber.textContent = `${page + 1} / ${pages.length}`;
-    };
-    show();
-    if (pages.length > 1) {
-      intervals.push(
-        setInterval(() => {
-          page = (page + 1) % pages.length;
-          show();
-          // 表示していない間は大きさを測れないので、出すたびに合わせる
-          fitText(grid);
-        }, RANKING_PAGE_MS),
-      );
-    }
+    const pageNumber = teamPages(grid, cards);
     return [
       fitted("title small", state.title, 40),
       h(
@@ -228,7 +282,7 @@ export function createScreen(
         "team-lead",
         h("p", "lead", "自分のチームのQRコードを読み取って参加"),
         counter,
-        pages.length > 1 ? pageNumber : null,
+        pageNumber,
       ),
       grid,
     ];
@@ -262,9 +316,13 @@ export function createScreen(
     };
   }
 
+  /** 選択肢の画像の枠。画像の無い選択肢は、同じ大きさの空きにする */
+  const choicePicture = (id: string | null | undefined, alt: string) =>
+    id ? picture(imageUrl(id), alt) : h("span", "picture none");
+
   function question(state: ScreenState) {
     const view = state.question!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
     const timer = clock(view.seconds);
 
     const answered = h("b");
@@ -283,15 +341,20 @@ export function createScreen(
       h("div", "ask", fitted("question", view.text, 40), timer.element),
       h(
         "div",
-        marksOnly ? "choices marks" : "choices",
-        ...view.choices.map((choice, index) =>
-          h(
-            "div",
-            `choice c${index + 1}`,
+        view.images ? "choices pictures" : marksOnly ? "choices marks" : "choices",
+        ...view.choices.map((choice, index) => {
+          const parts = [
             h("span", "symbol", symbols[index]!),
             marksOnly ? null : fitted("choice-text", choice, 28),
-          ),
-        ),
+          ];
+          return h(
+            "div",
+            `choice c${index + 1}`,
+            ...(view.images
+              ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
+              : parts),
+          );
+        }),
       ),
       h("footer", "progress", "回答", answered, total, h("div", "track", bar)),
     ];
@@ -300,10 +363,10 @@ export function createScreen(
   function reveal(state: ScreenState) {
     const view = state.question!;
     const { answer, note, counts, highlightInMs } = state.reveal!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
     const { rate, heights } = revealStats(counts, answer);
 
-    const root = h("div", "result");
+    const root = h("div", view.images ? "result pictures" : "result");
     root.append(
       h(
         "div",
@@ -317,6 +380,10 @@ export function createScreen(
         ...view.choices.map((choice, index) => {
           const bar = h("i", `c${index + 1}`);
           bar.style.setProperty("--height", `${heights[index]}%`);
+          const parts = [
+            h("span", "symbol", symbols[index]!),
+            marksOnly ? null : fitted("label-text", choice, 22),
+          ];
           return h(
             "div",
             index + 1 === answer ? "column right" : "column",
@@ -325,8 +392,9 @@ export function createScreen(
             h(
               "div",
               `label c${index + 1}`,
-              h("span", "symbol", symbols[index]!),
-              marksOnly ? null : fitted("label-text", choice, 22),
+              ...(view.images
+                ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
+                : parts),
             ),
           );
         }),
@@ -523,6 +591,8 @@ export function createScreen(
           state.ended,
           state.title,
           state.mode,
+          state.teamJoin,
+          state.screenQr,
           state.teams,
         ]);
       case "ranking":

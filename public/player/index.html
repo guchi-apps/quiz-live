@@ -13,6 +13,8 @@
     <link rel="modulepreload" href="/build/client/player/view.js" />
     <link rel="modulepreload" href="/build/client/player/model.js" />
     <link rel="modulepreload" href="/build/client/common/choices.js" />
+    <link rel="modulepreload" href="/build/client/common/picture.js" />
+    <link rel="modulepreload" href="/build/client/common/color.js" />
     <link rel="modulepreload" href="/build/client/common/connection.js" />
     <link rel="modulepreload" href="/build/client/player/identity.js" />
     <link rel="modulepreload" href="/build/shared/identity.js" />
@@ -51,6 +53,16 @@
       [data-screen="register"], [data-screen="recover"] { flex: 0; align-items: center; gap: 14px; }
       #switch, #error { flex: none; }
       #error { color: var(--ng); font-weight: bold; margin-top: 10px; }
+      fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+      legend { padding: 0; margin-bottom: 6px; color: var(--sub); font-size: 0.875rem; }
+      #team-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      #team-options label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 10px 8px; border: 3px solid; border-radius: 14px; background: var(--panel); color: #fff; font-size: 1.0625rem; font-weight: 800; text-align: center; cursor: pointer; }
+      #team-options input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+      #team-options label:has(input:checked) { background: var(--team); color: var(--team-text); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff; }
+      #team-options label:has(input:checked)::after { content: "✓"; position: absolute; top: 2px; right: 8px; font-size: 0.875rem; }
+      #team-options label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+      #team-choice .hint { margin-top: 8px; color: var(--sub); font-size: 0.875rem; text-align: center; }
+      #register-form:has(#team-choice:not([hidden])):not(:has(#team-options input:checked)) button.primary { opacity: 0.5; }
       .team { padding: 4px 16px; border: 3px solid; border-radius: 999px; font-weight: bold; }
       .code { font-size: min(4rem, 15vw); font-weight: 800; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
       #count { font-size: 2.5rem; }
@@ -75,6 +87,16 @@
       .marks .symbol { width: auto; font-size: min(7rem, 28vw); }
       .marks .label { display: none; }
       .marks .mine { position: absolute; bottom: 10px; }
+      .picture { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; background: #fff; overflow: hidden; }
+      .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+      .picture.none { background: rgb(0 0 0 / 15%); }
+      #answers.pictures { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; }
+      .pictures .choice { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: calc(50% - 7px); padding: 4px; }
+      .pictures .caption { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 2px; }
+      .pictures .symbol { width: auto; font-size: 1.75rem; }
+      .pictures .label { font-size: 0.9375rem; }
+      .pictures .mine { position: absolute; top: 8px; right: 8px; }
+      #counts .picture { flex: none; width: 72px; }
       .c1 { background: #c9303a; color: #fff; }
       .c2 { background: #2362d4; color: #fff; }
       .c3 { background: #f2b705; color: #1b1500; }
@@ -147,6 +169,11 @@
       <section data-screen="register" hidden>
         <span id="join-team" class="team" hidden></span>
         <form id="register-form">
+          <fieldset id="team-choice" hidden>
+            <legend>チームを選んでください</legend>
+            <div id="team-options"></div>
+            <p class="hint">参加した後はチームを変えられません</p>
+          </fieldset>
           <label>
             ニックネーム（16文字まで）
             <input name="nickname" autocomplete="nickname" maxlength="32" required />
