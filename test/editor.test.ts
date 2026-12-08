@@ -116,6 +116,15 @@ describe("入力ページの下書き", () => {
     expect(draftStatus({ base: "null", draft: fromConfig(saved) }, saved)).toBe("none");
   });
 
+  it("前の版で端末に残した下書きは、項目の順や無い項目で競合にしない", () => {
+    const saved = parsed(config());
+    const { teamJoin, screenQr, ...old } = saved;
+    const storage = memory();
+    const draft = { ...fromConfig(saved), title: "直しかけ" };
+    writeDraft(storage, "abc", { base: JSON.stringify(old), draft });
+    expect(draftStatus(readDraft(storage, "abc"), saved)).toBe("restore");
+  });
+
   it("端末に残して読み戻せる。壊れた内容は使わない", () => {
     const storage = memory();
     expect(writeDraft(storage, "abc", { base: "null", draft: emptyDraft() })).toBe(true);
@@ -137,6 +146,11 @@ describe("保存済みの設定の取得", () => {
     expect(await body("get-config")).toEqual({ ok: true, config: null, blocked: null });
     await upload("get-config", config());
     expect((await body("get-config")).config).toEqual(parsed(config()));
+  });
+
+  it("保存した後に取得した設定は、画面が持つ保存済みの内容と一致する", async () => {
+    await upload("get-config-same", config());
+    expect(savedText((await body("get-config-same")).config)).toBe(savedText(parsed(config())));
   });
 
   it("キーが無い・違う場合は返さず、アクセスキーでは返す", async () => {
