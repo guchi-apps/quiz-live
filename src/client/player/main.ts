@@ -6,6 +6,7 @@ import type {
   RegisterRequest,
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
+import { imageUrl } from "../common/picture.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
 import { parseGuess, receiptFromState, type Receipt } from "./model.js";
 import { element, render as renderView, renderTimer } from "./view.js";
@@ -87,6 +88,7 @@ function start({ eventId, teamCode }: JoinUrl) {
         pending: connection?.pendingAnswer ?? null,
         receipt,
         remainingMs: remainingMs(),
+        imageUrl: (imageId) => imageUrl(eventId, imageId),
       },
       choose,
     );

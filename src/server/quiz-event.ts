@@ -3,6 +3,7 @@ import { parseConfig, TIEBREAK_SECONDS, type EventConfig } from "../shared/confi
 import {
   CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
+  MAX_IMAGE_BYTES,
   type AdminCommand,
   type AnswerInput,
   type AnswerResult,
@@ -11,6 +12,7 @@ import {
   type ConfigResponse,
   type EventState,
   type ExportKind,
+  type ImageUploadResult,
   type Role,
   type ServerMessage,
 } from "../shared/protocol";
@@ -43,6 +45,8 @@ const MAX_PENDING_ADMIN_SOCKETS = 5;
 /** アクセスキーの失敗を数える時間と、1つのIPがその間に失敗できる回数 */
 const ACCESS_FAILURE_WINDOW_MS = 60_000;
 const MAX_ACCESS_FAILURES = 10;
+/** 1つの大会に保存できる画像の枚数。200問×4枚に、差し替えた分の余裕を足した */
+const MAX_IMAGES = 1500;
 
 export type AccessResult = "ok" | "denied" | "limited" | "not_found";
 const hashIp = (ip: string) => sha256(`ip:${ip}`);
@@ -179,6 +183,11 @@ export class QuizEvent extends DurableObject<Env> {
         value REAL NOT NULL,
         PRIMARY KEY (participant_id, answer_id)
       );
+      -- 選択肢の画像。設定にはIDだけを持つ
+      CREATE TABLE IF NOT EXISTS images (
+        id TEXT PRIMARY KEY,
+        data BLOB NOT NULL
+      );
     `);
   }
 
@@ -265,6 +274,11 @@ export class QuizEvent extends DurableObject<Env> {
     const parsed = parseConfig(input);
     if (!parsed.ok) return fail("設定に誤りがあります", parsed.errors);
 
+    // 別の大会の設定や、データを削除する前の下書きには、ここに無い画像のIDが残っている。
+    // そのまま保存すると、画像だけの選択肢が空になる
+    const missing = this.missingImages(parsed.config);
+    if (missing.length > 0) return fail("設定に誤りがあります", missing);
+
     const blocked = this.configBlocked();
     if (blocked) return fail(blocked);
     const progress = this.progress();
@@ -281,6 +295,33 @@ export class QuizEvent extends DurableObject<Env> {
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
     this.broadcast();
     return { ok: true };
+  }
+
+  /**
+   * 選択肢の画像を保存する。IDは推測できない乱数にする
+   * （配信はキー無しなので、推測できると出題前の画像が見える）。
+   */
+  addImage(data: ArrayBuffer): ImageUploadResult | null {
+    if (!this.exists()) return null;
+    const head = new Uint8Array(data, 0, Math.min(3, data.byteLength));
+    // 画面での縮小と形式の変換は強制できないので、ここでも確かめる
+    if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) {
+      return { ok: false, error: "画像はJPEGにしてください" };
+    }
+    if (data.byteLength > MAX_IMAGE_BYTES) return { ok: false, error: "画像が大きすぎます" };
+    const { sql } = this.ctx.storage;
+    const { n } = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM images").one();
+    if (n >= MAX_IMAGES) return { ok: false, error: "この大会に保存できる画像の上限です" };
+    const id = crypto.randomUUID().replaceAll("-", "");
+    sql.exec("INSERT INTO images (id, data) VALUES (?, ?)", id, data);
+    return { ok: true, id };
+  }
+
+  getImage(id: string): ArrayBuffer | null {
+    const row = this.ctx.storage.sql
+      .exec<{ data: ArrayBuffer }>("SELECT data FROM images WHERE id = ?", id)
+      .toArray()[0];
+    return row?.data ?? null;
   }
 
   /** 保存してある設定（正解を含む）。司会の入力ページで直すために返す */
@@ -313,6 +354,7 @@ export class QuizEvent extends DurableObject<Env> {
     // 無いIDに「終了」の印を付けると、作成済みの大会になってしまう
     if (!this.exists()) return null;
     this.deleteRecords(true);
+    this.ctx.storage.sql.exec("DELETE FROM images");
     this.ctx.storage.kv.delete("config");
     this.ctx.storage.kv.put("ended", true);
     // 通し番号は戻さない（削除前の回答が送り直されても受け付けないように）
@@ -462,6 +504,23 @@ export class QuizEvent extends DurableObject<Env> {
     const saved = this.ctx.storage.kv.get<Partial<EventConfig>>("config");
     // 項目を足す前に保存した設定は、足した項目を初期値で補う
     return saved ? ({ teamJoin: "url", screenQr: true, ...saved } as EventConfig) : null;
+  }
+
+  /** 設定が指していて、この大会に無い画像。`parseConfig`の誤りと同じ形で返す */
+  private missingImages({ questions }: EventConfig): string[] {
+    const saved = new Set(
+      this.ctx.storage.sql
+        .exec<{ id: string }>("SELECT id FROM images")
+        .toArray()
+        .map((row) => row.id),
+    );
+    return questions.flatMap((question, at) =>
+      (question.images ?? []).flatMap((id, index) =>
+        id && !saved.has(id)
+          ? [`questions[${at + 1}].choices[${index + 1}]: 画像がこの大会にありません。選び直してください`]
+          : [],
+      ),
+    );
   }
 
   /** 今は設定を変えられない理由。変えられるなら`null` */

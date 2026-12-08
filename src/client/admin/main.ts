@@ -10,6 +10,7 @@ import type {
 } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
+import { imageUrl, picture } from "../common/picture.js";
 import {
   adminPageUrl,
   adminStore,
@@ -72,6 +73,18 @@ let lockedUntil = 0;
 let shownList = "";
 let shownRanking = "";
 let shownTie = "";
+
+/** 画面を描き直すたびに画像がちらつかないように、作った枠を使い回す */
+const thumbnails = new Map<string, HTMLElement>();
+
+function thumbnail(imageId: string, index: number) {
+  const url = imageUrl(eventId, imageId);
+  // 同じ画像を2つの選択肢に使う設定でも、枠は別にする
+  const key = `${index}:${url}`;
+  let box = thumbnails.get(key);
+  if (!box) thumbnails.set(key, (box = picture(url, "選択肢の画像")));
+  return box;
+}
 
 /** 今出ている問題（通常の問題か同点決勝） */
 const asking = (of: AdminState | null) => of?.question ?? of?.tiebreak ?? null;
@@ -296,9 +309,9 @@ function renderLive(current: AdminState) {
   const upcoming =
     !question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null;
   const shown = question
-    ? { text: question.text, choices: question.choices }
+    ? { text: question.text, choices: question.choices, images: question.images }
     : upcoming
-      ? { text: upcoming.text, choices: upcoming.choices }
+      ? { text: upcoming.text, choices: upcoming.choices, images: upcoming.images }
       : null;
 
   const tag = element("phase");
@@ -338,8 +351,9 @@ function renderLive(current: AdminState) {
 
   const list = element("choices");
   list.replaceChildren();
+  list.classList.toggle("pictures", !!shown?.images);
   if (shown) {
-    const { symbols, marksOnly } = choiceSymbols(shown.choices);
+    const { symbols, marksOnly } = choiceSymbols(shown.choices, shown.images);
     const answer = question ? current.current?.answer : upcoming?.answer;
     const counts = question ? (current.current?.counts ?? []) : null;
     const max = Math.max(1, ...(counts ?? []));
@@ -357,6 +371,9 @@ function renderLive(current: AdminState) {
           "li",
           answer === index + 1 ? "correct" : "",
           node("span", `mark k${index + 1}`, symbols[index]!),
+          ...(shown.images
+            ? [shown.images[index] ? thumbnail(shown.images[index], index) : node("span")]
+            : []),
           bar,
           node("span", "count", counts ? `${counts[index] ?? 0}人` : ""),
         ),
@@ -392,7 +409,7 @@ function renderQuestions(current: AdminState) {
 
   element("questions").replaceChildren(
     ...current.questions.map((question) => {
-      const { symbols } = choiceSymbols(question.choices);
+      const { symbols } = choiceSymbols(question.choices, question.images);
       const button = node("button", "mini", question.asked ? "出し直し" : "出題");
       button.type = "button";
       button.disabled = !canOpen;
