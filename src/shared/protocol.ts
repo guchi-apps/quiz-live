@@ -39,7 +39,12 @@ export interface RevealView {
   answer: number;
   note: string | null;
   counts: number[];
+  /** 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない */
+  highlightInMs: number;
 }
+
+/** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
+export const REVEAL_BARS_MS = 1500;
 
 export interface RankingEntry {
   rank: number;

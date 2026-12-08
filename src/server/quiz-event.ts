@@ -437,6 +437,7 @@ export class QuizEvent extends DurableObject<Env> {
         this.saveProgress({
           ...progress,
           phase: "reveal",
+          revealedAt: Date.now(),
           revealed: [...new Set([...progress.revealed, progress.number!])],
         });
         return { ok: true };

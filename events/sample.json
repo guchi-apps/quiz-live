@@ -10,6 +10,7 @@
   "graceSeconds": 10,
   "allowChange": false,
   "rankingSize": 10,
+  "revealDelaySeconds": 3,
   "tiebreak": { "type": "numeric", "upToRank": 3 },
   "questions": [
     {

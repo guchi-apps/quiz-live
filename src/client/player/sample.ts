@@ -40,7 +40,12 @@ const revealed = (answer: number | null): PlayerState => ({
   ...asking,
   phase: "reveal",
   me: me(answer),
-  reveal: { answer: 1, counts: [124, 38, 13, 7], note: "富士山は3776m、2番目の北岳は3193mです。" },
+  reveal: {
+    answer: 1,
+    counts: [124, 38, 13, 7],
+    note: "富士山は3776m、2番目の北岳は3193mです。",
+    highlightInMs: 0,
+  },
 });
 
 const entry = (rank: number, nickname: string, correct: number) => ({

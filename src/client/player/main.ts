@@ -61,6 +61,9 @@ function start({ eventId, teamCode }: JoinUrl) {
   /** 制限時間が終わる時刻（`performance.now()`基準） */
   let limitAt = 0;
   let ticker: ReturnType<typeof setInterval> | undefined;
+  /** 正解を表示してよい時刻（`performance.now()`基準） */
+  let revealAt = 0;
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
   /** 返事を受け取れていない登録の [内容, 送信ID] */
   let lastRequest: [string, string] | null = null;
   let connection: Connection;
@@ -75,6 +78,7 @@ function start({ eventId, teamCode }: JoinUrl) {
         teamCode,
         recovering,
         showingCode,
+        holdingReveal: performance.now() < revealAt,
         connected,
         pending: connection?.pendingAnswer ?? null,
         receipt,
@@ -116,6 +120,11 @@ function start({ eventId, teamCode }: JoinUrl) {
     state = next;
     receipt = receiptFromState(next, receipt);
     limitAt = performance.now() + (next.question?.remainingMs ?? 0);
+    // スクリーンが正解を強調するまで、締め切りの画面のまま待つ
+    const holdMs = next.reveal?.highlightInMs ?? 0;
+    revealAt = performance.now() + holdMs;
+    clearTimeout(revealTimer);
+    if (holdMs > 0) revealTimer = setTimeout(render, holdMs);
 
     // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す。
     // 別のタブで登録し直していれば、その参加者に切り替える

@@ -121,11 +121,13 @@ describe("画面の切り替え", () => {
     expect(name({})).toBe("idle");
     expect(name({ state: playerState() })).toBe("question");
     expect(name({ state: playerState({ phase: "closed" }) })).toBe("question");
-    expect(
-      name({
-        state: playerState({ phase: "reveal", reveal: { answer: 1, counts: [0], note: null } }),
-      }),
-    ).toBe("reveal");
+    const revealed = playerState({
+      phase: "reveal",
+      reveal: { answer: 1, counts: [0], note: null, highlightInMs: 0 },
+    });
+    expect(name({ state: revealed })).toBe("reveal");
+    // スクリーンが正解を出すまでは、締め切りの画面のまま
+    expect(name({ state: revealed, holdingReveal: true })).toBe("question");
     expect(name({ state: playerState({ phase: "ranking", question: null }) })).toBe("ranking");
   });
 

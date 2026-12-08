@@ -79,7 +79,7 @@ describe("進行の状態", () => {
 
     await run("secret", { type: "reveal" });
     for (const item of await publicStates()) {
-      expect(item.reveal).toEqual({ answer: 3, note: "ヒミツの解説", counts: [0, 0, 0, 0] });
+      expect(item.reveal).toMatchObject({ answer: 3, note: "ヒミツの解説", counts: [0, 0, 0, 0] });
     }
   });
 });

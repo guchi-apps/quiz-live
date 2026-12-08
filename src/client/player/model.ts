@@ -78,6 +78,8 @@ export interface ScreenInput {
   teamCode: string | null;
   recovering: boolean;
   showingCode: boolean;
+  /** スクリーンより先に正解が分からないように、正解発表の表示を待っている */
+  holdingReveal?: boolean;
 }
 
 export function screenOf(input: ScreenInput): { name: ScreenName; message: string } {
@@ -102,7 +104,9 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
     return only("register");
   }
   if (state.phase === "ranking") return only("ranking");
-  if (state.phase === "reveal" && state.question && state.reveal) return only("reveal");
+  if (state.phase === "reveal" && state.question && state.reveal && !input.holdingReveal) {
+    return only("reveal");
+  }
   if (state.phase !== "idle" && state.question) return only("question");
   return only("idle");
 }

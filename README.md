@@ -7,7 +7,7 @@
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
 いまは進行の仕組み・回答の受付と、参加者の画面（登録・復帰・回答・正解発表・ランキング）、
-司会用の画面とQRポスターまで。スクリーン画面はまだ無い。順位の集計は未実装。
+スクリーン画面、司会用の画面とQRポスターまで。順位の集計は未実装。
 
 ## 手元で動かす
 
@@ -21,6 +21,8 @@ npm run dev
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
 - 参加者の画面は、下のサンプル設定（チーム戦）を読み込んでから `http://localhost:8787/e/demo/t/red-7k2` を
   開くと登録できる。個人戦の設定では `http://localhost:8787/e/demo`
+- スクリーン（プロジェクター）の画面は `http://localhost:8787/screen/?event=demo`。**F** で全画面。
+  架空のデータで全状態を見るには `http://localhost:8787/screen/sample`
 - 参加者画面の全状態は `http://localhost:8787/player/sample` で、設定を読み込まずに確認できる（架空データ）
 - 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`

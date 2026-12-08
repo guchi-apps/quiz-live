@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>スクリーン画面の確認ページ</title>
+    <link rel="stylesheet" href="/screen/screen.css" />
+    <style>
+      body { display: flex; flex-direction: column; }
+      #menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #05060c; }
+      #menu button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #6b73a8; background: #1a1f3d; color: #fff; cursor: pointer; }
+      #menu button[aria-pressed="true"] { background: #ffd23f; border-color: #ffd23f; color: #10142b; }
+      #viewport { flex: 1; height: auto; }
+    </style>
+  </head>
+  <body>
+    <nav id="menu" aria-label="表示する状態"></nav>
+    <div id="viewport"></div>
+    <script src="/vendor/qrcode.js"></script>
+    <script type="module" src="/build/client/screen/sample.js"></script>
+  </body>
+</html>
