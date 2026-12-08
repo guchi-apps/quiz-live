@@ -341,11 +341,16 @@ function renderLive(current: AdminState) {
         : (shown?.text ?? "全問を出題しました。");
   element("stats").hidden = !asking(current);
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
-  element("answered-label").textContent = tiebreak ? "回答数 / 対象" : "回答数 / 参加者";
-  element("answered").textContent = `${current.answeredCount} / ${targets ?? current.participantCount}`;
+  const unit = current.sharedAnswer ? "チーム" : "人";
+  element("answered-label").textContent = tiebreak
+    ? "回答数 / 対象"
+    : current.sharedAnswer
+      ? "回答数 / チーム"
+      : "回答数 / 参加者";
+  element("answered").textContent = `${current.answeredCount} / ${targets ?? current.answerTargets}`;
   const rate = correctRate(current);
   element("rate").replaceChildren(
-    ...(rate ? [`${rate.percent}%`, node("em", "", `${rate.count}人`)] : ["—"]),
+    ...(rate ? [`${rate.percent}%`, node("em", "", `${rate.count}${unit}`)] : ["—"]),
   );
   renderGuesses(current);
 
@@ -375,7 +380,7 @@ function renderLive(current: AdminState) {
             ? [shown.images[index] ? thumbnail(shown.images[index], index) : node("span")]
             : []),
           bar,
-          node("span", "count", counts ? `${counts[index] ?? 0}人` : ""),
+          node("span", "count", counts ? `${counts[index] ?? 0}${unit}` : ""),
         ),
       );
     });
@@ -517,8 +522,10 @@ function renderRanking(current: AdminState) {
       );
     }),
   );
+  // 1チーム1回答は個人の順位が無い
+  element("rank-heading").hidden = current.sharedAnswer;
   element("rank-heading").textContent = `個人の上位（${kind}）`;
-  element("rank-empty").hidden = entries.length > 0;
+  element("rank-empty").hidden = entries.length > 0 || (current.sharedAnswer && !!teams?.length);
   element("individuals").replaceChildren(
     ...entries.map((entry) =>
       node(
@@ -540,6 +547,7 @@ function render() {
   element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
   element("participants").textContent = `参加者 ${state.participantCount}人`;
   element("export-teams").hidden = state.mode !== "team";
+  element("export-ranking").hidden = state.sharedAnswer;
   const changeKey = element("change-key");
   element("key-card").hidden = !state.canSetAccessKey;
   changeKey.textContent = state.hasAccessKey ? "アクセスキーを変える" : "アクセスキーを決める";

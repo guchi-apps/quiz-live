@@ -8,7 +8,8 @@
 import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
-export type TeamScoring = "average" | "sum";
+/** チームの戦い方。`shared`は1チーム1回答（チームの誰が答えてもよく、チームの回答は1つ） */
+export type TeamScoring = "average" | "sum" | "shared";
 /** 正解の強調。`manual`は司会の操作（`highlight`）を待つ */
 export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
@@ -72,6 +73,10 @@ export interface EventConfig {
   questions: Question[];
   tiebreakQuestions: TiebreakQuestion[];
 }
+
+/** 1チーム1回答の大会か。個人の順位と同点決勝は無く、回答はチームで1つ */
+export const isSharedAnswer = (config: Pick<EventConfig, "mode" | "teamScoring"> | null): boolean =>
+  config?.mode === "team" && config.teamScoring === "shared";
 
 export type ConfigResult =
   | { ok: true; config: EventConfig }
@@ -274,7 +279,7 @@ export function parseConfig(input: unknown): ConfigResult {
     title: text(input.title, "title", 100),
     mode,
     teams,
-    teamScoring: oneOf<TeamScoring>(input.teamScoring, "teamScoring", ["average", "sum"]),
+    teamScoring: oneOf<TeamScoring>(input.teamScoring, "teamScoring", ["average", "sum", "shared"]),
     teamJoin: mode === "team" ? teamJoin : "url",
     screenQr: input.screenQr !== false,
     defaultSeconds,

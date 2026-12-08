@@ -2,7 +2,7 @@
  * 役割ごとに送る内容を作る。何を誰に見せるかはこのファイルで決まる
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
-import { TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
+import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
 import {
   REVEAL_BARS_MS,
   type AdminState,
@@ -62,7 +62,7 @@ export interface Snapshot {
   ended: boolean;
   progress: Progress;
   participants: Map<string, Participant>;
-  /** 今の問題の回答（参加者ID → 選択肢） */
+  /** 今の問題の回答（参加者ID → 選択肢）。1チーム1回答では1チーム1件（押した人の行） */
   answers: Map<string, number>;
   /** 今の同点決勝の予想値（参加者ID → 値） */
   guesses: Map<string, number>;
@@ -193,7 +193,10 @@ function rankingView({ config, progress, standings }: Snapshot, size: number): R
     entries: standings.individuals
       .slice(0, size)
       .map(({ participantId: _, ...entry }) => entry),
-    teams: config?.mode === "team" ? standings.teams : null,
+    teams:
+      config?.mode === "team"
+        ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
+        : null,
     final: config !== null && progress.revealed.length === config.questions.length,
   };
 }
@@ -204,14 +207,19 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
 
   const team = snapshot.config?.teams.find(({ code }) => code === me.teamCode);
   const { phase } = snapshot.progress;
-  const mine =
-    phase === "reveal" || phase === "ranking"
-      ? snapshot.standings.individuals.find((entry) => entry.participantId === me.id)
-      : undefined;
+  const shared = isSharedAnswer(snapshot.config);
+  const showStanding = phase === "reveal" || phase === "ranking";
+  const teamAnswer = shared ? teamAnswerOf(snapshot, me) : null;
+  const mine = !showStanding
+    ? undefined
+    : shared
+      ? snapshot.standings.teams.find(({ code }) => code === me.teamCode)
+      : snapshot.standings.individuals.find((entry) => entry.participantId === me.id);
   return {
     nickname: me.nickname,
     team: team ? { name: team.name, color: team.color } : null,
-    answer: snapshot.answers.get(me.id) ?? null,
+    answer: shared ? (teamAnswer?.choice ?? null) : (snapshot.answers.get(me.id) ?? null),
+    teamAnswer,
     tiebreak: snapshot.progress.tiebreak?.groups.some((group) =>
       group.participantIds.includes(me.id),
     )
@@ -220,12 +228,31 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
     standing: mine
       ? {
           rank: mine.rank,
-          total: snapshot.standings.individuals.length,
+          total: (shared ? snapshot.standings.teams : snapshot.standings.individuals).length,
           score: mine.score,
           correct: mine.correct,
         }
       : null,
   };
+}
+
+/** 1チーム1回答で、自分のチームの今の回答。チームの回答は、押した人の行として1件だけ残る */
+function teamAnswerOf(snapshot: Snapshot, me: Participant): PlayerSelf["teamAnswer"] {
+  for (const [id, choice] of snapshot.answers) {
+    const by = snapshot.participants.get(id);
+    if (by && by.teamCode === me.teamCode) {
+      return { choice, nickname: by.nickname, mine: id === me.id };
+    }
+  }
+  return null;
+}
+
+/** 回答できる数。1チーム1回答では、参加者のいるチームの数 */
+function answerTargets(snapshot: Snapshot): number {
+  if (!isSharedAnswer(snapshot.config)) return snapshot.participants.size;
+  const teams = new Set<string | null>();
+  for (const { teamCode } of snapshot.participants.values()) teams.add(teamCode);
+  return teams.size;
 }
 
 function teamCounts(snapshot: Snapshot, teams: { code: string }[]): number[] {
@@ -288,6 +315,8 @@ export function buildState(
     teamJoin: config?.teamJoin ?? "url",
     screenQr: config?.screenQr ?? true,
     participantCount: snapshot.participants.size,
+    sharedAnswer: isSharedAnswer(config),
+    answerTargets: answerTargets(snapshot),
     question: questionView(snapshot),
     reveal: revealView(snapshot),
     ranking:
