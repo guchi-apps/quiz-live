@@ -22,7 +22,7 @@ name: Claude Code Review (develop向けPR)
 # 一律で効く（guchi-apps/issue-deck#2790）。`develop`はリリース前の統合先で、本番へ出るには
 # `develop`→`main`のリリースPR（自動マージ不可カテゴリのまま・人がマージする）をもう1回通るため。
 # **止めるのをやめるだけで、レビューは従来どおり実行する。** カテゴリで止めたいリポジトリだけが
-# `with:`へ`merge-policy: strict`と書く（オプトアウト）。このリポジトリは`strict`にしている。
+# `with:`へ`merge-policy: strict`と書く（オプトアウト）。このリポジトリは指定せず、既定の`relaxed`を使う（#52）。
 #
 # **`merge-policy`を書けるのは、この入力が入ったタグ（`workflows/v31`の次に切ったもの）以降を
 # 参照している場合だけ。** それより前のタグにはこの入力が存在せず、書くと未定義入力で
@@ -75,9 +75,6 @@ jobs:
         ^wrangler\.jsonc$ :: 本番環境設定の変更 (wrangler.jsonc)
       # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
       # 古いプロンプトが使われる。
-      # CLAUDE.mdの「自動マージ不可カテゴリ」（認証・DB・ワークフロー・本番設定など）は
-      # developへの自動マージでも人の確認を挟む（既定のrelaxedは止めない）
-      merge-policy: strict
       prompts-ref: workflows/v58
     secrets: inherit
     permissions:

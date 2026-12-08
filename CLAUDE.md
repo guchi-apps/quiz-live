@@ -131,6 +131,11 @@ Statusを進めるのはissue-deckだけで、各ワークフローは進捗報�
 認証・認可／DBスキーマ変更・マイグレーション／本番環境の設定／GitHub Actionsやデプロイ設定／
 Secretsや環境変数／課金・決済／大規模な依存関係の更新／`develop`→`main`のマージ。
 
+**`develop`宛のPRは、これらに当たるだけでは止めない**（`merge-policy`は既定の`relaxed`）。人の確認は
+`develop`→`main`のマージで行う。`develop`宛で止まるのは、自動レビューが直すべき問題を見つけた場合、
+Issueに`22.merge-confirm-required`・`23.preview-required`がある場合、`.shared-context/`が混入した場合など。
+`.github/workflows/**`を変えるPRは、自動レビューを実行できず確認待ちになることがある。
+
 ## PR本文テンプレート
 
 `develop`宛のPRには次を記載する。対応Issueは`closes #番号`を使わず`#番号`のみ
@@ -164,7 +169,7 @@ issue-deckの画面（設定＞フリート運用）から配られる。**calle
 自動レビュー・自動修復のcallerも置いている:
 
 - `claude-review-develop.yml` … `develop`宛PRの自動レビューと、低リスクPRの自動マージ
-  （`merge-policy: strict`。「自動マージ不可カテゴリ」に当たるPRは自動マージしない）
+  （`merge-policy`は指定せず`relaxed`。変更カテゴリだけでは止めない）
 - `claude-review-fix.yml` … 自動レビューの指摘の自動修正
 - `claude-ci-fix.yml`・`claude-conflict-resolve.yml` … CI失敗・コンフリクトの自動修復
 - `claude-pr-repair.yml` … 対応Issueの無いPR（バンプPR・リリースPR）の修復（手動起動）
