@@ -26,15 +26,12 @@ export function timerView(remainingMs: number, seconds: number) {
   };
 }
 
-/** 正解率の分母は、その問題に回答した人。回答が無ければ`rate`は`null` */
+/** 正解率の分母は、その問題に回答した人。回答が無ければ`rate`は`null`（司会画面で使う） */
 export function revealStats(counts: number[], answer: number) {
   const answered = counts.reduce((sum, count) => sum + count, 0);
-  const max = Math.max(0, ...counts);
   return {
     answered,
     rate: answered === 0 ? null : Math.round(((counts[answer - 1] ?? 0) / answered) * 100),
-    /** 棒の高さ（最も多い選択肢が100） */
-    heights: counts.map((count) => (max === 0 ? 0 : (count / max) * 100)),
   };
 }
 

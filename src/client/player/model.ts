@@ -12,6 +12,15 @@ import {
 export type Receipt = Pick<AnswerResult, "round" | "status" | "choice" | "value">;
 
 /**
+ * ページを開いた後に新しい版が配られたか。開いたままの画面は古いコードで動き続け、
+ * 後から足した表示（選択肢の画像など）が出ないため、読み込み直しの判定に使う。
+ * `loaded`は、このページが最初に受け取った状態の版。
+ */
+export function outdated(loaded: string | undefined, state: PlayerState): boolean {
+  return loaded !== undefined && state.version !== undefined && state.version !== loaded;
+}
+
+/**
  * 受付後は参加者へ状態が配られないため、回答の返事を覚えておく。
  * 後から届いた状態に回答が載っていれば、そちらが新しい。
  */

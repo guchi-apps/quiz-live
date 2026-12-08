@@ -13,7 +13,6 @@ import {
   TEAMS_PER_PAGE,
   paginate,
   RANKING_ROWS,
-  revealStats,
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
@@ -160,23 +159,17 @@ export function createScreen(
   }
 
   /**
-   * 正解を強調する。`null`（司会の操作待ち）の間は、届いた状態で残りが決まるまで待つ。
-   * 画面は組み直さない（棒グラフの演出をやり直さないように）
+   * 正解を強調する時を待つ。返した関数に、届いた状態の「残り」を渡す。
+   * `null`（司会の操作待ち）の間は何もせず、残りが決まってから一度だけ`apply`を呼ぶ
    */
-  function whenHighlighted(
-    first: number | null,
-    remaining: (next: ScreenState) => number | null,
-    apply: () => void,
-  ) {
+  function highlighter(apply: () => void) {
     let scheduled = false;
-    const schedule = (ms: number | null) => {
+    return (ms: number | null) => {
       if (scheduled || ms === null) return;
       scheduled = true;
       if (ms > 0) timers.push(setTimeout(apply, ms));
       else apply();
     };
-    schedule(first);
-    update = (next) => schedule(remaining(next));
   }
 
   /** チームのカードを1画面`TEAMS_PER_PAGE`個ずつ切り替えて出す。2画面以上ならページ番号を返す */
@@ -364,6 +357,7 @@ export function createScreen(
   const choicePicture = (id: string | null | undefined, alt: string) =>
     id ? picture(imageUrl(id), alt) : h("span", "picture none");
 
+  /** 出題中・締め切り・正解発表は同じ画面。組み直さずに、人数と正解を足していく */
   function question(state: ScreenState) {
     const view = state.question!;
     const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
@@ -372,88 +366,74 @@ export function createScreen(
     const answered = h("b");
     const total = h("span");
     const bar = h("i");
+
+    /** 人数を足す場所。画像の選択肢は、画像の下の見出しの中 */
+    const rows: HTMLElement[] = [];
+    const cards = view.choices.map((choice, index) => {
+      const parts = [
+        h("span", "symbol", symbols[index]!),
+        marksOnly ? null : fitted("choice-text", choice, 28),
+      ];
+      const caption = view.images ? h("div", "caption", ...parts) : null;
+      const card = h(
+        "div",
+        `choice c${index + 1}`,
+        ...(caption ? [choicePicture(view.images![index], choice), caption] : parts),
+      );
+      rows.push(caption ?? card);
+      return card;
+    });
+    const choices = h(
+      "div",
+      view.images ? "choices pictures" : marksOnly ? "choices marks" : "choices",
+      ...cards,
+    );
+    const footer = h("footer", "progress", "回答", answered, total, h("div", "track", bar));
+
+    let counted = false;
+    const unit = state.sharedAnswer ? "チーム" : "人";
+    const showCounts = (counts: number[]) => {
+      if (counted) return;
+      counted = true;
+      rows.forEach((row, index) =>
+        row.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
+      );
+      // 人数の分だけ選択肢の文字の枠が狭くなる
+      fitText(choices);
+    };
+    // 解説が無ければ、下は回答数のままにする
+    let answer: { choice: number; note: string | null };
+    const highlight = highlighter(() => {
+      choices.classList.add("answered");
+      const right = cards[answer.choice - 1];
+      right?.classList.add("right");
+      right?.append(h("span", "badge", "正解"));
+      if (answer.note) {
+        footer.classList.add("noted");
+        footer.replaceChildren(fitted("note", `解説　${answer.note}`, 28));
+        fitText(footer);
+      }
+    });
+
     update = (next) => {
       timer.sync(next.question?.remainingMs ?? 0);
       answered.textContent = String(next.answeredCount);
       total.textContent = `／ ${next.answerTargets}${next.sharedAnswer ? "チーム" : "人"}`;
       const ratio = next.answeredCount / Math.max(1, next.answerTargets);
       bar.style.width = `${Math.min(100, ratio * 100)}%`;
+      if (next.reveal) {
+        answer = { choice: next.reveal.answer, note: next.reveal.note };
+        showCounts(next.reveal.counts);
+        highlight(next.reveal.highlightInMs);
+      }
     };
 
     return [
       header(state),
       h("div", "ask", fitted("question", view.text, 40), timer.element),
-      h(
-        "div",
-        view.images ? "choices pictures" : marksOnly ? "choices marks" : "choices",
-        ...view.choices.map((choice, index) => {
-          const parts = [
-            h("span", "symbol", symbols[index]!),
-            marksOnly ? null : fitted("choice-text", choice, 28),
-          ];
-          return h(
-            "div",
-            `choice c${index + 1}`,
-            ...(view.images
-              ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
-              : parts),
-          );
-        }),
-      ),
-      h("footer", "progress", "回答", answered, total, h("div", "track", bar)),
+      choices,
+      footer,
     ];
-  }
-
-  function reveal(state: ScreenState) {
-    const view = state.question!;
-    const { answer, note, counts, highlightInMs } = state.reveal!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
-    const { rate, heights } = revealStats(counts, answer);
-
-    const root = h("div", view.images ? "result pictures" : "result");
-    root.append(
-      h(
-        "div",
-        "result-top",
-        fitted("question", view.text, 32),
-        h("p", "rate", "正解率", h("b", "", rate === null ? "—" : `${rate}%`)),
-      ),
-      h(
-        "div",
-        "chart",
-        ...view.choices.map((choice, index) => {
-          const bar = h("i", `c${index + 1}`);
-          bar.style.setProperty("--height", `${heights[index]}%`);
-          const parts = [
-            h("span", "symbol", symbols[index]!),
-            marksOnly ? null : fitted("label-text", choice, 22),
-          ];
-          return h(
-            "div",
-            index + 1 === answer ? "column right" : "column",
-            h("p", "people", h("b", "", String(counts[index] ?? 0)), state.sharedAnswer ? "チーム" : "人"),
-            h("div", "well", bar),
-            h(
-              "div",
-              `label c${index + 1}`,
-              ...(view.images
-                ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
-                : parts),
-            ),
-          );
-        }),
-      ),
-      note ? fitted("note", `解説　${note}`, 28) : h("div", "note empty"),
-    );
-
-    // 開き直した・つなぎ直したときは、残りの分だけ演出する
-    if (highlightInMs !== 0) root.classList.add("grow");
-    whenHighlighted(
-      highlightInMs,
-      (next) => next.reveal?.highlightInMs ?? null,
-      () => root.classList.add("answered"),
-    );
-    return [header(state), root];
   }
 
   function ranking(state: ScreenState) {
@@ -626,7 +606,9 @@ export function createScreen(
       }
     };
     // 開き直した・つなぎ直したときは、残りの分だけ待つ
-    whenHighlighted(highlightInMs, (next) => next.tiebreak?.result?.highlightInMs ?? null, open);
+    const highlight = highlighter(open);
+    highlight(highlightInMs);
+    update = (next) => highlight(next.tiebreak?.result?.highlightInMs ?? null);
     return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups), state), root];
   }
 
@@ -647,15 +629,15 @@ export function createScreen(
       case "ranking":
         return JSON.stringify(["ranking", state.ranking]);
       default: {
-        // 締め切っても組み直さず、出題の画面を残す
-        const phase = state.phase === "closed" ? "question" : state.phase;
+        // 締め切り・正解発表でも組み直さず、出題の画面を残す（同点決勝の結果だけは別の画面）
+        const phase = state.phase === "reveal" && state.tiebreak ? "reveal" : "question";
         // 出し直し・リセットのたびに`round`が変わる
         return `${phase}:${state.question?.round ?? state.tiebreak?.round}`;
       }
     }
   }
 
-  const builders = { idle, question, closed: question, reveal, ranking };
+  const builders = { idle, question, closed: question, reveal: question, ranking };
 
   function reset() {
     sceneKey = "";

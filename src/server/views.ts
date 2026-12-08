@@ -2,9 +2,10 @@
  * 役割ごとに送る内容を作る。何を誰に見せるかはこのファイルで決まる
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
+import packageJson from "../../package.json";
 import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
 import {
-  REVEAL_BARS_MS,
+  REVEAL_COUNTS_MS,
   type AdminState,
   type EventState,
   type Phase,
@@ -110,11 +111,11 @@ function choiceCounts(snapshot: Snapshot, question: Question): number[] {
 }
 
 /**
- * 正解を強調するまでの残り。`barsMs`は棒グラフが伸びきるまで。
- * 司会の操作で強調する大会は、押されるまで`null`。押されても棒グラフが伸びきるまでは待つ
+ * 正解を強調するまでの残り。`countsMs`は人数を読む時間。
+ * 司会の操作で強調する大会は、押されるまで`null`。押されても人数を読む時間が過ぎるまでは待つ
  */
-function highlightIn({ config, progress, now }: Snapshot, barsMs: number): number | null {
-  const shown = (progress.revealedAt ?? 0) + barsMs;
+function highlightIn({ config, progress, now }: Snapshot, countsMs: number): number | null {
+  const shown = (progress.revealedAt ?? 0) + countsMs;
   // `revealHighlight`・`revealDelaySeconds`は、この項目より前に読み込んだ設定には無い
   if (config?.revealHighlight === "manual") {
     const at = progress.highlightedAt ?? null;
@@ -131,7 +132,7 @@ function revealView(snapshot: Snapshot): RevealView | null {
     answer: question.answer,
     note: question.note,
     counts: choiceCounts(snapshot, question),
-    highlightInMs: highlightIn(snapshot, REVEAL_BARS_MS),
+    highlightInMs: highlightIn(snapshot, REVEAL_COUNTS_MS),
   };
 }
 
@@ -144,7 +145,7 @@ function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return {
     answer: config.tiebreakQuestions[number - 1]!.answer,
-    // 棒グラフは無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
+    // 選択肢の人数は無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
     highlightInMs: highlightIn(snapshot, 0),
     groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
       rank,
@@ -324,6 +325,7 @@ export function buildState(
 ): EventState {
   const { config, progress } = snapshot;
   const base = {
+    version: packageJson.version,
     phase: progress.phase,
     configured: config !== null,
     ...(snapshot.ended ? { ended: true } : {}),

@@ -8,7 +8,7 @@ import type {
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl } from "../common/picture.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
-import { parseGuess, receiptFromState, type Receipt } from "./model.js";
+import { outdated, parseGuess, receiptFromState, type Receipt } from "./model.js";
 import { element, render as renderView, renderTimer } from "./view.js";
 
 /** 回答の返事がこれだけ来なければ、接続が生きているかを確かめる */
@@ -69,6 +69,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   /** 返事を受け取れていない登録の [内容, 送信ID] */
   let lastRequest: [string, string] | null = null;
   let connection: Connection;
+  /** 最初に受け取った状態の版。参加者IDを変えて接続を作り直しても持ち続ける */
+  let version: string | undefined;
 
   const remainingMs = () => Math.max(0, limitAt - performance.now());
   /** 今出ている問題（通常の問題か同点決勝） */
@@ -123,6 +125,13 @@ function start({ eventId, teamCode }: JoinUrl) {
   }
 
   function onState(next: PlayerState) {
+    // 参加者IDと返事待ちの回答は端末に保存してあるので、読み込み直しても続けられる
+    if (outdated(version, next)) {
+      location.reload();
+      return;
+    }
+    version ??= next.version;
+
     // 次の問題が出たら、復帰コードの表示は閉じる
     const round = next.phase === "question" ? asking(next)?.round : undefined;
     if (state && round !== undefined && round !== asking(state)?.round) showingCode = false;

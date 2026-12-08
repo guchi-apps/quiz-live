@@ -62,7 +62,7 @@ export interface EventConfig {
   graceSeconds: number;
   allowChange: boolean;
   rankingSize: number;
-  /** 正解発表で、棒グラフが伸びてから正解を強調するまでの間 */
+  /** 正解発表で、人数が出てから正解を強調するまでの間 */
   revealDelaySeconds: number;
   /**
    * `manual`のときだけ持つ（省略は`auto`）。前の版へ戻しても、自動の大会の設定は
