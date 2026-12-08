@@ -243,19 +243,17 @@ export function createScreen(
     });
     const number = h("b");
     const timer = h("div", "timer", ...lamps, number);
-    const closing = h("p", "closing", "まもなく締め切ります");
     let deadline = 0;
     const tick = () => {
       const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
       number.textContent = String(left);
       timer.classList.toggle("low", low);
-      closing.classList.toggle("shown", left === 0);
       lamps.forEach((lamp, index) => lamp.classList.toggle("on", index < lit));
     };
 
     intervals.push(setInterval(tick, 100));
     return {
-      element: h("div", "clock", timer, closing),
+      element: h("div", "clock", timer),
       // 届いた「残り」で合わせ直す（端末の時計には頼らない）
       sync(remainingMs: number) {
         deadline = performance.now() + remainingMs;
@@ -296,24 +294,6 @@ export function createScreen(
         ),
       ),
       h("footer", "progress", "回答", answered, total, h("div", "track", bar)),
-    ];
-  }
-
-  function closed(state: ScreenState) {
-    const answered = h("b");
-    const total = h("span");
-    update = (next) => {
-      answered.textContent = String(next.answeredCount);
-      total.textContent = `／ ${next.participantCount}人`;
-    };
-    return [
-      header(state),
-      h(
-        "div",
-        "center",
-        h("p", "stamp", "締め切り！"),
-        h("p", "count", "回答", answered, total),
-      ),
     ];
   }
 
@@ -446,20 +426,13 @@ export function createScreen(
     );
   }
 
-  /** 同点決勝の出題中と締め切り */
+  /** 同点決勝の出題中。締め切った後も、時間が0のまま同じ画面を出す */
   function tiebreakAsking(state: ScreenState) {
     const view = state.tiebreak!;
     const targets = view.groups.reduce((sum, group) => sum + group.count, 0);
     const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups)}`, state);
     const answered = h("b");
     const progress = h("p", "count", "回答", answered, `／ ${targets}人`);
-
-    if (state.phase === "closed") {
-      update = (next) => {
-        answered.textContent = String(next.answeredCount);
-      };
-      return [head, h("div", "center", h("p", "stamp", "締め切り！"), progress)];
-    }
 
     const timer = clock(view.seconds);
     update = (next) => {
@@ -554,13 +527,16 @@ export function createScreen(
         ]);
       case "ranking":
         return JSON.stringify(["ranking", state.ranking]);
-      default:
+      default: {
+        // 締め切っても組み直さず、出題の画面を残す
+        const phase = state.phase === "closed" ? "question" : state.phase;
         // 出し直し・リセットのたびに`round`が変わる
-        return `${state.phase}:${state.question?.round ?? state.tiebreak?.round}`;
+        return `${phase}:${state.question?.round ?? state.tiebreak?.round}`;
+      }
     }
   }
 
-  const builders = { idle, question, closed, reveal, ranking };
+  const builders = { idle, question, closed: question, reveal, ranking };
 
   function reset() {
     sceneKey = "";

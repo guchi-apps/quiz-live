@@ -145,10 +145,10 @@ const SAMPLES: [string, string, Partial<Model>][] = [
     { state: asking, connected: false, pending: { answerId: "sample", round: 1, choice: 1 } },
   ],
   ["sent", "回答後：送信済み", { state: { ...asking, me: me(1) } }],
-  ["closed", "締め切り", { state: { ...asking, phase: "closed", me: me(1) } }],
+  ["closed", "時間が0", { state: { ...asking, phase: "closed", me: me(1) } }],
   [
     "late",
-    "締め切りに間に合わない",
+    "回答が間に合わない",
     {
       state: { ...asking, phase: "closed" },
       receipt: { round: 1, status: "closed", choice: null },
