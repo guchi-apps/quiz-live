@@ -96,6 +96,10 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .correct .bar { outline: 2px solid #7be0ab; }
 .correct .bar b { color: #7be0ab; margin-left: 8px; }
 .count { text-align: right; font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.choices.pictures li { grid-template-columns: 30px 48px minmax(0, 1fr) 64px; }
+/* 画像の枠は横4：縦3。切り取らずに全体を出す */
+.picture { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 6px; overflow: hidden; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 td, th { padding: 5px; border-bottom: 1px solid #2b3760; text-align: left; vertical-align: middle; }
@@ -214,8 +218,21 @@ header:has(+ .menu) { border-bottom: 0; }
 
 .team-row, .choice-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .team-row input[type="color"] { flex: none; width: 44px; height: 44px; padding: 3px; cursor: pointer; }
-.team-row input:not([type="color"]), .choice-row > input { flex: 1; min-width: 0; }
-.team-row.bad input:not([type="color"]), .choice-row.bad > input { border: 2px solid #ff7a7f; }
+.team-row input:not([type="color"]) { flex: 1; min-width: 0; }
+.team-row.bad input:not([type="color"]), .choice-row.bad .choice-input > input { border: 2px solid #ff7a7f; }
+.choice-row .mark { flex: none; }
+.slot { flex: none; width: 104px; }
+.slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 2px dashed #6b73a8; border-radius: 8px; font-size: 0.8rem; color: #9ec1ff; }
+.choice-input { flex: 1; min-width: 0; }
+.choice-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+.image-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.image-actions:empty { display: none; }
+/* ファイル選択は見えなくして、ラベルを押して開く（キーボードでも選べるように要素は残す） */
+.editor label.file { position: relative; cursor: pointer; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
+.file.mini { display: inline-grid; align-content: center; }
+.file:focus-within { outline: 2px solid #ffd23f; outline-offset: 1px; }
+.image-hint { margin-top: 8px; }
 .correct-toggle { flex: none; }
 .correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid #46548a; border-radius: 8px; padding: 9px 6px; font-size: 0.85rem; color: #9aa5cc; }
 .correct-toggle input:checked + span { border-color: #2fae6d; color: #7be0ab; background: #123425; font-weight: bold; }
@@ -255,6 +272,8 @@ header:has(+ .menu) { border-bottom: 0; }
   .editor { padding: 10px; }
   .card { padding: 12px; }
   .save-bar { padding-left: 12px; padding-right: 12px; }
-  .choice-row { gap: 6px; }
+  .choice-row { display: grid; grid-template-columns: 30px 96px minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
+  .slot { width: 96px; }
+  .choice-acts { grid-column: 2 / -1; justify-content: flex-end; }
   .correct-toggle span { min-width: 56px; }
 }

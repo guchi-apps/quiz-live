@@ -6,6 +6,7 @@
  */
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
   formatScore,
   joinUrl,
@@ -116,7 +117,11 @@ export interface ScreenView {
 
 export function createScreen(
   viewport: HTMLElement,
-  { eventId, origin }: { eventId: string; origin: string },
+  {
+    eventId,
+    origin,
+    imageUrl = (imageId) => eventImageUrl(eventId, imageId),
+  }: { eventId: string; origin: string; imageUrl?: (imageId: string) => string },
 ): ScreenView {
   const stage = h("div", "stage");
   const scene = h("main", "scene", h("div", "center", h("p", "lead", "接続中…")));
@@ -262,9 +267,13 @@ export function createScreen(
     };
   }
 
+  /** 選択肢の画像の枠。画像の無い選択肢は、同じ大きさの空きにする */
+  const choicePicture = (id: string | null | undefined, alt: string) =>
+    id ? picture(imageUrl(id), alt) : h("span", "picture none");
+
   function question(state: ScreenState) {
     const view = state.question!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
     const timer = clock(view.seconds);
 
     const answered = h("b");
@@ -283,15 +292,20 @@ export function createScreen(
       h("div", "ask", fitted("question", view.text, 40), timer.element),
       h(
         "div",
-        marksOnly ? "choices marks" : "choices",
-        ...view.choices.map((choice, index) =>
-          h(
-            "div",
-            `choice c${index + 1}`,
+        view.images ? "choices pictures" : marksOnly ? "choices marks" : "choices",
+        ...view.choices.map((choice, index) => {
+          const parts = [
             h("span", "symbol", symbols[index]!),
             marksOnly ? null : fitted("choice-text", choice, 28),
-          ),
-        ),
+          ];
+          return h(
+            "div",
+            `choice c${index + 1}`,
+            ...(view.images
+              ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
+              : parts),
+          );
+        }),
       ),
       h("footer", "progress", "回答", answered, total, h("div", "track", bar)),
     ];
@@ -300,10 +314,10 @@ export function createScreen(
   function reveal(state: ScreenState) {
     const view = state.question!;
     const { answer, note, counts, highlightInMs } = state.reveal!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const { symbols, marksOnly } = choiceSymbols(view.choices, view.images);
     const { rate, heights } = revealStats(counts, answer);
 
-    const root = h("div", "result");
+    const root = h("div", view.images ? "result pictures" : "result");
     root.append(
       h(
         "div",
@@ -317,6 +331,10 @@ export function createScreen(
         ...view.choices.map((choice, index) => {
           const bar = h("i", `c${index + 1}`);
           bar.style.setProperty("--height", `${heights[index]}%`);
+          const parts = [
+            h("span", "symbol", symbols[index]!),
+            marksOnly ? null : fitted("label-text", choice, 22),
+          ];
           return h(
             "div",
             index + 1 === answer ? "column right" : "column",
@@ -325,8 +343,9 @@ export function createScreen(
             h(
               "div",
               `label c${index + 1}`,
-              h("span", "symbol", symbols[index]!),
-              marksOnly ? null : fitted("label-text", choice, 22),
+              ...(view.images
+                ? [choicePicture(view.images[index], choice), h("div", "caption", ...parts)]
+                : parts),
             ),
           );
         }),

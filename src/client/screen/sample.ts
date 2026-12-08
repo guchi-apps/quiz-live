@@ -1,5 +1,6 @@
 /** 確認ページ（`/screen/sample`）。架空のデータで全状態を表示する。サーバーには接続しない。 */
 import type { QuestionView, ScreenState, TiebreakView } from "../../shared/protocol.js";
+import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
 import { createScreen } from "./view.js";
 
 const base: ScreenState = {
@@ -54,6 +55,13 @@ const long: QuestionView = {
     "長野県と岐阜県の境にそびえる、穂高連峰の最高峰である奥穂高岳",
     "鋭くとがった山頂の形から、日本のマッターホルンとも呼ばれる槍ヶ岳",
   ],
+};
+
+const pictures: QuestionView = {
+  ...question,
+  text: "この中で「丸」はどれ？",
+  choices: ["山", "丸", "", "橋"],
+  images: SAMPLE_IMAGE_IDS,
 };
 
 const reveal = {
@@ -142,6 +150,8 @@ const samples: [string, string, ScreenState][] = [
   ["long", "出題中（長い文章）", open(long, 20)],
   ["closed", "時間が0", { ...base, phase: "closed", question: { ...question, remainingMs: 0 }, answeredCount: 182 }],
   ["reveal", "正解発表", { ...base, phase: "reveal", question, reveal, answeredCount: 182 }],
+  ["pictures", "出題中（画像）", open(pictures, 132)],
+  ["pictures-reveal", "正解発表（画像）", { ...base, phase: "reveal", question: pictures, reveal: { ...reveal, answer: 2 }, answeredCount: 182 }],
   ["tiebreak", "同点決勝：出題中", { ...base, phase: "question", tiebreak, answeredCount: 3 }],
   ["tiebreak-closed", "同点決勝：時間が0", { ...base, phase: "closed", tiebreak: { ...tiebreak, remainingMs: 0 }, answeredCount: 4 }],
   ["tiebreak-result", "同点決勝：結果", { ...base, phase: "reveal", tiebreak: tiebreakResult }],
@@ -176,6 +186,7 @@ const samples: [string, string, ScreenState][] = [
 const screen = createScreen(document.getElementById("viewport")!, {
   eventId: "demo",
   origin: location.origin,
+  imageUrl: sampleImageUrl,
 });
 const menu = document.getElementById("menu")!;
 
