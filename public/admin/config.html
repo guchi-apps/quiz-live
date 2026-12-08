@@ -46,12 +46,15 @@
       </div>
     </div>
 
-    <div id="save-bar" class="save-bar" hidden>
-      <span id="save-status" role="status"></span>
-      <button type="button" id="save" class="btn blue">保存する</button>
+    <!-- 下に固定する部分。知らせは保存の欄のすぐ上に積む -->
+    <div class="dock">
+      <p id="toast" class="toast" role="alert" hidden></p>
+      <p id="blocked" class="toast failed" role="status" hidden><strong></strong><small>今は保存できません。入力はこの端末に残ります</small></p>
+      <div id="save-bar" class="save-bar" hidden>
+        <span id="save-status" role="status"></span>
+        <button type="button" id="save" class="btn blue">保存する</button>
+      </div>
     </div>
-
-    <p id="toast" class="toast" role="alert" hidden></p>
 
     <dialog id="dialog">
       <form method="dialog">
