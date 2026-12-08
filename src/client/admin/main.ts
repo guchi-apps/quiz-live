@@ -4,6 +4,7 @@ import type {
   AdminCommand,
   AdminState,
   ApiResult,
+  CreateEventRequest,
   CreateEventResult,
   ExportKind,
   Phase,
@@ -707,7 +708,7 @@ function showLogin(message = "") {
   element("app-view").hidden = true;
   element("login-view").hidden = false;
   element("login-error").textContent = message;
-  for (const id of ["dialog", "key-dialog"]) {
+  for (const id of ["dialog", "key-dialog", "create-dialog"]) {
     const dialog = element<HTMLDialogElement>(id);
     if (dialog.open) dialog.close();
   }
@@ -716,7 +717,6 @@ function showLogin(message = "") {
   const input = form.elements.namedItem("event") as HTMLInputElement;
   // URLやこの画面で大会が決まっているときだけ入れる
   input.value = eventId;
-  element("key-field").hidden = store.key() !== null;
   element("forget").hidden = !store.hasSavedKey();
   element("recent").replaceChildren(
     ...store.recent().map((id) => {
@@ -853,9 +853,15 @@ loginForm.addEventListener("submit", async (event) => {
           : ((await response.json()) as { error: string }).error;
       return;
     }
-    // アクセスキーで入れたら、キーではなく通行証を覚える
-    const { accessPass } = (await response.json()) as AdminState;
-    store.saveKeyFor(id, accessPass ?? key);
+    const opened = (await response.json()) as AdminState;
+    if (opened.canSetAccessKey) {
+      // 管理キーで入れた。どの大会でも使えるように覚える（大会ごとのキーより先に使わせる）
+      store.saveKey(key);
+      store.saveKeyFor(id, key);
+    } else {
+      // アクセスキーで入れたら、キーではなく通行証を覚える
+      store.saveKeyFor(id, opened.accessPass ?? key);
+    }
     store.remember(id);
     loginForm.reset();
     open(id);
@@ -865,48 +871,59 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
-element<HTMLButtonElement>("create").addEventListener("click", async (event) => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const key = store.key() ?? field("admin");
+// 大会を作る。入力したキー（作成用のキーか管理キー）が無ければ、保存した管理キーで作る。
+// 作った人が後から決められなくならないように、その大会のアクセスキーは作成と同時に決める
+let createKey = "";
+const createDialog = element<HTMLDialogElement>("create-dialog");
+
+element<HTMLButtonElement>("create").addEventListener("click", () => {
   const error = element("login-error");
-  error.textContent = key ? "" : "管理キーを入力してください";
-  if (!key) return;
+  createKey = field("access").trim() || (store.key() ?? "");
+  error.textContent = createKey ? "" : "大会を作るためのキーをアクセスキーに入れてください";
+  if (!createKey) return;
+  createDialog.querySelector("form")!.reset();
+  createDialog.returnValue = "";
+  createDialog.showModal();
+});
+element("create-cancel").addEventListener("click", () => createDialog.close());
+createDialog.addEventListener("close", () => {
+  if (createDialog.returnValue !== "ok") return;
+  const accessKey = String(new FormData(createDialog.querySelector("form")!).get("accessKey"));
+  void createEvent(createKey, accessKey);
+});
+
+async function createEvent(key: string, accessKey: string): Promise<void> {
+  const button = element<HTMLButtonElement>("create");
+  const error = element("login-error");
   // 二度押しで大会が2つできないようにする
   button.disabled = true;
   try {
     const response = await fetch("/api/events", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ accessKey } satisfies CreateEventRequest),
     });
-    if (response.status === 401) {
-      store.clearKey();
-      showLogin("管理キーが違います");
-      return;
-    }
     const result = (await response.json()) as CreateEventResult;
     if (!result.ok) {
+      // 保存した管理キーが通らなくなったら消す。入力したキーは打ち間違いのことがあるので残す
+      if (response.status === 401 && key === store.key()) store.clearKey();
       error.textContent = result.error;
       return;
     }
-    store.saveKey(key);
+    if (result.admin) store.saveKey(key);
+    // 作成用のキーで作った大会は、決めたアクセスキーで開く（管理キーなら管理キーで開く）
+    else store.saveKeyFor(result.eventId, accessKey);
     // 一覧に出ないIDを失わないように、開く前に覚える
     store.remember(result.eventId);
     loginForm.reset();
     resetView();
     open(result.eventId);
   } catch {
-    error.textContent = "作成できませんでした。通信と管理キーを確かめてください";
+    error.textContent = "作成できませんでした。通信とキーを確かめてください";
   } finally {
     button.disabled = false;
   }
-});
-
-// 管理キー欄のEnterは「開く」ではなく作成にする
-(loginForm.elements.namedItem("admin") as HTMLInputElement).addEventListener("keydown", (event) => {
-  if (event.key !== "Enter") return;
-  event.preventDefault();
-  element("create").click();
-});
+}
 
 element("forget").addEventListener("click", () => {
   store.forgetKeys();

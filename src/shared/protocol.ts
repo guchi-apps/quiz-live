@@ -278,8 +278,34 @@ export const CLOSE_UNAUTHORIZED = 4401;
 /** 作成されていない大会につないだときにサーバーがソケットを閉じるコード */
 export const CLOSE_NOT_FOUND = 4404;
 
-/** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
-export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
+/**
+ * `POST /api/events`の本文。管理キーか、作成用のキー（`PUT /api/create-key`で管理者が決める）で作る。
+ * 作成用のキーで作るときは`accessKey`が必要（作った人は後からキーを決められないため）
+ */
+export interface CreateEventRequest {
+  /** その大会のアクセスキー。空白を除く半角の英数字・記号で4〜64文字 */
+  accessKey?: string;
+}
+
+/**
+ * `POST /api/events`の応答。大会IDはサーバーが決める。
+ * `admin`は管理キーで作ったか（画面は管理キーなら覚え、作成用のキーなら覚えない）
+ */
+export type CreateEventResult =
+  | { ok: true; eventId: string; admin: boolean }
+  | { ok: false; error: string };
+
+/** `GET /api/create-key`（管理キーのみ）。作成用のキーが決まっているか */
+export interface CreateKeyStatus {
+  ok: true;
+  enabled: boolean;
+}
+
+/** `PUT /api/create-key`（管理キーのみ）。`DELETE`で止める */
+export interface CreateKeyRequest {
+  /** 空白を除く半角の英数字・記号で4〜64文字（4桁の数字でもよい） */
+  createKey: string;
+}
 
 /**
  * 大会の台帳に残す、大会ごとの要約。値は最後に司会が操作した時点のもの。

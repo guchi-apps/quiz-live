@@ -1,8 +1,26 @@
 import { DurableObject } from "cloudflare:workers";
 import type { EventSummary, EventSummaryData } from "../shared/protocol";
+import { accessKeyHash, isValidAccessKey, sha256 } from "./auth";
 
 /** 台帳はサーバー全体で1つ。この名前のオブジェクトだけを使う */
 export const REGISTRY_NAME = "all";
+
+/**
+ * 作成用のキーの失敗は、同じIPで1分にこの回数まで。
+ * 4桁の数字のような短いキーを許すので、大会のアクセスキー（10回）より絞る
+ */
+const CREATE_KEY_FAILURE_WINDOW_MS = 60_000;
+export const MAX_CREATE_KEY_FAILURES = 5;
+
+export type CreateKeyResult = "ok" | "denied" | "limited";
+
+/** 保存する作成用のキー。キーそのものは持たない */
+interface StoredCreateKey {
+  salt: string;
+  hash: string;
+}
+
+const createKeyHash = (salt: string, key: string) => accessKeyHash(`create:${salt}`, key);
 
 /**
  * 作成した大会の台帳。大会の一覧画面（管理キーのみ）が読む。
@@ -23,7 +41,55 @@ export class EventRegistry extends DurableObject<Env> {
         updated_at INTEGER NOT NULL,
         summary TEXT NOT NULL
       );
+      -- 作成用のキーを間違えた記録（IPはハッシュで持つ）。1分を過ぎた分は次の照合で消す
+      CREATE TABLE IF NOT EXISTS create_key_failures (
+        ip_hash TEXT NOT NULL,
+        failed_at INTEGER NOT NULL
+      );
     `);
+  }
+
+  // ---- 作成用のキー ----
+  // 管理者が一覧画面で決め、大会を作る人に配る。大会の作成だけに使え、一覧や他の大会は開けない
+
+  /** 作成用のキーが決まっているか */
+  hasCreateKey(): boolean {
+    return this.ctx.storage.kv.get<StoredCreateKey>("createKey") !== undefined;
+  }
+
+  /** 作成用のキーを決める・変える。`null`で止める */
+  async setCreateKey(key: string | null): Promise<void> {
+    if (key === null) {
+      this.ctx.storage.kv.delete("createKey");
+    } else {
+      const salt = crypto.randomUUID();
+      const hash = await createKeyHash(salt, key);
+      this.ctx.storage.kv.put("createKey", { salt, hash } satisfies StoredCreateKey);
+    }
+    // 変えたら、前のキーでの失敗は数え直す
+    this.ctx.storage.sql.exec("DELETE FROM create_key_failures");
+  }
+
+  /** 作成用のキーを照合する。失敗は同じIPで1分に`MAX_CREATE_KEY_FAILURES`回まで */
+  async checkCreateKey(key: unknown, ip: string, now = Date.now()): Promise<CreateKeyResult> {
+    const stored = this.ctx.storage.kv.get<StoredCreateKey>("createKey");
+    const ipHash = await sha256(`ip:${ip}`);
+    const hash = stored && isValidAccessKey(key) ? await createKeyHash(stored.salt, key) : null;
+    // ここから下はawaitを挟まない（同時の試行が上限をすり抜けないように）
+
+    const { sql, kv } = this.ctx.storage;
+    sql.exec(
+      "DELETE FROM create_key_failures WHERE failed_at <= ?",
+      now - CREATE_KEY_FAILURE_WINDOW_MS,
+    );
+    const { n } = sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM create_key_failures WHERE ip_hash = ?", ipHash)
+      .one();
+    if (n >= MAX_CREATE_KEY_FAILURES) return "limited";
+    // 照合の間に変えられていたら、新しいキーとは比べず失敗にする
+    if (hash !== null && kv.get<StoredCreateKey>("createKey")?.hash === hash) return "ok";
+    sql.exec("INSERT INTO create_key_failures (ip_hash, failed_at) VALUES (?, ?)", ipHash, now);
+    return "denied";
   }
 
   /**
