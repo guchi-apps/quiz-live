@@ -244,6 +244,8 @@ export function adminPageUrl(origin: string, eventId: string): string {
 
 const KEY = "quiz-live:admin-key";
 const RECENT = "quiz-live:admin-events";
+/** 最後に開いていた大会。ホーム画面のアイコンは大会IDの無い`/admin/`で開くので、ここから戻す */
+const LAST = "quiz-live:admin-last-event";
 const MAX_RECENT = 5;
 const accessKeyName = (eventId: string) => `quiz-live:access-key:${eventId}`;
 
@@ -291,14 +293,24 @@ export function adminStore(storage: KeyValueStore | null) {
     /** `keyFor`のキーが通らなかったときに、そのキーだけを消す */
     rejectKeyFor(eventId: string) {
       write(read(accessKeyName(eventId)) === null ? KEY : accessKeyName(eventId), null);
+      if (read(LAST) === eventId) write(LAST, null);
     },
     hasSavedKey: () =>
       key() !== null || recent().some((id) => read(accessKeyName(id)) !== null),
     forgetKeys() {
       write(KEY, null);
+      write(LAST, null);
       for (const id of recent()) write(accessKeyName(id), null);
     },
     recent,
+    /** 大会IDの無いURLで開いたときに戻る大会。キーが残っていなければ戻らない */
+    lastOpened(): string | null {
+      const eventId = read(LAST);
+      return eventId !== null && (read(accessKeyName(eventId)) ?? key()) !== null ? eventId : null;
+    },
+    setLastOpened: (eventId: string) => write(LAST, eventId),
+    /** 大会を切り替える・開けなかったときに忘れる */
+    clearLastOpened: () => write(LAST, null),
     remember(eventId: string) {
       const list = [eventId, ...recent().filter((item) => item !== eventId)];
       // 一覧から外れた大会のキーは、消す手段が無くなるので残さない
