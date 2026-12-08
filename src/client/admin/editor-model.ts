@@ -230,8 +230,16 @@ export interface StoredDraft {
   draft: Draft;
 }
 
+/** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
+const comparable = (value: object | null) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
 /** 保存済みの設定が変わったかを比べるための文字列 */
-export const savedText = (config: EventConfig | null) => JSON.stringify(config);
+export const savedText = (config: EventConfig | null) => comparable(config);
 
 export const draftOf = (config: EventConfig | null) => (config ? fromConfig(config) : emptyDraft());
 
@@ -243,7 +251,8 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
       Array.isArray(draft?.questions) &&
       Array.isArray(draft.teams) &&
       Array.isArray(draft.tiebreakQuestions)
-      ? value
+      ? // 前の版で残した`base`も、今の形にそろえて比べる
+        { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) }
       : null;
   } catch {
     return null;
@@ -273,7 +282,6 @@ export function draftStatus(
   saved: EventConfig | null,
 ): "none" | "restore" | "conflict" {
   if (!stored) return "none";
-  const input = JSON.stringify(toInput(stored.draft));
-  if (input === JSON.stringify(toInput(draftOf(saved)))) return "none";
+  if (comparable(toInput(stored.draft)) === comparable(toInput(draftOf(saved)))) return "none";
   return stored.base === savedText(saved) ? "restore" : "conflict";
 }
