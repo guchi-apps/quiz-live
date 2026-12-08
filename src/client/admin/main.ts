@@ -14,15 +14,19 @@ import {
   adminStore,
   confirmationFor,
   isAvailable,
+  liveAlert,
   mainAction,
   nextNumber,
   nextTiebreak,
   remaining,
   STILL_MS,
   tiePanel,
+  viewOf,
+  type AdminView,
   type Confirmation,
 } from "./model.js";
 import { writeDraft } from "./editor-model.js";
+import { setupMenu } from "./nav.js";
 
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "待機中",
@@ -295,6 +299,7 @@ function renderLive(current: AdminState) {
     : "次に、問題などの設定を入力してください。";
   element("setup-edit").classList.toggle("blue", !deciding);
   element("question").hidden = setup;
+  element("ended-link").hidden = !current.ended;
   element("question").textContent = current.ended
     ? "この大会のデータは削除されました。設定を入力するか読み込むと、同じ大会IDで使い直せます。"
     : tiebreak
@@ -494,14 +499,50 @@ function render() {
   element("participants").textContent = `参加者 ${state.participantCount}人`;
   element("export-teams").hidden = state.mode !== "team";
   const changeKey = element("change-key");
-  changeKey.hidden = !state.canSetAccessKey;
+  element("key-card").hidden = !state.canSetAccessKey;
   changeKey.textContent = state.hasAccessKey ? "アクセスキーを変える" : "アクセスキーを決める";
   renderLive(state);
   renderOps(state);
   renderQuestions(state);
   renderTie(state);
   renderRanking(state);
+  renderAlert();
 }
+
+// ---- 画面の切り替え ----
+
+const closeMenu = setupMenu();
+let view: AdminView = "live";
+
+/** 進行以外の画面でも、締め切りなどの操作が要ることに気付けるようにする */
+function renderAlert() {
+  const text = state && view !== "live" ? liveAlert(state) : null;
+  element("live-alert").hidden = text === null;
+  element("live-alert").querySelector("span")!.textContent = text ?? "";
+}
+
+function showView() {
+  const previous = view;
+  view = viewOf(location.hash);
+  document.querySelector("#app-view > main")!.toggleAttribute("hidden", view !== "live");
+  element("view-settings").hidden = view !== "settings";
+  element("view-results").hidden = view !== "results";
+  element("app-view").dataset.view = view;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#menu a[data-view]")) {
+    if (link.dataset.view === view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  // `#questions-card`は、ブラウザがその場所まで送る
+  if (previous !== view && location.hash !== "#questions-card") scrollTo(0, 0);
+  closeMenu();
+  renderAlert();
+}
+
+/** 別の大会を開くときは、進行の画面から始める */
+const resetView = () => {
+  history.replaceState(null, "", location.pathname + location.search);
+  showView();
+};
 
 // ---- 開く・ログイン ----
 
@@ -577,18 +618,21 @@ function open(id: string) {
   shownList = "";
   shownRanking = "";
   shownTie = "";
-  history.replaceState(null, "", `?event=${id}`);
+  // `#`は残す（設定の入力ページから、開く画面を指定して戻るため）
+  history.replaceState(null, "", `?event=${id}${location.hash}`);
 
   element("login-view").hidden = true;
   element("app-view").hidden = false;
   element("title").textContent = "接続中…";
-  element("switch").textContent = `大会ID: ${id} ▾`;
-  element<HTMLAnchorElement>("screen-link").href = `/screen/?event=${id}`;
-  for (const link of ["poster-link", "poster-button"]) {
-    element<HTMLAnchorElement>(link).href = `/admin/poster?event=${id}`;
+  for (const button of document.querySelectorAll(".switch")) {
+    button.textContent = `大会ID: ${id} ▾`;
   }
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(".screen-link")) {
+    link.href = `/screen/?event=${id}`;
+  }
+  element<HTMLAnchorElement>("poster-button").href = `/admin/poster?event=${id}`;
   // 届くまでは、前の大会の内容と操作を残さない
-  for (const button of document.querySelectorAll<HTMLButtonElement>("main button[data-command], #main-action")) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-view button[data-command], #main-action")) {
     button.disabled = true;
   }
   for (const part of ["question", "number", "phase", "note", "connections", "participants"]) {
@@ -604,7 +648,8 @@ function open(id: string) {
     element<HTMLAnchorElement>(link).href = editorUrl(id);
   }
   element<HTMLFormElement>("access-form").reset();
-  element("change-key").hidden = true;
+  element("key-card").hidden = true;
+  element("ended-link").hidden = true;
   element("tie").hidden = true;
   element("guesses-table").hidden = true;
 
@@ -636,6 +681,7 @@ function open(id: string) {
       render();
     },
   });
+  showView();
   showPreview();
 }
 
@@ -709,6 +755,7 @@ element<HTMLButtonElement>("create").addEventListener("click", async (event) => 
     // 一覧に出ないIDを失わないように、開く前に覚える
     store.remember(result.eventId);
     loginForm.reset();
+    resetView();
     open(result.eventId);
   } catch {
     error.textContent = "作成できませんでした。通信と管理キーを確かめてください";
@@ -771,7 +818,13 @@ keyDialog.addEventListener("close", () => {
   void setAccessKey(String(new FormData(keyDialog.querySelector("form")!).get("accessKey")));
 });
 
-element("switch").addEventListener("click", () => showLogin());
+for (const button of document.querySelectorAll(".switch")) {
+  button.addEventListener("click", () => {
+    resetView();
+    showLogin();
+  });
+}
+addEventListener("hashchange", showView);
 element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);

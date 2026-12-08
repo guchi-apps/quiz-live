@@ -200,6 +200,24 @@ export function remaining(
   };
 }
 
+export type AdminView = "live" | "settings" | "results";
+
+/** URLの`#`が表す画面。画面名でないもの（`#questions-card`など）は進行 */
+export function viewOf(hash: string): AdminView {
+  return hash === "#settings" ? "settings" : hash === "#results" ? "results" : "live";
+}
+
+/** 進行以外の画面に出す帯の文。操作を待っていなければ`null` */
+export function liveAlert(state: AdminState): string | null {
+  if (state.phase !== "question" && state.phase !== "closed") return null;
+  const { question, tiebreak } = state;
+  const name = tiebreak ? "同点決勝" : question ? `第${question.number}問` : "問題";
+  if (state.phase === "closed") return `${name}を締め切りました（正解発表の前です）`;
+  const total =
+    tiebreak?.groups.reduce((sum, group) => sum + group.count, 0) ?? state.participantCount;
+  return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
+}
+
 const KEY = "quiz-live:admin-key";
 const RECENT = "quiz-live:admin-events";
 const MAX_RECENT = 5;

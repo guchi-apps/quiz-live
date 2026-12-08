@@ -18,7 +18,6 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: #9aa5cc; }
 .btn.primary small { display: block; font-size: 0.8rem; font-weight: 600; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair .full { grid-column: 1 / -1; }
-.danger-zone { margin-top: 16px; }
 
 input { font: inherit; font-size: 1rem; padding: 11px; border-radius: 8px; border: 1px solid #46548a; background: #0e1630; color: inherit; width: 100%; }
 label { display: grid; gap: 4px; }
@@ -38,7 +37,7 @@ button.chip { cursor: pointer; }
 .chip.warn { border-color: #f5b82e; color: #ffd978; }
 .spacer { flex: 1; }
 
-main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "live ops" "list rank" "list manage"; grid-template-rows: auto auto 1fr; }
+main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "live ops" "list rank" "list ."; grid-template-rows: auto auto 1fr; }
 .card { background: #17213f; border: 1px solid #2b3760; border-radius: 12px; padding: 14px 16px; min-width: 0; scroll-margin-top: 8px; }
 .live { grid-area: live; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tie.urgent { order: -1; border: 2px solid #ffd23f; }
@@ -55,9 +54,8 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .control { grid-area: ops; display: grid; gap: 14px; min-width: 0; }
 .rank { grid-area: rank; }
 .list { grid-area: list; }
-.manage { grid-area: manage; }
 @media (min-width: 1300px) {
-  main { grid-template-columns: minmax(0, 1fr) 360px 320px; grid-template-areas: "live ops rank" "list manage rank"; grid-template-rows: auto 1fr; }
+  main { grid-template-columns: minmax(0, 1fr) 360px 320px; grid-template-areas: "live ops rank" "list ops rank"; grid-template-rows: auto 1fr; }
 }
 
 .preview summary { cursor: pointer; font-size: 0.85rem; font-weight: bold; color: #9aa5cc; }
@@ -120,15 +118,46 @@ dialog h2 { font-size: 1.1rem; color: inherit; }
 dialog input { background: #fff; margin-bottom: 12px; }
 dialog .btn:not(.red) { background: #e9ebf0; border-color: #c3c8d4; color: #1c2130; }
 
+/* ---- メニュー（広い画面はタブ、スマホは☰から開く） ---- */
+.menu-button { display: none; border: 1px solid #46548a; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 1.3rem; line-height: 1; padding: 6px 10px; cursor: pointer; }
+.menu-panel { display: flex; gap: 4px; padding: 0 16px; background: #17213f; border-bottom: 1px solid #2b3760; }
+.menu-panel a { padding: 9px 20px; font-weight: bold; color: #9aa5cc; text-decoration: none; border-bottom: 3px solid transparent; }
+.menu-panel a[aria-current] { color: #fff; border-bottom-color: #ffd23f; }
+.menu-panel small { display: none; }
+header:has(+ .menu) { border-bottom: 0; }
+.live-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 20px; background: #f5b82e; color: #241a00; font-weight: 800; text-decoration: none; }
+.live-alert b { border: 2px solid; border-radius: 8px; padding: 2px 12px; white-space: nowrap; }
+
+.page { display: grid; gap: 14px; padding: 14px; align-items: start; justify-content: center; }
+#view-settings { grid-template-columns: minmax(0, 760px) minmax(0, 340px); }
+#view-results { grid-template-columns: repeat(2, minmax(0, 420px)); }
+.stack { display: grid; gap: 8px; }
+#view-settings > .stack { gap: 14px; }
+.danger-card { border-color: #e5484d; }
+
 .narrow-only { display: none; }
 @media (max-width: 700px) {
+  .menu-button { display: block; }
+  header:has(+ .menu) { border-bottom: 1px solid #2b3760; }
+  header { flex-wrap: nowrap; gap: 8px; }
+  header > b { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .menu { display: none; }
+  .menu.open { display: block; position: fixed; z-index: 3; inset: 0; background: rgb(4 8 20 / 65%); }
+  .menu-panel { flex-direction: column; gap: 0; width: min(290px, 85vw); height: 100%; overflow-y: auto; padding: 10px 0; border-width: 0 1px 0 0; }
+  .menu-panel a, .menu-panel button { display: block; width: 100%; padding: 13px 20px; text-align: left; border: 0; }
+  .menu-panel button { background: none; color: #9aa5cc; font: inherit; font-weight: bold; cursor: pointer; }
+  .menu-panel a.screen-link, .menu-panel #screen-link { color: #9ec1ff; border-top: 1px solid #2b3760; }
+  .menu-panel a[aria-current] { background: #25335f; box-shadow: inset 4px 0 #ffd23f; }
+  .menu-panel small { display: block; font-weight: normal; font-size: 0.78rem; color: #9aa5cc; }
+  .live-alert { padding: 8px 12px; }
+  .page { grid-template-columns: minmax(0, 1fr) !important; padding: 10px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px; }
   .control { display: contents; }
   .preview { order: -1; }
   /* 操作ボタンは画面の下に固定し、その高さだけ下を空ける */
-  body { padding-bottom: 190px; }
+  #app-view[data-view="live"] { padding-bottom: 190px; }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 0; border-width: 1px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .ops h2 { display: none; }
   .ops .btn.primary { min-height: 0; font-size: 1.25rem; padding: 12px; }
@@ -146,15 +175,19 @@ dialog .btn:not(.red) { background: #e9ebf0; border-color: #c3c8d4; color: #1c21
 }
 
 /* ---- 大会の設定の入力ページ（/admin/config） ---- */
-.editor-page { padding-bottom: 90px; }
-.editor-page header { position: sticky; top: 0; z-index: 1; }
+.editor-page { padding-bottom: 90px; --top: 108px; }
+/* 上に固定する部分の高さ。目次や誤りの欄が隠れないように使う */
+.editor-page:has(.live-alert:not([hidden])) { --top: 152px; }
+.topbar { position: sticky; top: 0; z-index: 1; }
+/* スマホのメニューは、下の保存の欄より手前に出す */
+.topbar:has(.menu.open) { z-index: 3; }
 .event-id { color: #ffd23f; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; }
 .editor { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: 250px minmax(0, 760px); justify-content: center; }
 .editor-main { grid-column: -2; }
 .editor-main, #form, #banners { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
 #banners:empty { display: none; }
-.editor section, .editor .field, .editor .qcard, #errors { scroll-margin-top: 64px; }
-.outline { position: sticky; top: 64px; max-height: calc(100vh - 150px); overflow-y: auto; }
+.editor section, .editor .field, .editor .qcard, #errors { scroll-margin-top: var(--top); }
+.outline { position: sticky; top: var(--top); max-height: calc(100vh - var(--top) - 90px); overflow-y: auto; }
 .outline ul { list-style: none; margin: 0; padding: 0; }
 .outline button { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .outline button:hover { background: #25335f; }
@@ -217,7 +250,8 @@ dialog .btn:not(.red) { background: #e9ebf0; border-color: #c3c8d4; color: #1c21
   .outline { display: none; }
 }
 @media (max-width: 700px) {
-  body.editor-page { padding-bottom: 90px; }
+  .editor-page { --top: 64px; }
+  .editor-page:has(.live-alert:not([hidden])) { --top: 108px; }
   .editor { padding: 10px; }
   .card { padding: 12px; }
   .save-bar { padding-left: 12px; padding-right: 12px; }

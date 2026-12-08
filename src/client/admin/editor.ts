@@ -1,8 +1,8 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
 import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamScoring } from "../../shared/config.js";
-import type { ApiResult, ConfigResponse } from "../../shared/protocol.js";
+import type { AdminState, ApiResult, ConfigResponse } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
-import type { KeyValueStore } from "../common/connection.js";
+import { connect, type KeyValueStore } from "../common/connection.js";
 import {
   draftOf,
   draftStatus,
@@ -18,7 +18,8 @@ import {
   type DraftQuestion,
   type FieldError,
 } from "./editor-model.js";
-import { adminStore } from "./model.js";
+import { adminStore, liveAlert } from "./model.js";
+import { setupMenu } from "./nav.js";
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -713,6 +714,41 @@ async function save() {
 
 // ---- 開く ----
 
+/** 入力している間に出題が始まっても気付けるように、進行の状態を受け取って帯を出す */
+function watchLive() {
+  const connection = connect({
+    eventId,
+    role: "admin",
+    baseUrl: location.origin,
+    // 同じブラウザで参加者として答え残した回答を、この接続から送らないようにする
+    storage: null,
+    adminKey: () => store.keyFor(eventId),
+    onState: (state) => {
+      const text = liveAlert(state as AdminState);
+      element("live-alert").hidden = text === null;
+      element("live-alert").querySelector("span")!.textContent = text ?? "";
+    },
+  });
+  addEventListener("online", () => connection.wake());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") connection.wake();
+  });
+}
+
+function showMenu() {
+  setupMenu();
+  const urls: Record<string, string> = {
+    live: adminUrl,
+    settings: `${adminUrl}#settings`,
+    results: `${adminUrl}#results`,
+  };
+  for (const item of document.querySelectorAll<HTMLAnchorElement>("#menu a[data-view]")) {
+    item.href = urls[item.dataset.view!]!;
+  }
+  element<HTMLAnchorElement>("screen-link").href = `/screen/?event=${eventId}`;
+  element<HTMLAnchorElement>("live-alert").href = adminUrl;
+}
+
 function show(next: Draft) {
   draft = next;
   opened.clear();
@@ -799,7 +835,8 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
   location.replace(/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) ? adminUrl : "/admin/");
 } else {
   element("event-id").textContent = eventId;
-  element<HTMLAnchorElement>("back").href = adminUrl;
+  showMenu();
+  watchLive();
   element("save").addEventListener("click", () => void save());
   // Enterで画面が再読み込みされないようにする
   element("form").addEventListener("submit", (event) => event.preventDefault());

@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   adminStore,
   confirmationFor,
+  liveAlert,
   mainAction,
   posterPages,
   remaining,
   textColorOn,
+  viewOf,
 } from "../src/client/admin/model";
 import { screenOf } from "../src/client/player/model";
 import { buildCsv } from "../src/server/export";
@@ -166,6 +168,25 @@ describe("司会用画面の判定", () => {
     expect(confirmationFor({ type: "open", number: 2 }, closed, 0)).toBeNull();
     expect(confirmationFor({ type: "resetAnswers" }, closed, 0)).not.toBeNull();
     expect(confirmationFor({ type: "resetAll" }, closed, 0)).not.toBeNull();
+  });
+
+  it("URLの#で画面を選び、画面名でなければ進行にする", () => {
+    expect(viewOf("#settings")).toBe("settings");
+    expect(viewOf("#results")).toBe("results");
+    for (const hash of ["", "#live", "#questions-card"]) expect(viewOf(hash)).toBe("live");
+  });
+
+  it("進行以外の画面の帯は、締め切りか正解発表を待つ間だけ出す", async () => {
+    const id = await setup("adm-alert");
+    expect(liveAlert(await adminState("adm-alert"))).toBeNull();
+    await run("adm-alert", { type: "open" });
+    const { question } = await state("adm-alert", "screen");
+    await answer("adm-alert", id, "answer-0001", question!.round, 1);
+    expect(liveAlert(await adminState("adm-alert"))).toBe("第1問を出題中（回答 1 / 1）");
+    await run("adm-alert", { type: "close" });
+    expect(liveAlert(await adminState("adm-alert"))).toBe("第1問を締め切りました（正解発表の前です）");
+    await run("adm-alert", { type: "reveal" });
+    expect(liveAlert(await adminState("adm-alert"))).toBeNull();
   });
 
   it("残り時間は制限時間の後に猶予時間を減らす", () => {
