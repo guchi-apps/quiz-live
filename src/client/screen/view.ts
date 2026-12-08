@@ -17,7 +17,7 @@ import {
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
-  TIMER_LAMPS,
+  timerSegments,
   timerView,
 } from "./logic.js";
 
@@ -308,21 +308,45 @@ export function createScreen(
     ];
   }
 
-  /** 残り時間の電飾。`sync`には、届いた状態の「残り」を渡す */
+  /** 残り時間の輪の1周分。12時の位置から時計回りに、同じ長さの弧を並べる */
+  function ring(className: string, count: number) {
+    const svg = (name: string, attributes: Record<string, string | number>) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+      return node;
+    };
+    const radius = 162;
+    const around = 2 * Math.PI * radius;
+    const gap = count === 1 ? 0 : 7;
+    const length = around / count - gap;
+    const arcs = Array.from({ length: count }, (_, index) =>
+      svg("circle", {
+        cx: 180,
+        cy: 180,
+        r: radius,
+        "stroke-dasharray": `${length} ${around - length}`,
+        transform: `rotate(${(360 / count) * index - 90 + (180 * gap) / around} 180 180)`,
+      }),
+    );
+    const root = svg("svg", { class: className, viewBox: "0 0 360 360" });
+    root.append(...arcs);
+    return { root, arcs };
+  }
+
+  /** 残り時間の輪。`sync`には、届いた状態の「残り」を渡す */
   function clock(seconds: number) {
-    const lamps = Array.from({ length: TIMER_LAMPS }, (_, index) => {
-      const lamp = h("i");
-      lamp.style.setProperty("--angle", `${(360 / TIMER_LAMPS) * index}deg`);
-      return lamp;
-    });
+    const { count } = timerSegments(seconds);
+    // Safariは弧ごとの光を描けないため、点いている分を別の`svg`に重ねて全体を光らせる
+    const base = ring("base", count);
+    const light = ring("light", count);
     const number = h("b");
-    const timer = h("div", "timer", ...lamps, number);
+    const timer = h("div", "timer", base.root, light.root, number);
     let deadline = 0;
     const tick = () => {
       const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
       number.textContent = String(left);
       timer.classList.toggle("low", low);
-      lamps.forEach((lamp, index) => lamp.classList.toggle("on", index < lit));
+      light.arcs.forEach((arc, index) => arc.classList.toggle("off", index >= lit));
     };
 
     intervals.push(setInterval(tick, 100));

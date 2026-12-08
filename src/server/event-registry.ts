@@ -27,7 +27,7 @@ const createKeyHash = (salt: string, key: string) => accessKeyHash(`create:${sal
  *
  * 大会のDurable Objectは自分の大会IDを知らないため、書き込みはWorkerが
  * 司会の操作の後に行う。一覧を見るたびに全大会へ問い合わせないための写しなので、
- * 値は最後に操作した時点のものになる。
+ * 値は最後に操作した時点（操作していない大会は載せた時点）のものになる。
  */
 export class EventRegistry extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -121,6 +121,20 @@ export class EventRegistry extends DurableObject<Env> {
     );
   }
 
+  /**
+   * 台帳に無い大会だけを載せる。設定を読み出しただけのときに使う。
+   * 操作ではないので、載っている大会は変えず、新しく載せる大会の最後の操作は不明（0）にする
+   */
+  register(eventId: string, summary: EventSummaryData): void {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO events (event_id, created_at, updated_at, summary) VALUES (?, ?, 0, ?)
+       ON CONFLICT (event_id) DO NOTHING`,
+      eventId,
+      summary.createdAt,
+      JSON.stringify(summary),
+    );
+  }
+
   /** 作成の新しい順 */
   list(): EventSummary[] {
     return this.ctx.storage.sql
@@ -133,7 +147,7 @@ export class EventRegistry extends DurableObject<Env> {
         ...(JSON.parse(row.summary) as EventSummaryData),
         eventId: row.event_id,
         createdAt: row.created_at,
-        updatedAt: row.updated_at,
+        updatedAt: row.updated_at || null,
       }));
   }
 }

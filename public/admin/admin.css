@@ -82,8 +82,8 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .stat { background: #0e1630; border-radius: 10px; padding: 8px 12px; }
 .stat small { display: block; color: #9aa5cc; font-size: 0.75rem; }
 .stat strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
-.stat.still { outline: 2px solid #2fae6d; }
-.stat.still strong { color: #7be0ab; }
+/* 正解した人数。狭い欄でも割合が折り返さないよう、下の行に小さく出す */
+.stat strong em { display: block; font-style: normal; font-size: 0.85rem; font-weight: 600; line-height: 1.2; color: #9aa5cc; }
 
 .choices { list-style: none; margin: 10px 0 0; padding: 0; }
 .choices li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 64px; gap: 8px; align-items: center; margin: 5px 0; }
@@ -306,7 +306,6 @@ header:has(+ .menu) { border-bottom: 0; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
 .file.mini { display: inline-grid; align-content: center; }
 .file:focus-within { outline: 2px solid #ffd23f; outline-offset: 1px; }
-.image-hint { margin-top: 8px; }
 
 .banner { border-radius: 10px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
 .banner.failed { border-color: #ff7a7f; background: #3a1c2c; }
@@ -334,6 +333,7 @@ header:has(+ .menu) { border-bottom: 0; }
   .card { padding: 12px; }
   .save-bar { padding-left: 12px; padding-right: 12px; }
   .choice-row { display: grid; grid-template-columns: 30px 96px minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
+  .choice-row.no-image { grid-template-columns: 30px minmax(0, 1fr); }
   .slot { width: 96px; }
   .choice-acts { grid-column: 2 / -1; justify-content: flex-end; }
   .correct-toggle span { min-width: 56px; }
@@ -374,4 +374,62 @@ header:has(+ .menu) { border-bottom: 0; }
   .event-count strong { font-size: 1.5rem; }
   .events-tools input { max-width: none; flex-basis: 100%; }
   .events-list.narrow-only { display: block; }
+}
+
+/* ---- 参加者の回答状況（司会用画面の「参加者」） ---- */
+.players-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1400px; margin: 0 auto; }
+.player-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.player-stats .stat { background: #17213f; border: 1px solid #2b3760; }
+.players-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.players-tools input { flex: 1; min-width: 160px; max-width: 300px; padding: 8px 10px; font-size: 0.9rem; }
+.players-tools select { font: inherit; font-size: 0.9rem; padding: 8px 10px; border-radius: 8px; border: 1px solid #46548a; background: #222e55; color: inherit; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 0 auto; color: #9aa5cc; font-size: 0.8rem; }
+.legend .m:not(:first-child) { margin-left: 8px; }
+.m { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1px solid; border-radius: 5px; font-size: 0.75rem; font-weight: 800; }
+.m.o { background: #123425; border-color: #2fae6d; color: #7be0ab; }
+.m.x { background: #3a1c2c; border-color: #e5484d; color: #ff9a9d; }
+.m.n { border-style: dashed; border-color: #46548a; color: #7d88ad; }
+#players-retry { width: auto; margin-top: 8px; }
+.players-list { list-style: none; margin: 0; padding: 0; }
+.players-list > li { border-bottom: 1px solid #2b3760; }
+.players-list > li:has([aria-expanded="true"]) { background: #25335f; }
+/* 行ごとに別の格子なので、列の幅は固定して縦をそろえる */
+.player-row { display: grid; grid-template-columns: 52px minmax(0, 190px) minmax(0, 100px) 48px 64px 64px minmax(0, 1fr); grid-template-areas: "rank name team score correct answered marks"; align-items: center; column-gap: 10px; width: 100%; padding: 7px 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9rem; text-align: left; }
+button.player-row { cursor: pointer; }
+.no-teams .player-row { grid-template-columns: 52px minmax(0, 260px) 48px 64px 64px minmax(0, 1fr); grid-template-areas: "rank name score correct answered marks"; }
+.no-teams .p-team { display: none; }
+.player-head { color: #9aa5cc; font-size: 0.75rem; font-weight: bold; border-bottom: 1px solid #2b3760; }
+.p-rank { grid-area: rank; text-align: right; font-variant-numeric: tabular-nums; }
+.p-name { grid-area: name; overflow-wrap: anywhere; font-weight: bold; }
+button .p-name::before { content: "▸"; content: "▸" / ""; margin-right: 6px; color: #9aa5cc; }
+button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / ""; }
+.p-team { grid-area: team; overflow-wrap: anywhere; }
+.p-score { grid-area: score; text-align: right; font-variant-numeric: tabular-nums; }
+.p-correct { grid-area: correct; }
+.p-answered { grid-area: answered; }
+.p-correct, .p-answered { text-align: right; font-variant-numeric: tabular-nums; }
+.player-row b { display: block; }
+.player-row small { display: block; color: #9aa5cc; font-size: 0.72rem; }
+.p-marks { grid-area: marks; display: flex; flex-wrap: wrap; gap: 3px; }
+/* 広い画面では見出しの行が項目名なので、読み上げ用にだけ残す */
+.p-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.p-detail { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 4px 12px; list-style: none; margin: 0; padding: 4px 6px 12px; }
+.p-detail li { display: grid; grid-template-columns: 20px 52px minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 8px; background: #0e1630; border-radius: 8px; padding: 5px 8px; font-size: 0.85rem; }
+.p-number { color: #9aa5cc; font-size: 0.8rem; }
+.p-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.p-said { display: flex; align-items: center; justify-content: flex-end; gap: 5px; max-width: 11em; overflow-wrap: anywhere; }
+.p-said .mark { flex: none; width: 20px; height: 20px; border-radius: 5px; font-size: 0.75rem; }
+
+@media (max-width: 700px) {
+  .players-wrap { padding: 10px; gap: 10px; }
+  .player-stats { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .players-tools input { max-width: none; flex-basis: 100%; }
+  .legend { margin-left: 0; }
+  .player-head { display: none; }
+  .player-row, .no-teams .player-row { grid-template-columns: 40px max-content minmax(0, 1fr) max-content; grid-template-areas: "rank name name score" ". team team team" ". correct answered answered" ". marks marks marks"; gap: 3px 8px; padding: 10px 2px; }
+  .p-team { color: #9aa5cc; font-size: 0.8rem; }
+  .p-team:empty { display: none; }
+  .p-correct, .p-answered { display: flex; align-items: baseline; gap: 5px; text-align: left; }
+  .p-label { position: static; width: auto; height: auto; clip-path: none; color: #c3cbe8; font-size: 0.8rem; }
+  .p-answered { margin-left: 8px; }
 }

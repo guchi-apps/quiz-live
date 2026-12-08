@@ -210,8 +210,6 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
-  /** 今の問題で最後に回答を受け付けてからの時間 */
-  lastAnswerAgoMs: number | null;
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];
@@ -328,8 +326,8 @@ export interface EventSummaryData {
 /** `GET /api/events`（管理キーのみ）の1件 */
 export interface EventSummary extends EventSummaryData {
   eventId: string;
-  /** 最後に司会が操作した時刻 */
-  updatedAt: number;
+  /** 最後に司会が操作した時刻。操作の前に台帳より前の大会を載せたときは分からないので`null` */
+  updatedAt: number | null;
 }
 
 /** `GET /api/events`（管理キーのみ）。作成の新しい順 */
@@ -361,6 +359,27 @@ export type AdminCommand =
   | { type: "idle" }
   | { type: "resetAnswers" }
   | { type: "resetAll" };
+
+/** `GET /api/events/<大会ID>/players`（司会のキーが必要。正解を含む） */
+export interface PlayersResult {
+  ok: true;
+  /** 正解発表が済んだ通常の問題（番号順）。正誤と率はこれだけで数える */
+  questions: Pick<AdminQuestion, "number" | "text" | "choices" | "images" | "answer">[];
+  /** 登録順。参加者IDは本人になりすませるので載せない */
+  players: PlayerResult[];
+}
+
+export interface PlayerResult {
+  /** 登録順の番号（1始まり）。同じニックネームがあるので、行はこれで区別する */
+  no: number;
+  nickname: string;
+  teamName: string | null;
+  /** 同点決勝まで反映した順位。1問も発表していない間は`null` */
+  rank: number | null;
+  score: number;
+  /** `questions`と同じ並びの回答。未回答は`null` */
+  choices: (number | null)[];
+}
 
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
 export type ExportKind = "ranking" | "teams" | "answers";
