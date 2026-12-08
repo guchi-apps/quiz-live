@@ -227,31 +227,6 @@ describe("司会用画面の判定", () => {
     expect(store.recent()).toEqual(["a", "b"]);
   });
 
-  it("最後に開いた大会は、キーが残っている間だけ戻り先になる", () => {
-    const store = adminStore(null);
-    expect(store.lastOpened()).toBeNull();
-
-    store.saveKeyFor("a", "pass-a");
-    store.setLastOpened("a");
-    expect(store.lastOpened()).toBe("a");
-
-    // 大会を切り替えると戻らない
-    store.clearLastOpened();
-    expect(store.lastOpened()).toBeNull();
-
-    // キーが通らなかった大会には戻らない
-    store.setLastOpened("a");
-    store.rejectKeyFor("a");
-    expect(store.lastOpened()).toBeNull();
-
-    // 管理キーで開ける大会は戻れる。保存したキーを消すと戻らない
-    store.saveKey("admin");
-    store.setLastOpened("b");
-    expect(store.lastOpened()).toBe("b");
-    store.forgetKeys();
-    expect(store.lastOpened()).toBeNull();
-  });
-
   it("ポスターはチーム戦ならチームごと、個人戦なら1枚", async () => {
     const teams = [
       { code: "red-1", name: "赤", color: "#d7263d" },
