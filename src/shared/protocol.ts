@@ -281,6 +281,37 @@ export const CLOSE_NOT_FOUND = 4404;
 /** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
 export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
 
+/**
+ * 大会の台帳に残す、大会ごとの要約。値は最後に司会が操作した時点のもの。
+ * 設定が無い間は`title`が`null`。データを削除した大会は、台帳が削除前の大会名・人数を残す
+ */
+export interface EventSummaryData {
+  /** 作成した時刻。この項目より前に作った大会は`null` */
+  createdAt: number | null;
+  title: string | null;
+  mode: "individual" | "team" | null;
+  /** 通常の問題の数（設定が無ければ0） */
+  questions: number;
+  /** 出題済みの通常の問題の数 */
+  asked: number;
+  participants: number;
+  phase: Phase;
+  ended: boolean;
+}
+
+/** `GET /api/events`（管理キーのみ）の1件 */
+export interface EventSummary extends EventSummaryData {
+  eventId: string;
+  /** 最後に司会が操作した時刻 */
+  updatedAt: number;
+}
+
+/** `GET /api/events`（管理キーのみ）。作成の新しい順 */
+export interface EventListResult {
+  ok: true;
+  events: EventSummary[];
+}
+
 /** `GET /api/events/<大会ID>/config`（司会のキーが必要。正解を含む） */
 export interface ConfigResponse {
   ok: true;
