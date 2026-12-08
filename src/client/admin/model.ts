@@ -6,9 +6,18 @@ import type {
   QuestionView,
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
+import { revealStats } from "../screen/logic.js";
 
-/** 回答がこの時間増えなければ、締め切ってよい目安として強調する */
-export const STILL_MS = 3000;
+/**
+ * 今の問題の正解率と正解した人数。回答が無い・同点決勝のときは`null`。
+ * スクリーンの正解発表と同じ値を読み上げられるよう、計算はスクリーンのものを使う
+ */
+export function correctRate(state: AdminState): { percent: number; count: number } | null {
+  if (state.tiebreak || !state.current) return null;
+  const { counts, answer } = state.current;
+  const { rate } = revealStats(counts, answer);
+  return rate === null ? null : { percent: rate, count: counts[answer - 1] ?? 0 };
+}
 
 /** サーバーが次に出す問題の番号。残りが無ければ`null`（番号の決め方はサーバーの`open`と同じ） */
 export function nextNumber(state: AdminState): number | null {
@@ -219,11 +228,12 @@ export function remaining(
   };
 }
 
-export type AdminView = "live" | "settings" | "results";
+export type AdminView = "live" | "players" | "settings" | "results";
 
 /** URLの`#`が表す画面。画面名でないもの（`#questions-card`など）は進行 */
 export function viewOf(hash: string): AdminView {
-  return hash === "#settings" ? "settings" : hash === "#results" ? "results" : "live";
+  const view = hash.slice(1);
+  return view === "players" || view === "settings" || view === "results" ? view : "live";
 }
 
 /** 進行以外の画面に出す帯の文。操作を待っていなければ`null` */

@@ -25,7 +25,7 @@ import {
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images|ai-questions)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images|ai-questions)$/;
 /** 保存した画像1枚の場所 */
 const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
@@ -75,13 +75,18 @@ const registryOf = (env: Env) =>
   env.EVENT_REGISTRY.getByName(REGISTRY_NAME, { locationHint: "apac" });
 
 /**
- * 大会の台帳へ、その大会の今の要約を書く。司会の操作の後に呼ぶ。
+ * 大会の台帳へ、その大会の今の要約を書く。司会の操作の後は`record`、設定を読み出した
+ * だけのときは`register`（最後の操作の時刻を進めない）。
  * 台帳は一覧を見るためだけのものなので、失敗しても操作そのものは失敗させない。
  */
-async function syncRegistry(env: Env, eventId: string): Promise<void> {
+async function syncRegistry(
+  env: Env,
+  eventId: string,
+  method: "record" | "register" = "record",
+): Promise<void> {
   try {
     const summary = await eventOf(env, eventId).summary();
-    if (summary) await registryOf(env).record(eventId, summary);
+    if (summary) await registryOf(env)[method](eventId, summary);
   } catch (error) {
     console.error("大会の台帳を更新できませんでした", eventId, error);
   }
@@ -198,7 +203,7 @@ async function handleEvent(
       const result = await event().getConfig();
       if (!result) return notFound();
       // この機能より前に作った大会も、入力ページを開いたときに台帳へ載せる
-      await syncRegistry(env, eventId);
+      await syncRegistry(env, eventId, "register");
       return json(result);
     }
 
@@ -233,6 +238,13 @@ async function handleEvent(
       if (!result) return notFound();
       if (result.ok) await syncRegistry(env, eventId);
       return json(result, result.ok ? 200 : 409);
+    }
+
+    case "GET players": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      const result = await event().players();
+      return result ? json(result) : notFound();
     }
 
     case "GET export": {

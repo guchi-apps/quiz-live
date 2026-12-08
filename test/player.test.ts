@@ -3,6 +3,7 @@ import { choiceSymbols } from "../src/client/common/choices";
 import {
   answerView,
   guessView,
+  outdated,
   parseGuess,
   receiptFromState,
   screenOf,
@@ -44,6 +45,16 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
 }
 
 const pending = { answerId: "a", round: 5, choice: 2 };
+
+describe("版が変わったときの読み込み直し", () => {
+  it("開いた後に版が変わったときだけ読み込み直す", () => {
+    expect(outdated(undefined, playerState({ version: "1.0.0" }))).toBe(false);
+    expect(outdated("1.0.0", playerState({ version: "1.0.0" }))).toBe(false);
+    expect(outdated("1.0.0", playerState({ version: "1.1.0" }))).toBe(true);
+    // 版を送らないサーバーへ戻したときは、そのまま使い続ける
+    expect(outdated("1.0.0", playerState())).toBe(false);
+  });
+});
 
 describe("回答の表示", () => {
   it("押すと送信待ちになり、返事が届くと送信済みになる", () => {

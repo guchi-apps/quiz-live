@@ -16,13 +16,13 @@ import {
   adminStore,
   awaitingHighlight,
   confirmationFor,
+  correctRate,
   isAvailable,
   liveAlert,
   mainAction,
   nextNumber,
   nextTiebreak,
   remaining,
-  STILL_MS,
   tiePanel,
   viewOf,
   type AdminView,
@@ -30,6 +30,7 @@ import {
 } from "./model.js";
 import { writeDraft } from "./editor-model.js";
 import { setupMenu } from "./nav.js";
+import { setupPlayers } from "./players.js";
 
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "待機中",
@@ -217,7 +218,7 @@ async function deleteEvent() {
   const confirmed = await ask(
     {
       title: "大会のデータを削除",
-      body: "設定・参加者・回答・順位をすべて消します。元に戻せません。先にCSVを保存してください。",
+      body: "設定・参加者・回答・順位を消します。大会名・問題数・参加者数は、開催の記録として大会の一覧に残ります。元に戻せません。先にCSVを保存してください。",
       ok: "削除する",
     },
     target,
@@ -273,12 +274,6 @@ function renderTimers() {
     element("time-label").textContent = "残り時間";
     element("time").textContent = question ? "0秒" : "—";
   }
-
-  const ago = question && state?.lastAnswerAgoMs != null ? state.lastAnswerAgoMs + elapsed : null;
-  const still = ago !== null && ago >= STILL_MS;
-  element("ago-box").classList.toggle("still", still);
-  element("ago-label").textContent = still ? "最後の回答から（増えていません）" : "最後の回答から";
-  element("ago").textContent = ago === null ? "—" : `${Math.floor(ago / 1000)}秒`;
 }
 
 /** 同点決勝の出題中・発表中の、対象者と予想値 */
@@ -348,6 +343,10 @@ function renderLive(current: AdminState) {
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
   element("answered-label").textContent = tiebreak ? "回答数 / 対象" : "回答数 / 参加者";
   element("answered").textContent = `${current.answeredCount} / ${targets ?? current.participantCount}`;
+  const rate = correctRate(current);
+  element("rate").replaceChildren(
+    ...(rate ? [`${rate.percent}%`, node("em", "", `${rate.count}人`)] : ["—"]),
+  );
   renderGuesses(current);
 
   const list = element("choices");
@@ -550,11 +549,16 @@ function render() {
   renderTie(state);
   renderRanking(state);
   renderAlert();
+  if (view === "players") players.update(state);
 }
 
 // ---- 画面の切り替え ----
 
 const closeMenu = setupMenu();
+const players = setupPlayers({
+  load: () => api("players"),
+  eventId: () => eventId,
+});
 let view: AdminView = "live";
 
 /** 進行以外の画面でも、締め切りなどの操作が要ることに気付けるようにする */
@@ -568,6 +572,7 @@ function showView() {
   const previous = view;
   view = viewOf(location.hash);
   document.querySelector("#app-view > main")!.toggleAttribute("hidden", view !== "live");
+  element("view-players").hidden = view !== "players";
   element("view-settings").hidden = view !== "settings";
   element("view-results").hidden = view !== "results";
   element("app-view").dataset.view = view;
@@ -579,6 +584,11 @@ function showView() {
   if (previous !== view && location.hash !== "#questions-card") scrollTo(0, 0);
   closeMenu();
   renderAlert();
+  // 開くたびに読み直す
+  if (view === "players" && previous !== view) {
+    players.refresh();
+    if (state) players.update(state);
+  }
 }
 
 /** 別の大会を開くときは、進行の画面から始める */
@@ -652,6 +662,9 @@ function open(id: string) {
   shownList = "";
   shownRanking = "";
   shownTie = "";
+  players.reset();
+  // 参加者の画面のまま別の大会を開いたときも、`showView`が読み直すようにする
+  view = "live";
   // `#`は残す（設定の入力ページから、開く画面を指定して戻るため）
   history.replaceState(null, "", `?event=${id}${location.hash}`);
 
@@ -910,7 +923,13 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") connection?.wake();
 });
 
-const requested = new URLSearchParams(location.search).get("event");
+const query = new URLSearchParams(location.search);
+// 他の画面の「大会を切り替える」「司会用画面の最初へ」は`?switch`で来る。直前の大会へ戻さない
+if (query.has("switch")) {
+  store.clearLastOpened();
+  history.replaceState(null, "", location.pathname);
+}
+const requested = query.get("event");
 // ホーム画面のアイコン（PWA）は大会IDの無い`/admin/`で開くので、最後に開いていた大会へ戻す
 const lastOpened = requested ? null : store.lastOpened();
 if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);

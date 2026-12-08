@@ -67,6 +67,14 @@ export function setImage(question: DraftQuestion, at: number, id: string | null)
   else delete question.images;
 }
 
+/** 全選択肢の画像を外す（「選択肢の画像」を「付けない」にしたとき） */
+export function clearImages(question: DraftQuestion): void {
+  delete question.images;
+}
+
+/** 画像が1枚でも付いているか */
+export const hasImages = (question: DraftQuestion): boolean => Boolean(question.images?.some(Boolean));
+
 export function addChoice(question: DraftQuestion): void {
   question.choices.push("");
   question.images?.push(null);

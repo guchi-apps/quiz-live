@@ -53,6 +53,7 @@
       <nav id="menu" class="menu" aria-label="画面の切り替え">
         <div class="menu-panel">
           <a href="#live" data-view="live">進行<small>出題・締め切り・正解発表</small></a>
+          <a href="#players" data-view="players">参加者<small>回答の正誤・正解率・回答率</small></a>
           <a href="#settings" data-view="settings">問題・設定<small>問題の登録・設定の読み込み・QR</small></a>
           <a href="#results" data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
           <a class="screen-link narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
@@ -93,7 +94,7 @@
           <div id="stats" class="stats">
             <div class="stat"><small id="answered-label">回答数 / 参加者</small><strong id="answered"></strong></div>
             <div class="stat"><small id="time-label"></small><strong id="time"></strong></div>
-            <div class="stat" id="ago-box"><small id="ago-label"></small><strong id="ago"></strong></div>
+            <div class="stat"><small>正解率</small><strong id="rate"></strong></div>
           </div>
           <ol id="choices" class="choices"></ol>
           <p id="note" class="hint"></p>
@@ -149,6 +150,35 @@
           </table>
         </section>
       </main>
+
+      <div id="view-players" class="players-wrap" hidden>
+        <div class="player-stats">
+          <div class="stat"><small>参加者</small><strong id="players-count">—</strong></div>
+          <div class="stat"><small>発表済みの問題</small><strong id="players-revealed">—</strong></div>
+          <div class="stat"><small>全体の正解率</small><strong id="players-correct">—</strong></div>
+          <div class="stat"><small>全体の回答率</small><strong id="players-answered">—</strong></div>
+        </div>
+        <section class="card" aria-labelledby="players-title">
+          <h2 id="players-title">参加者の回答状況</h2>
+          <div class="players-tools">
+            <input type="search" id="players-search" placeholder="名前・チームで絞り込む" aria-label="名前・チームで絞り込む" autocomplete="off" />
+            <select id="players-sort" aria-label="並び順">
+              <option value="rank">順位順</option>
+              <option value="answered">回答率の低い順</option>
+              <option value="joined">登録順</option>
+            </select>
+            <p class="legend"><span class="m o">○</span>正解<span class="m x">×</span>不正解<span class="m n">−</span>未回答（左から出題順）</p>
+          </div>
+          <p id="players-message" class="hint" role="status"></p>
+          <button type="button" id="players-retry" class="btn" hidden>もう一度読み込む</button>
+          <div id="players-table" hidden>
+            <div class="player-row player-head" aria-hidden="true">
+              <span class="p-rank">順位</span><span class="p-name">ニックネーム</span><span class="p-team">チーム</span><span class="p-score">得点</span><span class="p-correct">正解率</span><span class="p-answered">回答率</span><span class="p-marks">問題ごと</span>
+            </div>
+            <ul id="players-list" class="players-list"></ul>
+          </div>
+        </section>
+      </div>
 
       <div id="view-settings" class="page" hidden>
         <section class="card">
