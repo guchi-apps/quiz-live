@@ -4,7 +4,8 @@ name: Preview
 # preview URLが発行されないため、`wrangler preview`を使う。プレビューは本番と別の
 # Durable Objectsの保存先を持ち、PRを閉じると消える。
 #
-# プレビューのURLは誰でも開ける。本番のADMIN_KEYは渡さない。
+# プレビューのURLは誰でも開ける。本番のADMIN_KEYは渡さず、プレビュー専用の値
+# （PREVIEW_ADMIN_KEY）をWorkerのADMIN_KEYとして登録する。
 # フォークからのPRとDependabotのPRはsecretを読めないため対象外。
 
 on:
@@ -52,8 +53,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PREVIEW_ADMIN_KEY: ${{ secrets.PREVIEW_ADMIN_KEY }}
+          SECRETS_FILE: ${{ runner.temp }}/preview-secrets.json
         run: |
-          OUTPUT=$(npx wrangler preview --name "$PREVIEW_NAME" --var "APP_COMMIT_SHA:${HEAD_SHA}" --json)
+          if [ -z "$PREVIEW_ADMIN_KEY" ]; then
+            echo "::error::PREVIEW_ADMIN_KEY がGitHubのsecretに登録されていません"
+            exit 1
+          fi
+          # 値はargvに載せず、JSONファイルで渡す
+          umask 077
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          jq -n '{ADMIN_KEY: env.PREVIEW_ADMIN_KEY}' > "$SECRETS_FILE"
+          OUTPUT=$(npx wrangler preview --name "$PREVIEW_NAME" --var "APP_COMMIT_SHA:${HEAD_SHA}" --secrets-file "$SECRETS_FILE" --json)
           # --json でもJSONの前に案内の行が出ることがあるため、"{" で始まる行以降を読む
           if ! URL=$(printf '%s\n' "$OUTPUT" | sed -n '/^{/,$p' | jq -er '.preview.urls[0]'); then
             printf '%s\n' "$OUTPUT"
