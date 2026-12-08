@@ -514,6 +514,7 @@ export class QuizEvent extends DurableObject<Env> {
       sql.exec("DELETE FROM participants");
       sql.exec("DELETE FROM registrations");
       sql.exec("DELETE FROM recovery_failures");
+      sql.exec("DELETE FROM access_failures");
     }
     this.cache = null;
   }

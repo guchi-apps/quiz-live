@@ -177,6 +177,8 @@ export interface AdminTiebreakQuestion extends TiebreakQuestion {
   asked: boolean;
   /** 結果が順位に反映されている */
   revealed: boolean;
+  /** 順位に反映した順（0始まり。反映していなければ-1）。出し直すと、これより後の結果も取り消す */
+  resultOrder: number;
 }
 
 export interface AdminState extends BaseState {

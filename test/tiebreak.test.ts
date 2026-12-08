@@ -187,6 +187,9 @@ describe("同点決勝の進行", () => {
     expect(
       confirmationFor({ type: "openTiebreak", number: 1 }, await admin("tb-redo"), 0)?.body,
     ).toContain("後に反映した");
+    expect(
+      confirmationFor({ type: "openTiebreak", number: 2 }, await admin("tb-redo"), 0)?.body,
+    ).not.toContain("後に反映した");
 
     // 問題1を出し直すとb・cが残る。問題2は反映から外れる
     await play(1, [[a, 333], [b, 300], [c, 366]]);

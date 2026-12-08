@@ -88,7 +88,8 @@ export function fromConfig(config: EventConfig): Draft {
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
-    revealDelaySeconds: String(config.revealDelaySeconds),
+    // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
+    revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
     questions: rest.questions.map((question) => ({
       ...question,
@@ -101,7 +102,7 @@ export function fromConfig(config: EventConfig): Draft {
       ...question,
       answer: String(question.answer),
       unit: question.unit ?? "",
-      seconds: question.seconds === TIEBREAK_SECONDS ? "" : String(question.seconds),
+      seconds: (question.seconds ?? TIEBREAK_SECONDS) === TIEBREAK_SECONDS ? "" : String(question.seconds),
     })),
   };
 }

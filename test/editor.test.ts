@@ -45,6 +45,20 @@ describe("入力ページの下書き", () => {
     expect(parsed(toInput(draft)).questions.map((question) => question.seconds)).toEqual([30, 20]);
   });
 
+  it("前の版で保存した設定は、無い項目を初期値にする", () => {
+    const saved = parsed(config());
+    const old = structuredClone(saved) as unknown as {
+      revealDelaySeconds?: number;
+      tiebreakQuestions: { seconds?: number }[];
+    };
+    delete old.revealDelaySeconds;
+    for (const question of old.tiebreakQuestions) delete question.seconds;
+    const draft = fromConfig(old as unknown as EventConfig);
+    expect(draft.revealDelaySeconds).toBe("3");
+    expect(draft.tiebreakQuestions[0]?.seconds).toBe("");
+    expect(parsed(toInput(draft))).toEqual(saved);
+  });
+
   it("何も入力していない欄の誤りを、項目の名前で示す", () => {
     const draft = emptyDraft();
     draft.tiebreakQuestions.push({ q: "高さは？", answer: "", unit: "", seconds: "abc" });

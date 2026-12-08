@@ -619,6 +619,10 @@ function showErrors() {
 
 class Refused extends Error {}
 
+function showRejected() {
+  banner("auth", "failed", "キーが違います。入力はこの端末に残っています。", link("司会用画面で入り直す", adminUrl));
+}
+
 async function api(init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
@@ -630,7 +634,7 @@ async function api(init: RequestInit = {}): Promise<Response> {
     });
     if (response.status === 401) {
       store.rejectKeyFor(eventId);
-      banner("auth", "failed", "キーが違います。入力はこの端末に残っています。", link("司会用画面で入り直す", adminUrl));
+      showRejected();
       throw new Refused("キーが違います");
     }
     return response;
@@ -703,6 +707,7 @@ async function save() {
     justSaved = true;
     banner("draft", null);
     banner("offline", null);
+    banner("auth", null);
     banner("saved", "info", "保存しました。", link("司会用画面で出題する", adminUrl));
   } catch (error) {
     toast(error instanceof Refused ? error.message : "通信できませんでした。入力は残っています。もう一度保存してください", true);
@@ -727,6 +732,13 @@ function watchLive() {
       const text = liveAlert(state as AdminState);
       element("live-alert").hidden = text === null;
       element("live-alert").querySelector("span")!.textContent = text ?? "";
+    },
+    // 保存したキーは消さない。同じキーで開いている司会用画面のタブも消すので、
+    // 二重に消すと別に保存した管理キーまで失う
+    onUnauthorized: () => {
+      element("live-alert").hidden = true;
+      showRejected();
+      toast("アクセスキーが変わりました。司会用画面で入り直してください", true);
     },
   });
   addEventListener("online", () => connection.wake());
