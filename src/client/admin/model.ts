@@ -160,7 +160,7 @@ export function confirmationFor(
         title: `数値予想問題${question.number}を出し直す`,
         body: `この問題の予想と順位への反映を消して、もう一度出題します。${
           question.revealed &&
-          state.tiebreakQuestions.some((item) => item.revealed && item.number !== question.number)
+          state.tiebreakQuestions.some((item) => item.resultOrder > question.resultOrder)
             ? "この問題より後に反映した同点決勝の結果も取り消します。"
             : ""
         }`,
