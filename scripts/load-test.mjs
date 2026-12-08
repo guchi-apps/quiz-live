@@ -7,7 +7,7 @@
  *
  * 端末の動き（再接続・切断中の状態確認・回答の送り直し）は、参加者画面と同じ
  * `connect()`（`public/build/` の出力）をそのまま使う。
- * 毎回新しい大会を作り、終わったら大会のデータを削除する。
+ * 毎回新しい大会を作り、終わったら（途中で失敗しても）大会のデータを削除する。
  */
 import { parseArgs } from "node:util";
 import { connect } from "../public/build/client/common/connection.js";
@@ -340,9 +340,28 @@ const parseCsv = (csv) =>
     .split("\r\n")
     .map((line) => line.split(","));
 
+async function deleteEvent(eventId) {
+  try {
+    await api(`/api/events/${eventId}/data`, { method: "DELETE", admin: true });
+    console.log("大会のデータを削除しました");
+  } catch (error) {
+    // ここで投げると、試験が失敗した元の原因が隠れる
+    console.error(`大会 ${eventId} のデータを削除できませんでした: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
-  const startedAt = new Date();
   const { eventId } = await api("/api/events", { method: "POST", admin: true, kind: "events" });
+  try {
+    await run(eventId);
+  } finally {
+    if (!values.keep) await deleteEvent(eventId);
+  }
+}
+
+async function run(eventId) {
+  const startedAt = new Date();
   console.log(`大会ID: ${eventId} / ${baseUrl}`);
   console.log(`端末 ${PLAYERS}台 × ${QUESTIONS}問、各問で ${DROP_RATE * 100}% の回線を切る`);
 
@@ -368,13 +387,16 @@ async function main() {
   const failures = [];
   try {
     // 受付開始の数十秒に、ばらけて登録する
-    await Promise.all(
+    const registrations = await Promise.allSettled(
       devices.map(async (device, index) => {
         await sleep((index / PLAYERS) * 20_000);
         await device.register(eventId);
         device.open(eventId);
       }),
     );
+    // 全員の登録が終わってから失敗にする。残った登録が、後片付けの後に接続を開かないように
+    const rejected = registrations.find((result) => result.status === "rejected");
+    if (rejected) throw rejected.reason;
     if (!(await waitFor(() => devices.every((device) => device.state?.me), 30_000))) {
       throw new Error("接続できない端末があります");
     }
@@ -479,11 +501,6 @@ async function main() {
   console.log(`Workersのリクエスト（HTTP＋接続）: ${usage.http + usage.sockets} 件`);
   console.log(`Durable Objectsのリクエスト換算（アラームを除く）: ${durable} 件`);
   console.log(`スクリーン・司会が受け取ったメッセージ: ${watchers.map((item) => item.messages).join("・")}`);
-
-  if (!values.keep) {
-    await api(`/api/events/${eventId}/data`, { method: "DELETE", admin: true });
-    console.log("大会のデータを削除しました");
-  }
 
   if (failures.length > 0) {
     console.error(`\n失敗:\n- ${failures.join("\n- ")}`);

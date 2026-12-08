@@ -115,7 +115,7 @@ QUIZ_ADMIN_KEY="$(op read op://apps/quiz-live/preview-admin-key)" \
   node scripts/load-test.mjs --url <プレビューのURL>
 ```
 
-- 200台×20問で6〜7分。毎回新しい大会を作り、終わると大会のデータを削除する（残すときは `--keep`）
+- 200台×20問で6〜7分。毎回新しい大会を作り、終わると（途中で失敗しても）大会のデータを削除する（残すときは `--keep`）
 - 各問で20%の端末の回線を切る。10%は二重送信する（同じ回答を2回／違う選択肢を押し直し）
 - `--players`・`--questions`・`--seconds`・`--grace`・`--drop`・`--duplicate` で変えられる
 - 取りこぼしがあると終了コード1になる
