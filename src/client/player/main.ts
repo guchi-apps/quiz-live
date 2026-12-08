@@ -58,6 +58,7 @@ function start({ eventId, teamCode }: JoinUrl) {
   let recovering = false;
   let showingCode = false;
   let connected = false;
+  let missing = false;
   /** 制限時間が終わる時刻（`performance.now()`基準） */
   let limitAt = 0;
   let ticker: ReturnType<typeof setInterval> | undefined;
@@ -82,6 +83,7 @@ function start({ eventId, teamCode }: JoinUrl) {
         showingCode,
         holdingReveal: performance.now() < revealAt,
         connected,
+        missing,
         pending: connection?.pendingAnswer ?? null,
         receipt,
         remainingMs: remainingMs(),
@@ -165,6 +167,12 @@ function start({ eventId, teamCode }: JoinUrl) {
         if (status !== "connecting") render();
       },
       onState: (next) => onState(next as PlayerState),
+      onNotFound: () => {
+        missing = true;
+        connected = false;
+        clearInterval(ticker);
+        render();
+      },
       onAnswer: (result) => {
         if (result.status !== "unknown") receipt = result;
         render();

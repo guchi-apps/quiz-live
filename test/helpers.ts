@@ -30,7 +30,12 @@ export const config = (overrides: Record<string, unknown> = {}) => ({
 
 export const stubOf = (eventId: string) => env.QUIZ_EVENT.getByName(eventId);
 
-export function upload(eventId: string, body: unknown) {
+/** 決まったIDの大会を作成済みにする（画面からの作成はIDがランダム） */
+export const create = (eventId: string) => stubOf(eventId).create();
+
+/** 大会を作成して（作成済みならそのまま）、設定を読み込む。 */
+export async function upload(eventId: string, body: unknown) {
+  await create(eventId);
   return request(`/api/events/${eventId}/config`, {
     method: "PUT",
     headers: adminHeaders,

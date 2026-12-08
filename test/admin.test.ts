@@ -12,6 +12,7 @@ import { buildCsv } from "../src/server/export";
 import type { AdminState, PlayerState } from "../src/shared/protocol";
 import { parseConfig } from "../src/shared/config";
 import {
+  create,
   ADMIN_KEY,
   answer,
   config,
@@ -89,6 +90,7 @@ describe("結果の書き出し", () => {
   });
 
   it("設定が無ければ書き出せない", async () => {
+    await create("adm-empty");
     expect((await admin("/api/events/adm-empty/export?kind=ranking")).status).toBe(409);
   });
 });
@@ -207,6 +209,7 @@ describe("司会用画面の判定", () => {
     expect(posterPages(await adminState("adm-solo"), "https://q.example", "adm-solo")).toMatchObject([
       { heading: "テスト大会", url: "https://q.example/e/adm-solo" },
     ]);
+    await create("adm-none");
     expect(posterPages(await adminState("adm-none"), "https://q.example", "adm-none")).toEqual([]);
 
     expect(textColorOn("#ffee00")).toBe("#000000");

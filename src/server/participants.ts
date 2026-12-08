@@ -2,6 +2,7 @@
 import type { EventConfig } from "../shared/config";
 import { RECOVERY_CODE_LENGTH } from "../shared/identity";
 import type { JoinResult } from "../shared/protocol";
+import { sha256 } from "./auth";
 
 const NICKNAME_MAX = 16;
 const RECOVERY_CODES = 10 ** RECOVERY_CODE_LENGTH;
@@ -28,11 +29,6 @@ export function normalizeRecoveryCode(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const code = value.normalize("NFKC").trim();
   return code.length === RECOVERY_CODE_LENGTH && /^\d+$/.test(code) ? code : null;
-}
-
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const recoveryHash = (nickname: string, code: string) => sha256(`recovery:${nickname}\n${code}`);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isAdminKey } from "../src/server/auth";
 import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
 import {
+  create,
   answer,
   command,
   config,
@@ -64,6 +65,7 @@ describe("進行の状態", () => {
   });
 
   it("順番を飛ばす操作は断る", async () => {
+    await create("flow-error");
     expect((await command("flow-error", { type: "open" })).status).toBe(409);
     await setup("flow-error");
     expect((await command("flow-error", { type: "reveal" })).status).toBe(409);
@@ -229,6 +231,7 @@ describe("回答の受付", () => {
 
 describe("設定の読み込みと管理キー", () => {
   it("管理キーがなければ使えない", async () => {
+    await create("auth");
     const headers = { Authorization: "Bearer wrong" };
     for (const [path, method] of [
       ["config", "PUT"],

@@ -18,24 +18,27 @@ npm ci
 npm run dev
 ```
 
-- 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
-- 参加者の画面は、下のサンプル設定（チーム戦）を読み込んでから `http://localhost:8787/e/demo/t/red-7k2` を
-  開くと登録できる。個人戦の設定では `http://localhost:8787/e/demo`
-- スクリーン（プロジェクター）の画面は `http://localhost:8787/screen/?event=demo`。**F** で全画面。
+- 管理キーは、`.dev.vars.example` を `.dev.vars` にコピーして値を入れる（大会の作成と司会の操作に要る）
+- 起動したら `http://localhost:8787/admin/` で「新しい大会を作る」を押す。大会IDが決まり、司会用画面が開く。
+  作成していない大会IDは使えない
+- `http://localhost:8787/?event=<大会ID>` で「接続しました」と出れば疎通している
+- 参加者の画面は、下のサンプル設定（チーム戦）を読み込んでから `http://localhost:8787/e/<大会ID>/t/red-7k2` を
+  開くと登録できる。個人戦の設定では `http://localhost:8787/e/<大会ID>`
+- スクリーン（プロジェクター）の画面は `http://localhost:8787/screen/?event=<大会ID>`。**F** で全画面。
   架空のデータで全状態を見るには `http://localhost:8787/screen/sample`
 - 参加者画面の全状態は `http://localhost:8787/player/sample` で、設定を読み込まずに確認できる（架空データ）
 - 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる
-- 管理キーを使う機能を試すときは `.dev.vars.example` を `.dev.vars` にコピーして値を入れる
 
-司会の操作は `http://localhost:8787/admin/?event=demo` で行う（管理キーは `.dev.vars` の値）。
-設定ファイルは画面の「大会の管理」から読み込む。コマンドで操作する場合は次のとおり。
+設定ファイルは司会用画面の「大会の管理」から読み込む。コマンドで操作する場合は次のとおり
+（1つ目の応答の `eventId` を `<大会ID>` に入れる）。
 
 ```bash
-curl -X PUT http://localhost:8787/api/events/demo/config \
+curl -X POST http://localhost:8787/api/events -H 'Authorization: Bearer <管理キー>'
+curl -X PUT http://localhost:8787/api/events/<大会ID>/config \
   -H 'Authorization: Bearer <管理キー>' --data-binary @events/sample.json
-curl -X POST http://localhost:8787/api/events/demo/commands \
+curl -X POST http://localhost:8787/api/events/<大会ID>/commands \
   -H 'Authorization: Bearer <管理キー>' --data '{"type":"open"}'
 ```
 
@@ -43,7 +46,9 @@ curl -X POST http://localhost:8787/api/events/demo/commands \
 
 URLは公開URLに続けて書く。
 
-1. 司会用画面 `/admin/?event=<大会ID>` に管理キーでログインし、「大会の管理」から本番の設定ファイルを読み込む
+1. 司会用画面 `/admin/` に管理キーを入れて「新しい大会を作る」を押し、アクセスキーを決めて、
+   本番の設定ファイルを読み込む。別の端末や司会を手伝う人は、大会IDとアクセスキーを入力して開く
+   （忘れたときは管理キーで開き、「大会の管理」で決め直す）
 2. 「QRポスター」を開いて印刷し（A4縦・余白なし・背景の色を印刷）、会場に貼る
 3. 本番は黄色の大きなボタンを順に押す（出題 → 締め切り → 正解発表 → …）
 4. 全問の発表後に「同点決勝が必要です」と出たら、その枠から数値予想問題を出し、締め切り → 正解発表
@@ -75,7 +80,7 @@ npm run build:ci    # wrangler deploy --dry-run
 
 APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 
-大会IDは英小文字・数字・ハイフンの1〜32文字。
+大会IDは作成のときに自動で決まる（6文字）。手で決めて使い始めることはできない。
 
 ## ブランチとリリース
 

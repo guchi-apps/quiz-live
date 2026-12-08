@@ -35,9 +35,9 @@ export function joinUrl(origin: string, eventId: string, teamCode: string | null
   return teamCode === null ? base : `${base}/t/${teamCode}`;
 }
 
-/** `?event=<大会ID>`。指定が無ければ`demo`、使えない文字があれば`null` */
+/** `?event=<大会ID>`。指定が無いか、使えない文字があれば`null` */
 export function parseEventId(search: string): string | null {
-  const value = new URLSearchParams(search).get("event") ?? "demo";
+  const value = new URLSearchParams(search).get("event") ?? "";
   return /^[a-z0-9][a-z0-9-]{0,31}$/.test(value) ? value : null;
 }
 

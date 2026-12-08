@@ -33,7 +33,7 @@ describe("スクリーン画面の計算", () => {
   it("参加URLと大会IDを組み立てる", () => {
     expect(joinUrl("https://example.com", "demo", null)).toBe("https://example.com/e/demo");
     expect(joinUrl("https://example.com", "demo", "red")).toBe("https://example.com/e/demo/t/red");
-    expect(parseEventId("")).toBe("demo");
+    expect(parseEventId("")).toBeNull();
     expect(parseEventId("?event=party-1")).toBe("party-1");
     expect(parseEventId("?event=../x")).toBeNull();
   });
