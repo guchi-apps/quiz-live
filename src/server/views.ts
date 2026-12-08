@@ -432,6 +432,7 @@ export function buildState(
     connections: snapshot.connections,
     answeredCount,
     resumable: !!progress.paused,
+    revealHighlight: config?.revealHighlight ?? "auto",
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,

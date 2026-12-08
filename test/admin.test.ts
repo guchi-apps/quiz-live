@@ -155,7 +155,8 @@ describe("司会用画面の判定", () => {
     await run("adm-flow", { type: "open" });
     expect(await label()).toBe("締め切る");
     await run("adm-flow", { type: "close" });
-    expect(await label()).toBe("正解発表");
+    expect(await label()).toBe("回答人数を確認");
+    expect(mainAction(await adminState("adm-flow"))?.sub).toBe("スクリーンに人数が出て、続けて正解が光ります");
     await run("adm-flow", { type: "reveal" }, { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await label()).toBe("最終ランキングを出す");
     await run("adm-flow", { type: "ranking" });
@@ -238,7 +239,12 @@ describe("司会用画面の判定", () => {
   it("司会の操作で強調する大会は、正解発表の後に「正解を出す」を押す", async () => {
     await setup("adm-manual", { revealHighlight: "manual" });
     const label = async () => mainAction(await adminState("adm-manual"))?.label ?? null;
-    await run("adm-manual", { type: "open" }, { type: "close" }, { type: "reveal" });
+    await run("adm-manual", { type: "open" }, { type: "close" });
+    expect(mainAction(await adminState("adm-manual"))).toMatchObject({
+      label: "回答人数を確認",
+      sub: "スクリーンに人数が出ます（正解はまだ出ません）",
+    });
+    await run("adm-manual", { type: "reveal" });
     expect(await label()).toBe("正解を出す");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(true);
     await run("adm-manual", { type: "highlight" });
