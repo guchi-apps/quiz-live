@@ -2,7 +2,7 @@
  * 参加者画面の確認ページ（`/player/sample`）。サーバーにつながず、固定の架空データで
  * 全部の状態を出す。画面の要素と見た目は、本物の`/player/`のHTMLを読み込んで使う。
  */
-import type { PlayerState, QuestionView } from "../../shared/protocol.js";
+import type { PlayerState, QuestionView, TiebreakView } from "../../shared/protocol.js";
 import { element, render, type Model } from "./view.js";
 
 const question: QuestionView = {
@@ -30,7 +30,8 @@ const base: PlayerState = {
   question: null,
   reveal: null,
   ranking: null,
-  me: { nickname: "たろう", team, answer: null, standing: null },
+  tiebreak: null,
+  me: { nickname: "たろう", team, answer: null, tiebreak: null, standing: null },
   teams: [],
 };
 
@@ -54,6 +55,31 @@ const entry = (rank: number, nickname: string, correct: number) => ({
   teamName: null,
   score: correct,
   correct,
+});
+
+const tiebreak: TiebreakView = {
+  round: 1,
+  number: 1,
+  text: "東京タワーの高さは何m？",
+  unit: "m",
+  seconds: 30,
+  allowChange: false,
+  remainingMs: 18_000,
+  graceRemainingMs: 10_000,
+  groups: [{ rank: 1, count: 2 }],
+  result: null,
+};
+const guessing = (value: number | null): PlayerState => ({
+  ...base,
+  phase: "question",
+  tiebreak,
+  me: { ...base.me!, tiebreak: { value } },
+});
+const guessEntry = (rank: number, nickname: string, value: number | null) => ({
+  rank,
+  nickname,
+  teamName: team.name,
+  value,
 });
 
 const model: Model = {
@@ -131,6 +157,42 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["correct", "正解発表：正解", { state: revealed(1) }],
   ["wrong", "正解発表：不正解", { state: revealed(2) }],
   ["unanswered", "正解発表：未回答", { state: revealed(null) }],
+  ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
+  ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
+  [
+    "tiebreak-spectator",
+    "同点決勝：対象外",
+    { state: { ...guessing(null), me: me(null) } },
+  ],
+  [
+    "tiebreak-result",
+    "同点決勝：結果",
+    {
+      state: {
+        ...guessing(330),
+        phase: "reveal",
+        me: {
+          ...base.me!,
+          tiebreak: { value: 330 },
+          standing: { rank: 1, total: 187, score: 18, correct: 17 },
+        },
+        tiebreak: {
+          ...tiebreak,
+          result: {
+            answer: 333,
+            highlightInMs: 0,
+            groups: [
+              {
+                rank: 1,
+                count: 2,
+                entries: [guessEntry(1, "たろう", 330), guessEntry(2, "はなこ", 350)],
+              },
+            ],
+          },
+        },
+      },
+    },
+  ],
   [
     "ranking",
     "ランキング",

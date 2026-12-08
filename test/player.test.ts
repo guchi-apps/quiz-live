@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { choiceSymbols } from "../src/client/common/choices";
 import {
   answerView,
+  guessView,
+  parseGuess,
   receiptFromState,
   screenOf,
   verdict,
@@ -32,7 +34,8 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
     },
     reveal: null,
     ranking: null,
-    me: { nickname: "たろう", team: null, answer, standing: null },
+    tiebreak: null,
+    me: { nickname: "たろう", team: null, answer, tiebreak: null, standing: null },
     teams: [],
     ...overrides,
   } satisfies PlayerState;
@@ -172,5 +175,54 @@ describe("参加者へ送るチーム一覧", () => {
     ];
     expect((await upload("player-teams", config({ mode: "team", teams }))).status).toBe(200);
     expect((await state<PlayerState>("player-teams", "player")).teams).toEqual(teams);
+  });
+});
+
+describe("同点決勝", () => {
+  const tiebreak = {
+    round: 7,
+    number: 1,
+    text: "高さは？",
+    unit: "m",
+    seconds: 30,
+    allowChange: false,
+    remainingMs: 10_000,
+    graceRemainingMs: 10_000,
+    groups: [{ rank: 1, count: 2 }],
+    result: null,
+  };
+  const guessing = (me: { value: number | null } | null) =>
+    playerState({
+      question: null,
+      tiebreak,
+      me: { nickname: "たろう", team: null, answer: null, tiebreak: me, standing: null },
+    });
+
+  it("対象者だけが入力でき、送った後は押せない", () => {
+    expect(guessView(guessing({ value: null }), null, null, 5000).canAnswer).toBe(true);
+    expect(guessView(guessing(null), null, null, 5000).canAnswer).toBe(false);
+    expect(guessView(guessing({ value: null }), null, null, 0).canAnswer).toBe(false);
+    const pending = { answerId: "a", round: 7, value: 330 };
+    expect(guessView(guessing({ value: null }), pending, null, 5000)).toEqual({
+      value: 330,
+      delivery: "sending",
+      canAnswer: false,
+    });
+    const receipt = receiptFromState(guessing({ value: 0 }), null);
+    expect(guessView(guessing({ value: null }), null, receipt, 5000)).toMatchObject({
+      value: 0,
+      delivery: "sent",
+    });
+  });
+
+  it("全角や桁区切りも数値にする", () => {
+    expect(["３３３", "1,234.5", " -3 ", "0"].map(parseGuess)).toEqual([333, 1234.5, -3, 0]);
+    expect(["", "abc", "1e3", "3m", "10000000000"].map(parseGuess)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });

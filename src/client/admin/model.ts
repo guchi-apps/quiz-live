@@ -1,5 +1,10 @@
 /** 司会用画面の判定。テストできるようにDOMに触れない。 */
-import type { AdminCommand, AdminState, QuestionView } from "../../shared/protocol.js";
+import type {
+  AdminCommand,
+  AdminState,
+  AdminTiebreakQuestion,
+  QuestionView,
+} from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
 
 /** 回答がこの時間増えなければ、締め切ってよい目安として強調する */
@@ -42,7 +47,10 @@ export function mainAction(state: AdminState): MainAction | null {
         open ?? {
           command: { type: "ranking" },
           label: "最終ランキングを出す",
-          sub: "全問を出題しました",
+          sub:
+            state.ties.length > 0 && nextTiebreak(state)
+              ? "同点決勝が必要な順位が残っています"
+              : "全問を出題しました",
         }
       );
     case "ranking":
@@ -50,10 +58,45 @@ export function mainAction(state: AdminState): MainAction | null {
   }
 }
 
+/** まだ出していない数値予想問題（番号の決め方はサーバーの`openTiebreak`と同じ） */
+export function nextTiebreak(state: AdminState): AdminTiebreakQuestion | null {
+  const asked = state.tiebreakQuestions.filter((q) => q.asked).map((q) => q.number);
+  return state.tiebreakQuestions[Math.max(0, ...asked)] ?? null;
+}
+
+export interface TiePanel {
+  /** 全問の発表が済み、今が同点決勝を出す時 */
+  urgent: boolean;
+  title: string;
+  note: string;
+}
+
+/** 同点決勝の案内。出すものが無ければ`null` */
+export function tiePanel(state: AdminState): TiePanel | null {
+  // 出題中の同点決勝は、今の問題の欄に出す
+  if (state.tiebreak && state.phase !== "reveal") return null;
+  const asked = state.tiebreakQuestions.some((question) => question.asked);
+  if (state.ties.length === 0) {
+    return asked ? { urgent: false, title: "同点はありません", note: "" } : null;
+  }
+  const urgent = state.ranking.final;
+  return {
+    urgent,
+    title: urgent ? "同点決勝が必要です" : "いまの同点",
+    note:
+      state.tiebreakQuestions.length === 0
+        ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"
+        : urgent
+          ? ""
+          : "同点決勝は、ふつう全問の正解発表の後に出します。",
+  };
+}
+
 /** その状態で使える操作か（サーバーが断る操作は押せないようにする） */
 export function isAvailable(type: AdminCommand["type"], state: AdminState): boolean {
   switch (type) {
     case "open":
+    case "openTiebreak":
       return state.configured && state.phase !== "question";
     case "close":
       return state.phase === "question";
@@ -95,7 +138,21 @@ export function confirmationFor(
       if (!question?.asked) return null;
       return {
         title: `第${question.number}問を出し直す`,
-        body: `この問題の回答 ${question.answeredCount}件を消して、もう一度出題します。`,
+        body: `この問題の回答 ${question.answeredCount}件を消して、もう一度出題します。${
+          question.revealed && state.tiebreakQuestions.some((item) => item.revealed)
+            ? "得点が変わるため、同点決勝の結果も取り消します。"
+            : ""
+        }`,
+        ok: "出し直す",
+      };
+    }
+    case "openTiebreak": {
+      const question =
+        command.number === undefined ? null : state.tiebreakQuestions[command.number - 1];
+      if (!question?.asked) return null;
+      return {
+        title: `数値予想問題${question.number}を出し直す`,
+        body: "この問題の予想と順位への反映を消して、もう一度出題します。",
         ok: "出し直す",
       };
     }
@@ -121,7 +178,10 @@ export function confirmationFor(
 }
 
 /** 状態を受け取ってから`elapsedMs`経った時点の、制限時間と猶予時間の残り */
-export function remaining(question: QuestionView, elapsedMs: number) {
+export function remaining(
+  question: Pick<QuestionView, "remainingMs" | "graceRemainingMs">,
+  elapsedMs: number,
+) {
   const over = Math.max(0, elapsedMs - question.remainingMs);
   return {
     limitMs: Math.max(0, question.remainingMs - elapsedMs),

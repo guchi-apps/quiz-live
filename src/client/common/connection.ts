@@ -73,6 +73,8 @@ const DEFAULT_TIMING: Timing = {
 export interface ConnectionOptions {
   eventId: string;
   role: Role;
+  /** スクリーンのみ。司会画面の小窓として接続する（接続中のスクリーンに数えない） */
+  preview?: boolean;
   /** `location.origin` */
   baseUrl: string;
   onState: (state: EventState) => void;
@@ -97,6 +99,8 @@ export interface Connection {
   readonly pendingAnswer: AnswerInput | null;
   /** 回答を送る。返事が来るまで送り直し、前の返事待ちは置き換える */
   answer(round: number, choice: number): AnswerInput;
+  /** 同点決勝の予想値を送る。送り直しは`answer`と同じ */
+  guess(round: number, value: number): AnswerInput;
   /**
    * 状態を取り直す。参加者IDを変えるときには使わず、`close()`して作り直す
    * （前のIDに向けた配信が後から届く）
@@ -275,7 +279,7 @@ export function connect(options: ConnectionOptions): Connection {
 
   function openSocket() {
     clearTimeout(reconnectTimer);
-    const url = `${apiUrl.replace(/^http/, "ws")}/ws?role=${role}`;
+    const url = `${apiUrl.replace(/^http/, "ws")}/ws?role=${role}${options.preview ? "&preview=1" : ""}`;
     let created: SocketLike;
     try {
       created = createSocket(url);
@@ -338,6 +342,13 @@ export function connect(options: ConnectionOptions): Connection {
     }
   }
 
+  function submit(content: { round: number } & ({ choice: number } | { value: number })) {
+    const answer = { answerId: newAnswerId(), ...content };
+    setPending(answer);
+    flush();
+    return answer;
+  }
+
   onStatus?.("connecting");
   openSocket();
 
@@ -346,10 +357,10 @@ export function connect(options: ConnectionOptions): Connection {
       return pending;
     },
     answer(round, choice) {
-      const answer = { answerId: newAnswerId(), round, choice };
-      setPending(answer);
-      flush();
-      return answer;
+      return submit({ round, choice });
+    },
+    guess(round, value) {
+      return submit({ round, value });
     },
     refresh() {
       if (open) sendGreeting();

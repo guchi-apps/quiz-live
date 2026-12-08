@@ -9,10 +9,13 @@ import { choiceSymbols } from "../common/choices.js";
 import {
   formatScore,
   joinUrl,
+  TEAMS_PER_PAGE,
   paginate,
   RANKING_ROWS,
   revealStats,
   teamQrLayout,
+  tiebreakColumns,
+  tiebreakTargets,
   TIMER_LAMPS,
   timerView,
 } from "./logic.js";
@@ -28,7 +31,7 @@ declare const qrcode: (
   isDark(row: number, column: number): boolean;
 };
 
-/** ランキングが1画面に入らないときに、次の組へ切り替える間隔 */
+/** ランキングやチームのQRコードが1画面に入らないときに、次の組へ切り替える間隔 */
 const RANKING_PAGE_MS = 8000;
 
 type Child = Node | string | null;
@@ -188,29 +191,51 @@ export function createScreen(
     const layout = teamQrLayout(state.teams.length);
     const grid = h("div", "teams");
     grid.style.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
-    for (const team of state.teams) {
+    const cards = state.teams.map((team) => {
       const url = joinUrl(origin, eventId, team.code);
       const card = h(
         "div",
         "team",
         fitted("team-name", team.name, 20),
         qrCode(url, layout.size),
-        layout.showUrl ? h("p", "team-url", url.replace(/^https?:\/\//, "")) : null,
+        h("p", "team-url", url.replace(/^https?:\/\//, "")),
       );
       card.style.borderColor = team.color;
-      grid.append(card);
+      return card;
+    });
+    const pages = paginate(cards, TEAMS_PER_PAGE);
+    const pageNumber = h("p", "team-page");
+    let page = 0;
+    const show = () => {
+      grid.replaceChildren(...(pages[page] ?? []));
+      pageNumber.textContent = `${page + 1} / ${pages.length}`;
+    };
+    show();
+    if (pages.length > 1) {
+      intervals.push(
+        setInterval(() => {
+          page = (page + 1) % pages.length;
+          show();
+          // 表示していない間は大きさを測れないので、出すたびに合わせる
+          fitText(grid);
+        }, RANKING_PAGE_MS),
+      );
     }
     return [
       fitted("title small", state.title, 40),
-      h("div", "team-lead", h("p", "lead", "自分のチームのQRコードを読み取って参加"), counter),
+      h(
+        "div",
+        "team-lead",
+        h("p", "lead", "自分のチームのQRコードを読み取って参加"),
+        counter,
+        pages.length > 1 ? pageNumber : null,
+      ),
       grid,
     ];
   }
 
-  function question(state: ScreenState) {
-    const view = state.question!;
-    const { symbols, marksOnly } = choiceSymbols(view.choices);
-
+  /** 残り時間の電飾。`sync`には、届いた状態の「残り」を渡す */
+  function clock(seconds: number) {
     const lamps = Array.from({ length: TIMER_LAMPS }, (_, index) => {
       const lamp = h("i");
       lamp.style.setProperty("--angle", `${(360 / TIMER_LAMPS) * index}deg`);
@@ -221,30 +246,43 @@ export function createScreen(
     const closing = h("p", "closing", "まもなく締め切ります");
     let deadline = 0;
     const tick = () => {
-      const { number: left, lit, low } = timerView(deadline - performance.now(), view.seconds);
+      const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
       number.textContent = String(left);
       timer.classList.toggle("low", low);
       closing.classList.toggle("shown", left === 0);
       lamps.forEach((lamp, index) => lamp.classList.toggle("on", index < lit));
     };
 
+    intervals.push(setInterval(tick, 100));
+    return {
+      element: h("div", "clock", timer, closing),
+      // 届いた「残り」で合わせ直す（端末の時計には頼らない）
+      sync(remainingMs: number) {
+        deadline = performance.now() + remainingMs;
+        tick();
+      },
+    };
+  }
+
+  function question(state: ScreenState) {
+    const view = state.question!;
+    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const timer = clock(view.seconds);
+
     const answered = h("b");
     const total = h("span");
     const bar = h("i");
     update = (next) => {
-      // 届いた「残り」で合わせ直す（端末の時計には頼らない）
-      deadline = performance.now() + (next.question?.remainingMs ?? 0);
-      tick();
+      timer.sync(next.question?.remainingMs ?? 0);
       answered.textContent = String(next.answeredCount);
       total.textContent = `／ ${next.participantCount}人`;
       const ratio = next.answeredCount / Math.max(1, next.participantCount);
       bar.style.width = `${Math.min(100, ratio * 100)}%`;
     };
-    intervals.push(setInterval(tick, 100));
 
     return [
       header(state),
-      h("div", "ask", fitted("question", view.text, 40), h("div", "clock", timer, closing)),
+      h("div", "ask", fitted("question", view.text, 40), timer.element),
       h(
         "div",
         marksOnly ? "choices marks" : "choices",
@@ -398,6 +436,110 @@ export function createScreen(
     return [heading, boards];
   }
 
+  function tiebreakHeader(label: string, note: string, state: ScreenState) {
+    return h(
+      "header",
+      "head",
+      h("span", "no", label),
+      h("span", "", note),
+      h("span", "event", state.title),
+    );
+  }
+
+  /** 同点決勝の出題中と締め切り */
+  function tiebreakAsking(state: ScreenState) {
+    const view = state.tiebreak!;
+    const targets = view.groups.reduce((sum, group) => sum + group.count, 0);
+    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups)}`, state);
+    const answered = h("b");
+    const progress = h("p", "count", "回答", answered, `／ ${targets}人`);
+
+    if (state.phase === "closed") {
+      update = (next) => {
+        answered.textContent = String(next.answeredCount);
+      };
+      return [head, h("div", "center", h("p", "stamp", "締め切り！"), progress)];
+    }
+
+    const timer = clock(view.seconds);
+    update = (next) => {
+      timer.sync(next.tiebreak?.remainingMs ?? 0);
+      answered.textContent = String(next.answeredCount);
+    };
+    return [
+      head,
+      h("div", "ask", fitted("question", view.text, 40), timer.element),
+      h("footer", "tb-footer", h("p", "", "数値で予想してください。正解に近い順に順位が決まります"), progress),
+    ];
+  }
+
+  /** 正解と各人の予想値を、近い順に1行ずつ出す */
+  function tiebreakReveal(state: ScreenState) {
+    const view = state.tiebreak!;
+    const { answer, groups, highlightInMs } = view.result!;
+    const unit = view.unit ?? "";
+    const format = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 6 });
+
+    const columns = tiebreakColumns(groups).map((column) =>
+      h(
+        "section",
+        "board",
+        h("h2", "", `${column.rank}位決定`),
+        h(
+          "ol",
+          "",
+          ...column.entries.map((entry, index) => {
+            const diff =
+              entry.value === null ? null : Math.round(Math.abs(entry.value - answer) * 1e6) / 1e6;
+            // 組で一番上の順位を目立たせる
+            const best = entry.value !== null && entry.rank === column.rank;
+            const row = h(
+              "li",
+              best ? "row first" : "row",
+              h("span", "rank", `${entry.rank}位`),
+              h("span", "name", entry.nickname),
+              h("span", "score", entry.value === null ? "—" : `${format(entry.value)}${unit}`),
+              h("span", "diff", diff === null ? "未回答" : `差 ${format(diff)}`),
+            );
+            row.style.animationDelay = `${index * 0.8}s`;
+            return row;
+          }),
+        ),
+        column.others > 0 ? h("p", "others", `ほか${column.others}人`) : null,
+      ),
+    );
+
+    const boards = h("div", columns.length === 1 ? "boards single" : "boards");
+    const pages = paginate(columns, 2);
+    let page = 0;
+    const show = () => boards.replaceChildren(...(pages[page] ?? []));
+    const root = h(
+      "div",
+      "tb-result",
+      fitted("tb-question", view.text, 28),
+      h("p", "tb-answer", "正解", h("b", "", format(answer)), unit),
+      boards,
+    );
+
+    const open = () => {
+      root.classList.add("answered");
+      show();
+      if (pages.length > 1) {
+        intervals.push(
+          setInterval(() => {
+            page = (page + 1) % pages.length;
+            show();
+          }, RANKING_PAGE_MS),
+        );
+      }
+    };
+    update = () => {};
+    // 開き直した・つなぎ直したときは、残りの分だけ待つ
+    if (highlightInMs > 0) timers.push(setTimeout(open, highlightInMs));
+    else open();
+    return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups), state), root];
+  }
+
   /** この値が変わったときだけ画面を組み直す */
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
@@ -414,7 +556,7 @@ export function createScreen(
         return JSON.stringify(["ranking", state.ranking]);
       default:
         // 出し直し・リセットのたびに`round`が変わる
-        return `${state.phase}:${state.question?.round}`;
+        return `${state.phase}:${state.question?.round ?? state.tiebreak?.round}`;
     }
   }
 
@@ -436,7 +578,12 @@ export function createScreen(
         reset();
         sceneKey = key;
         scene.className = `scene ${state.phase}`;
-        scene.replaceChildren(...builders[state.phase](state));
+        const build = !state.tiebreak
+          ? builders[state.phase]
+          : state.phase === "reveal"
+            ? tiebreakReveal
+            : tiebreakAsking;
+        scene.replaceChildren(...build(state));
         fitText(scene);
       }
       update(state);
