@@ -69,9 +69,11 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .tag.closed { background: #e5484d; }
 .tag.reveal { background: #2fae6d; }
 .qtext { font-size: 1.3rem; font-weight: bold; margin: 10px 0; overflow-wrap: anywhere; }
-.id-box { margin: 14px 0; background: #0e1630; border: 2px solid #ffd23f; border-radius: 12px; padding: 12px 18px; }
-.id-box small { display: block; color: #9aa5cc; }
-.id-box strong { display: block; font: 800 3.5rem/1.15 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; color: #ffd23f; overflow-wrap: anywhere; }
+.url-box { display: grid; gap: 8px; margin: 14px 0; background: #0e1630; border: 2px solid #ffd23f; border-radius: 12px; padding: 12px 18px; }
+.url-box small { color: #9aa5cc; }
+#setup .url-box .btn { justify-self: start; }
+.admin-url { margin: 0; font: 700 1.15rem/1.4 ui-monospace, Menlo, Consolas, monospace; color: #ffd23f; overflow-wrap: anywhere; user-select: all; }
+.card > .admin-url { margin-bottom: 8px; }
 #setup .btn { display: inline-block; width: auto; padding: 12px 24px; }
 .setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .key-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -168,8 +170,9 @@ header:has(+ .menu) { border-bottom: 0; }
   .stat { padding: 6px 8px; }
   .stat strong { font-size: 1.5rem; }
   .qtext { font-size: 1.1rem; }
-  .id-box strong { font-size: 2.75rem; }
+  .admin-url { font-size: 1rem; }
   #setup .btn { display: block; width: 100%; }
+  #setup .url-box .btn { justify-self: stretch; }
   .key-row input { flex-basis: 100%; max-width: none; }
   td, th { padding: 5px 3px; }
 }

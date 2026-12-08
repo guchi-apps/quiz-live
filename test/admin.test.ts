@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminPageUrl,
   adminStore,
   confirmationFor,
   liveAlert,
@@ -235,5 +236,11 @@ describe("司会用画面の判定", () => {
 
     expect(textColorOn("#ffee00")).toBe("#000000");
     expect(textColorOn("#1b6ca8")).toBe("#ffffff");
+  });
+});
+
+describe("司会画面のURL", () => {
+  it("開いているサイトと大会IDから作り、キーは含めない", () => {
+    expect(adminPageUrl("https://q.example", "k7mq3x")).toBe("https://q.example/admin/?event=k7mq3x");
   });
 });

@@ -11,6 +11,7 @@ import type {
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import {
+  adminPageUrl,
   adminStore,
   confirmationFor,
   isAvailable,
@@ -220,6 +221,30 @@ async function deleteEvent() {
   }
 }
 
+// ---- 司会画面のURL ----
+
+const COPY_LABEL = "URLをコピー";
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+function resetCopyButtons() {
+  clearTimeout(copiedTimer);
+  for (const button of document.querySelectorAll(".copy-url")) button.textContent = COPY_LABEL;
+}
+
+async function copyAdminUrl(button: Element) {
+  const text = button.closest(".url-share")!.querySelector(".admin-url")!;
+  resetCopyButtons();
+  try {
+    await navigator.clipboard.writeText(text.textContent!);
+    button.textContent = "コピーしました ✓";
+    copiedTimer = setTimeout(resetCopyButtons, 3000);
+  } catch {
+    // httpで開いた場合などはコピーできないので、選択した状態にして手でコピーしてもらう
+    getSelection()?.selectAllChildren(text);
+    toast("コピーできませんでした。選択されたURLを手でコピーしてください", true);
+  }
+}
+
 // ---- 表示 ----
 
 function renderTimers() {
@@ -288,7 +313,7 @@ function renderLive(current: AdminState) {
       : upcoming
       ? `次は第${upcoming.number}問 / ${current.questions.length}問・${upcoming.points}点`
       : "";
-  // 設定を読み込む前は、大会IDを大きく出して読み込みへ案内する
+  // 設定を読み込む前は、司会画面のURLを出して読み込みへ案内する
   const setup = !current.configured && !current.ended;
   element("setup").hidden = !setup;
   const deciding = current.canSetAccessKey && !current.hasAccessKey;
@@ -643,7 +668,10 @@ function open(id: string) {
   }
   element("stats").hidden = true;
   element("setup").hidden = true;
-  element("setup-id").textContent = id;
+  for (const text of document.querySelectorAll(".admin-url")) {
+    text.textContent = adminPageUrl(location.origin, id);
+  }
+  resetCopyButtons();
   for (const link of ["setup-edit", "edit-config"]) {
     element<HTMLAnchorElement>(link).href = editorUrl(id);
   }
@@ -839,6 +867,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
+for (const button of document.querySelectorAll(".copy-url")) {
+  button.addEventListener("click", () => void copyAdminUrl(button));
+}
 for (const id of ["load-config", "setup-load"]) {
   element(id).addEventListener("click", () => element("config-file").click());
 }
