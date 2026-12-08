@@ -386,9 +386,30 @@ function rejectKey() {
   showLogin("管理キーが違います");
 }
 
+/**
+ * スクリーンの小窓。大会を開いていて、折りたたんでいない間だけ読み込む。
+ * `src`の差し替えは「戻る」の履歴を増やすので、iframeごと入れ替える。
+ */
+function showPreview() {
+  const box = element("preview-frame");
+  const url =
+    connection && element<HTMLDetailsElement>("preview").open
+      ? `/screen/?event=${eventId}&preview=1`
+      : null;
+  if ((box.querySelector("iframe")?.getAttribute("src") ?? null) === url) return;
+  box.replaceChildren();
+  if (!url) return;
+  const frame = node("iframe");
+  frame.src = url;
+  frame.title = "スクリーンのプレビュー";
+  frame.tabIndex = -1;
+  box.append(frame);
+}
+
 function showLogin(message = "") {
   connection?.close();
   connection = null;
+  showPreview();
   element("app-view").hidden = true;
   element("login-view").hidden = false;
   element("login-error").textContent = message;
@@ -468,6 +489,7 @@ function open(id: string) {
       render();
     },
   });
+  showPreview();
 }
 
 const loginForm = element<HTMLFormElement>("login-form");
@@ -542,6 +564,7 @@ element("forget").addEventListener("click", () => {
   showLogin();
 });
 element("switch").addEventListener("click", () => showLogin());
+element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);
   if (action) void send(action.command);
