@@ -65,7 +65,17 @@
 
       <main>
         <div class="live">
-        <section class="card">
+        <section class="card" id="question-card">
+          <div id="pager" class="pager" hidden>
+            <button type="button" id="prev-question" class="arrow" aria-label="前の問題" title="前の問題（←キー）">◀</button>
+            <p id="position" class="position" role="status"><b></b><small></small></p>
+            <button type="button" id="next-question" class="arrow" aria-label="次の問題" title="次の問題（→キー）">▶</button>
+          </div>
+          <div id="peek-bar" class="peek-bar" hidden>
+            <span>スクリーンには出ていません</span>
+            <button type="button" id="peek-back"></button>
+          </div>
+          <p id="peek-live" class="peek-live" hidden></p>
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
           <a id="ended-link" class="btn" href="#settings" hidden>問題・設定へ進む</a>
