@@ -1,5 +1,11 @@
-/** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。 */
-import type { EventListResult, EventSummary } from "../../shared/protocol.js";
+/** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。大会を作るためのキーもここで決める。 */
+import type {
+  ApiResult,
+  CreateKeyRequest,
+  CreateKeyStatus,
+  EventListResult,
+  EventSummary,
+} from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
 import {
   countByFilter,
@@ -53,10 +59,10 @@ let filter: EventFilter = "all";
 let loading = false;
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(message: string) {
+function toast(message: string, failed = true) {
   const box = element("toast");
   box.textContent = message;
-  box.classList.add("failed");
+  box.classList.toggle("failed", failed);
   box.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (box.hidden = true), 5000);
@@ -71,18 +77,71 @@ function showLogin(error = "") {
 
 type LoadResult = "ok" | "denied" | "failed";
 
+/** 作成用のキーが決まっているか。読み込めなければ`null` */
+let createKeyEnabled: boolean | null = null;
+
 async function load(key: string): Promise<LoadResult> {
   try {
-    const response = await fetch("/api/events", {
-      headers: { Authorization: `Bearer ${key}` },
-      cache: "no-store",
-    });
+    const headers = { Authorization: `Bearer ${key}` };
+    const [response, keyResponse] = await Promise.all([
+      fetch("/api/events", { headers, cache: "no-store" }),
+      fetch("/api/create-key", { headers, cache: "no-store" }),
+    ]);
     if (response.status === 401) return "denied";
     if (!response.ok) return "failed";
     events = ((await response.json()) as EventListResult).events;
+    createKeyEnabled = keyResponse.ok
+      ? ((await keyResponse.json()) as CreateKeyStatus).enabled
+      : null;
     return "ok";
   } catch {
     return "failed";
+  }
+}
+
+function renderCreateKey() {
+  element("create-key-status").textContent =
+    createKeyEnabled === null
+      ? "決まっているかを読み込めませんでした。"
+      : createKeyEnabled
+        ? "決めてあります ✓ 新しいキーを入れると変えられます。"
+        : "まだ決めていません。決めるまでは、管理者のキーでだけ大会を作れます。";
+  element("create-key-save").textContent = createKeyEnabled ? "変える" : "決める";
+  element("create-key-stop").hidden = !createKeyEnabled;
+}
+
+/** 作成用のキーを決める（`null`で止める） */
+async function saveCreateKey(createKey: string | null): Promise<boolean> {
+  const key = store.key();
+  if (!key) {
+    showLogin();
+    return false;
+  }
+  try {
+    const response = await fetch("/api/create-key", {
+      method: createKey === null ? "DELETE" : "PUT",
+      headers: { Authorization: `Bearer ${key}` },
+      ...(createKey === null
+        ? {}
+        : { body: JSON.stringify({ createKey } satisfies CreateKeyRequest) }),
+    });
+    if (response.status === 401) {
+      store.clearKey();
+      showLogin("キーが違います");
+      return false;
+    }
+    const result = (await response.json()) as ApiResult;
+    if (!result.ok) {
+      toast(result.error);
+      return false;
+    }
+    createKeyEnabled = createKey !== null;
+    renderCreateKey();
+    toast(createKey === null ? "大会を作るためのキーを止めました" : "大会を作るためのキーを決めました", false);
+    return true;
+  } catch {
+    toast("通信できませんでした。もう一度お試しください");
+    return false;
   }
 }
 
@@ -156,7 +215,7 @@ async function open(key: string): Promise<void> {
     const result = await load(key);
     if (result === "denied") {
       if (store.key() === key) store.clearKey();
-      showLogin("管理キーが違います");
+      showLogin("キーが違います");
       return;
     }
     if (result === "failed") {
@@ -168,6 +227,7 @@ async function open(key: string): Promise<void> {
     element("login-view").hidden = true;
     element("list-view").hidden = false;
     render();
+    renderCreateKey();
   } finally {
     loading = false;
     reload.disabled = false;
@@ -196,6 +256,18 @@ for (const box of document.querySelectorAll<HTMLButtonElement>(".event-count")) 
 }
 
 element("search").addEventListener("input", render);
+
+element<HTMLFormElement>("create-key-form").addEventListener("submit", async (submitted) => {
+  submitted.preventDefault();
+  const form = submitted.currentTarget as HTMLFormElement;
+  if (await saveCreateKey(String(new FormData(form).get("createKey")))) form.reset();
+});
+
+element("create-key-stop").addEventListener("click", () => {
+  if (confirm("大会を作るためのキーを止めますか？ 渡した人は大会を作れなくなります（作った大会はそのまま使えます）")) {
+    void saveCreateKey(null);
+  }
+});
 
 const saved = store.key();
 if (saved) void open(saved);
