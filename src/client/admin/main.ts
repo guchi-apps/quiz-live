@@ -23,6 +23,7 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
+  nextCheck,
   nextNumber,
   nextTiebreak,
   remaining,
@@ -165,8 +166,9 @@ async function send(command: AdminCommand) {
   if (confirmation && !(await ask(confirmation))) return;
   if (target !== eventId) return;
 
-  // 操作の結果が見えるように、今の問題の表示へ戻す
-  browsing = null;
+  // 操作の結果が見えるように、今の問題の表示へ戻す。出題は、新しい問題が届くまで下見のままにする
+  // （先に戻すと、送っている間だけ大きなボタンが「次の問題を確認」に戻る）
+  if (command.type !== "open") browsing = null;
   sending = true;
   render();
   try {
@@ -475,11 +477,14 @@ function renderOps(current: AdminState) {
   const action = mainAction(current);
   const main = element<HTMLButtonElement>("main-action");
   const locked = sending || Date.now() < lockedUntil;
-  main.querySelector("span")!.textContent = action?.label ?? "—";
-  main.querySelector("small")!.textContent =
-    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
+  const check = nextCheck(current, browsing);
+  main.querySelector("span")!.textContent = check ? "次の問題を確認" : (action?.label ?? "—");
+  main.querySelector("small")!.textContent = check
+    ? `第${check}問・スクリーンには出ません`
+    : (action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください"));
   main.disabled = locked || !action;
-  main.classList.toggle("go", !!action?.go);
+  main.classList.toggle("check", !!check);
+  main.classList.toggle("go", !check && !!action?.go);
   const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -654,6 +659,25 @@ function browse(step: -1 | 1): boolean {
   browsing = to;
   render();
   return true;
+}
+
+/** しばらく進行の操作を押せなくする */
+function lockOps() {
+  lockedUntil = Date.now() + 700;
+  setTimeout(render, 720);
+}
+
+/** 次の問題を、この画面のカードにだけ出す（サーバーへは何も送らない） */
+function checkNext(number: number) {
+  browsing = number;
+  // 同じボタンが「次の問題を開始」に替わるので、続けて押しても出題しない
+  lockOps();
+  render();
+  const card = element("question-card");
+  // スマホはカードがスクリーンの小窓の下にある。広い画面では、隠れているときだけ送る
+  if (matchMedia("(max-width: 700px)").matches || card.getBoundingClientRect().top < 0) {
+    card.scrollIntoView({ behavior: "smooth" });
+  }
 }
 
 // ---- 画面の切り替え ----
@@ -846,8 +870,7 @@ function open(id: string) {
           // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state))
       ) {
-        lockedUntil = Date.now() + 700;
-        setTimeout(render, 720);
+        lockOps();
       }
       render();
     },
@@ -1030,7 +1053,10 @@ document.addEventListener("keydown", (event) => {
 element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);
-  if (action) void send(action.command);
+  if (!state || !action) return;
+  const check = nextCheck(state, browsing);
+  if (check) checkNext(check);
+  else void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
   button.addEventListener("click", () => {
