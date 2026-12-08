@@ -19,6 +19,7 @@ import {
   type ScreenState,
   type TiebreakResult,
   type TiebreakView,
+  type ThemeId,
 } from "../shared/protocol";
 import type { RankGroup, Standings } from "./scoring";
 
@@ -72,6 +73,7 @@ export interface Snapshot {
   config: EventConfig | null;
   /** データを削除した大会 */
   ended: boolean;
+  theme: ThemeId;
   progress: Progress;
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢）。1チーム1回答では1チーム1件（押した人の行） */
@@ -381,6 +383,7 @@ export function buildState(
     mode: config?.mode ?? "individual",
     teamJoin: config?.teamJoin ?? "url",
     screenQr: config?.screenQr ?? true,
+    theme: snapshot.theme,
     participantCount: snapshot.participants.size,
     sharedAnswer: isSharedAnswer(config),
     answerTargets: answerTargets(snapshot),

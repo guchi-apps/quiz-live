@@ -3,11 +3,20 @@
  * `preview=1`は司会画面の小窓で、接続中のスクリーンの数に含めない。
  */
 import type { ScreenState } from "../../shared/protocol.js";
-import { connect } from "../common/connection.js";
+import { connect, type KeyValueStore } from "../common/connection.js";
+import { applyTheme } from "../common/theme.js";
 import { parseEventId } from "./logic.js";
 import { createScreen } from "./view.js";
 
 const viewport = document.getElementById("viewport")!;
+
+function localStore(): KeyValueStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 const eventId = parseEventId(location.search);
 
 if (eventId === null) {
@@ -23,7 +32,10 @@ if (eventId === null) {
     baseUrl: location.origin,
     // 同じブラウザで参加者として返事待ちになった回答を、読み込んで送らないようにする
     storage: null,
-    onState: (state) => screen.render(state as ScreenState),
+    onState: (state) => {
+      applyTheme(state.theme, localStore());
+      screen.render(state as ScreenState);
+    },
     onStatus: (status) => screen.setReconnecting(status === "reconnecting"),
     onNotFound: () => {
       viewport.textContent = "大会がありません。URLを確かめてください。";

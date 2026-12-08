@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-modes>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -10,26 +10,30 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/player.webmanifest" />
+    <link rel="stylesheet" href="/theme.css" />
+    <script src="/theme-boot.js"></script>
     <link rel="modulepreload" href="/build/client/player/view.js" />
     <link rel="modulepreload" href="/build/client/player/model.js" />
     <link rel="modulepreload" href="/build/client/common/choices.js" />
     <link rel="modulepreload" href="/build/client/common/picture.js" />
     <link rel="modulepreload" href="/build/client/common/color.js" />
     <link rel="modulepreload" href="/build/client/common/connection.js" />
+    <link rel="modulepreload" href="/build/client/common/theme.js" />
     <link rel="modulepreload" href="/build/client/player/identity.js" />
     <link rel="modulepreload" href="/build/shared/identity.js" />
     <link rel="modulepreload" href="/build/shared/protocol.js" />
     <style>
-      :root { color-scheme: dark; --bg: #10142b; --panel: #1a1f3d; --sub: #b9bfe0; --ok: #3ddc84; --warn: #ffb020; --ng: #ff6b73; --accent: #ffd23f; }
+      /* 色は /theme.css のトークン（大会のテーマ×端末のライト／ダーク）から取る */
+      :root { --bg: var(--t-bg); --panel: var(--t-panel); --sub: var(--t-sub); --ok: var(--t-ok); --warn: var(--t-warn); --ng: var(--t-ng); --accent: var(--t-accent); }
       * { box-sizing: border-box; }
       [hidden] { display: none !important; }
       html { background: var(--bg); -webkit-text-size-adjust: 100%; }
-      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; color: #fff; font-family: system-ui, sans-serif; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
-      header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 12px; background: var(--panel); font-size: 0.875rem; }
-      #connection { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; color: var(--t-text); font-family: system-ui, sans-serif; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+      header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 12px; background: var(--panel); border-bottom: 1px solid var(--t-line); font-size: 0.875rem; }
+      #connection { margin-right: auto; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
       #connection::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
       #connection.offline::before { background: var(--warn); }
-      #who { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+      #who { display: flex; align-items: center; gap: 8px; min-width: 0; }
       #my-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 28rem; margin: 0 auto; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
       section { flex: 1; display: flex; flex-direction: column; }
@@ -41,11 +45,12 @@
       form { display: grid; gap: 14px; width: 100%; text-align: left; }
       label { display: grid; gap: 4px; color: var(--sub); font-size: 0.875rem; }
       input, button { font: inherit; }
-      input { width: 100%; font-size: 1.125rem; padding: 14px; border: 0; border-radius: 12px; background: #fff; color: var(--bg); }
+      input { width: 100%; font-size: 1.125rem; padding: 14px; border: 1px solid var(--t-border); border-radius: 12px; background: #fff; color: #14182e; }
       button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; color: inherit; }
-      button.primary { width: 100%; font-size: 1.125rem; font-weight: 800; padding: 16px; border: 0; border-radius: 12px; background: #fff; color: var(--bg); }
+      button.primary { width: 100%; font-size: 1.125rem; font-weight: 800; padding: 16px; border: 0; border-radius: 12px; background: var(--t-text); color: var(--bg); }
       button.primary:disabled { opacity: 0.5; }
-      button.chip { white-space: nowrap; min-height: 44px; padding: 6px 14px; border: 1px solid #6b73a8; border-radius: 999px; background: none; }
+      button.chip { white-space: nowrap; min-height: 44px; padding: 6px 14px; border: 1px solid var(--t-border); border-radius: 999px; background: none; }
+      #color-mode { min-width: 44px; padding: 6px 10px; font-size: 1.125rem; line-height: 1; }
       button.link { align-self: center; min-height: 44px; margin-top: 8px; border: 0; background: none; color: var(--sub); text-decoration: underline; }
       main::after { content: ""; margin-bottom: auto; }
       #message { color: var(--sub); }
@@ -56,9 +61,9 @@
       fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
       legend { padding: 0; margin-bottom: 6px; color: var(--sub); font-size: 0.875rem; }
       #team-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      #team-options label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 10px 8px; border: 3px solid; border-radius: 14px; background: var(--panel); color: #fff; font-size: 1.0625rem; font-weight: 800; text-align: center; cursor: pointer; }
+      #team-options label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 10px 8px; border: 3px solid; border-radius: 14px; background: var(--panel); color: var(--t-text); font-size: 1.0625rem; font-weight: 800; text-align: center; cursor: pointer; }
       #team-options input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-      #team-options label:has(input:checked) { background: var(--team); color: var(--team-text); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff; }
+      #team-options label:has(input:checked) { background: var(--team); color: var(--team-text); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--t-text); }
       #team-options label:has(input:checked)::after { content: "✓"; position: absolute; top: 2px; right: 8px; font-size: 0.875rem; }
       #team-options label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
       #team-choice .hint { margin-top: 8px; color: var(--sub); font-size: 0.875rem; text-align: center; }
@@ -68,8 +73,8 @@
       #count { font-size: 2.5rem; }
 
       .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: bold; }
-      #points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 0.875rem; }
-      .track { height: 12px; margin: 8px 0 4px; border-radius: 99px; background: #2b3157; overflow: hidden; }
+      #points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-size: 0.875rem; }
+      .track { height: 12px; margin: 8px 0 4px; border-radius: 99px; background: var(--t-line); overflow: hidden; }
       #bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
       #seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
       #text { margin: 6px 0 14px; max-height: 30vh; overflow-y: auto; text-align: left; font-size: 1.1875rem; font-weight: bold; }
@@ -78,8 +83,8 @@
       .choice { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px; border: 4px solid transparent; border-radius: 16px; text-align: left; }
       .choice .symbol { flex: none; width: 44px; text-align: center; font-size: 2.5rem; font-weight: 900; line-height: 1; }
       .choice .label { flex: 1; min-width: 0; font-size: 1.125rem; font-weight: bold; }
-      .choice .mine { display: none; flex: none; padding: 3px 8px; border-radius: 99px; background: #fff; color: var(--bg); font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
-      .choice.selected { border-color: #fff; box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff; }
+      .choice .mine { display: none; flex: none; padding: 3px 8px; border-radius: 99px; background: #fff; color: #10142b; font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+      .choice.selected { border-color: #fff; box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--t-text); }
       .choice.selected .mine { display: block; }
       .choice.dim { opacity: 0.35; }
       .choice:disabled { cursor: default; }
@@ -116,21 +121,21 @@
       #counts em { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font-style: normal; }
       #counts .label { flex: 1; min-width: 0; }
       #counts b { white-space: nowrap; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-      .meter { height: 8px; margin-top: 6px; border-radius: 99px; background: #2b3157; overflow: hidden; }
+      .meter { height: 8px; margin-top: 6px; border-radius: 99px; background: var(--t-line); overflow: hidden; }
       .meter i { display: block; height: 100%; background: var(--sub); }
-      #note { margin-top: 14px; padding: 12px; border-radius: 12px; background: #232a52; text-align: left; font-size: 0.9375rem; }
+      #note { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--t-raised); text-align: left; font-size: 0.9375rem; }
       .card { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--panel); }
-      #standing-rank { color: var(--accent); font-size: 3.25rem; font-weight: 900; }
+      #standing-rank { color: var(--t-ink); font-size: 3.25rem; font-weight: 900; }
       #team-rank { font-size: 1.75rem; font-weight: 900; }
       #ranking-empty { margin-top: 24px; }
       #top { margin-top: 12px; }
-      #top li, #tb-groups li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #2b3157; }
-      #top li.me, #tb-groups li.me { border-radius: 8px; background: #2b3157; font-weight: 800; }
+      #top li, #tb-groups li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--t-line); }
+      #top li.me, #tb-groups li.me { border-radius: 8px; background: var(--t-raised); font-weight: 800; }
       #top b, #tb-groups b { flex: none; min-width: 2em; }
       #top .label, #tb-groups .label { flex: 1; min-width: 0; }
       #top .value, #tb-groups .value { white-space: nowrap; }
 
-      #tb-badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--bg); font-weight: 900; }
+      #tb-badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-weight: 900; }
       #tb-bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
       #tb-seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
       #tb-text { margin: 12px 0 16px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
@@ -139,14 +144,14 @@
       .guess b { font-size: 1.75rem; }
       #guess-error:empty { display: none; }
       #guess-error { color: var(--ng); font-weight: bold; }
-      #tb-value { color: var(--accent); font-size: 3rem; font-weight: 900; }
+      #tb-value { color: var(--t-ink); font-size: 3rem; font-weight: 900; }
       #tb-by:empty { display: none; }
       #tb-status { margin-top: 16px; color: var(--sub); font-size: 1.0625rem; font-weight: 800; }
       #tb-status.sending, #tb-status.late { color: var(--warn); }
       #tb-status.sent { color: var(--ok); }
       #tb-spectator { margin-top: 24px; color: var(--sub); }
       #tb-answer { font-size: 1.25rem; font-weight: 800; }
-      #tb-rank { color: var(--accent); font-size: 3.25rem; font-weight: 900; }
+      #tb-rank { color: var(--t-ink); font-size: 3.25rem; font-weight: 900; }
       #tb-groups { margin-top: 12px; }
       #tb-groups li.heading { color: var(--sub); font-size: 0.875rem; }
     </style>
@@ -158,6 +163,7 @@
         <span id="my-name"></span>
         <button id="badge" class="chip" type="button">復帰コード</button>
       </span>
+      <button id="color-mode" class="chip" type="button" aria-label="画面の表示">◐</button>
     </header>
 
     <main>

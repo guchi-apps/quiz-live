@@ -175,6 +175,8 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
       return state.phase !== "idle";
     case "resume":
       return state.resumable && (state.phase === "ranking" || state.phase === "idle");
+    case "theme":
+      return true;
     case "resetAnswers":
     case "resetAll":
       return true;

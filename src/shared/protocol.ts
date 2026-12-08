@@ -11,6 +11,13 @@ export type Role = "player" | "screen" | "admin";
 
 export type Phase = "idle" | "question" | "closed" | "reveal" | "ranking";
 
+/** 大会のカラーテーマ。司会が選び、全画面の背景と強調色に使う。先頭が既定 */
+export const THEMES = ["navy", "sunset", "forest", "ocean", "wine", "white"] as const;
+export type ThemeId = (typeof THEMES)[number];
+export const DEFAULT_THEME: ThemeId = "navy";
+export const isThemeId = (value: unknown): value is ThemeId =>
+  typeof value === "string" && (THEMES as readonly string[]).includes(value);
+
 export interface TeamInfo {
   name: string;
   color: string;
@@ -138,6 +145,8 @@ interface BaseState {
   teamJoin: TeamJoin;
   /** 待機中のスクリーンに参加用のQRコードを出すか */
   screenQr: boolean;
+  /** カラーテーマ。古いサーバーからは届かないので、無ければ既定として扱う */
+  theme?: ThemeId;
   participantCount: number;
   /** 1チーム1回答の大会。回答・正解発表の内訳・順位はチーム単位で数える */
   sharedAnswer: boolean;
@@ -382,6 +391,8 @@ export type AdminCommand =
   | { type: "idle" }
   /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
   | { type: "resume" }
+  /** カラーテーマを変える。どの段階でも使える */
+  | { type: "theme"; theme: ThemeId }
   | { type: "resetAnswers" }
   | { type: "resetAll" };
 

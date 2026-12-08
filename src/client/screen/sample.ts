@@ -1,6 +1,8 @@
 /** 確認ページ（`/screen/sample`）。架空のデータで全状態を表示する。サーバーには接続しない。 */
-import type { QuestionView, ScreenState, TiebreakView } from "../../shared/protocol.js";
+import { THEMES, type QuestionView, type ScreenState, type TiebreakView } from "../../shared/protocol.js";
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
+import { applyTheme } from "../common/theme.js";
+import { THEME_LABELS } from "../common/theme-model.js";
 import { createScreen } from "./view.js";
 
 const base: ScreenState = {
@@ -279,5 +281,13 @@ lost.textContent = "再接続中の表示を切り替え";
 let reconnecting = false;
 lost.addEventListener("click", () => screen.setReconnecting((reconnecting = !reconnecting)));
 menu.append(lost);
+
+// カラーテーマ（#134）。保存はしない
+const themes = document.createElement("select");
+themes.setAttribute("aria-label", "カラーテーマ");
+for (const theme of THEMES) themes.append(new Option(`テーマ: ${THEME_LABELS[theme]}`, theme));
+themes.addEventListener("change", () => applyTheme(themes.value as (typeof THEMES)[number], null));
+applyTheme(THEMES[0], null);
+menu.append(themes);
 
 show(location.hash.slice(1));

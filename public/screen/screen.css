@@ -1,17 +1,17 @@
 /* 1920×1080の舞台に組んで拡大縮小する。寸法はすべて舞台上のpx。
-   色と記号は参加者画面（public/player/）とそろえる */
+   色と記号は参加者画面（public/player/）とそろえる。色は /theme.css のトークン（大会のテーマ）から取り、
+   ライト／ダークは持たない。選択肢の色（.c1〜.c4）はテーマで変えない */
 :root {
-  --navy: #10142b;
-  --panel: #1a1f3d;
-  --line: #2b3157;
-  --muted: #b9bfe0;
-  --gold: #ffd23f;
-  --alert: #ff6b73;
-  color-scheme: dark;
+  --panel: var(--t-panel);
+  --line: var(--t-line);
+  --muted: var(--t-sub);
+  --gold: var(--t-accent);
+  --on-gold: var(--t-on-accent);
+  --alert: var(--t-ng);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
-body { background: #05060c; color: #fff; overflow: hidden; font-family: system-ui, "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; font-family: system-ui, "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif; }
 [hidden] { display: none !important; }
 :fullscreen { cursor: none; }
 #viewport { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
@@ -19,7 +19,7 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .stage {
   position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
   transform: translate(-50%, -50%) scale(var(--scale, 1));
-  background: radial-gradient(120% 90% at 50% 0%, #222b66 0%, var(--navy) 62%, #0a0d1f 100%);
+  background: radial-gradient(120% 90% at 50% 0%, var(--t-stage-top) 0%, var(--t-bg) 62%, var(--t-stage-bottom) 100%);
   font-weight: 700; line-height: 1.35; overflow: hidden;
 }
 .scene { height: 100%; padding: 48px 72px; display: flex; flex-direction: column; }
@@ -29,7 +29,7 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .fit > span { min-width: 0; }
 .count { font-size: 48px; white-space: nowrap; }
 .count b { font-size: 120px; line-height: 1; margin: 0 20px; color: var(--gold); font-variant-numeric: tabular-nums; }
-.lost { position: absolute; right: 24px; bottom: 6px; font-size: 26px; color: #ffb020; background: #05060c; border-radius: 99px; padding: 2px 20px; }
+.lost { position: absolute; right: 24px; bottom: 6px; font-size: 26px; color: var(--t-warn); background: var(--t-backdrop); border-radius: 99px; padding: 2px 20px; }
 
 /* 待機 */
 .title { justify-content: center; text-align: center; font-size: 104px; font-weight: 900; width: 100%; height: 280px; flex: none; line-height: 1.25; }
@@ -54,7 +54,7 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 
 /* 見出し */
 .head { display: flex; align-items: center; gap: 28px; height: 72px; flex: none; font-size: 36px; color: var(--muted); white-space: nowrap; }
-.head .no { background: var(--gold); color: var(--navy); border-radius: 999px; padding: 0 36px; font-size: 48px; font-weight: 900; }
+.head .no { background: var(--gold); color: var(--on-gold); border-radius: 999px; padding: 0 36px; font-size: 48px; font-weight: 900; }
 .head .points { border: 4px solid var(--gold); color: var(--gold); border-radius: 999px; padding: 0 24px; }
 .head .event { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 
@@ -66,7 +66,7 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .timer b { position: relative; font-size: 184px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .timer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-width: 34px; }
 .timer .base { stroke: var(--line); }
-.timer .light { stroke: var(--gold); filter: drop-shadow(0 0 16px rgb(255 210 63 / 0.7)); }
+.timer .light { stroke: var(--gold); filter: drop-shadow(0 0 16px color-mix(in srgb, var(--gold) 70%, transparent)); }
 .timer .light .off { visibility: hidden; }
 .timer.low b { color: var(--alert); }
 .timer.low .light { stroke: var(--alert); filter: drop-shadow(0 0 16px rgb(255 107 115 / 0.75)); }
@@ -76,10 +76,10 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .choice-text { flex: 1; height: 160px; font-size: 60px; font-weight: 900; line-height: 1.25; }
 .marks .choice { justify-content: center; height: 320px; }
 .marks .choice .symbol { width: auto; font-size: 250px; }
-.c1 { background: #c9303a; }
-.c2 { background: #2362d4; }
+.c1 { background: #c9303a; color: #fff; }
+.c2 { background: #2362d4; color: #fff; }
 .c3 { background: #f2b705; color: #1b1500; }
-.c4 { background: #17804a; }
+.c4 { background: #17804a; color: #fff; }
 .progress { flex: none; display: flex; align-items: center; gap: 28px; height: 96px; margin-top: 24px; font-size: 40px; white-space: nowrap; }
 .progress b { font-size: 72px; color: var(--gold); line-height: 1; font-variant-numeric: tabular-nums; }
 .track { flex: 1; height: 24px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -106,18 +106,18 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .pictures .people b { font-size: 60px; margin-right: 4px; }
 @keyframes appear { from { opacity: 0; } }
 .answered .choice:not(.right) { opacity: 0.25; }
-.answered .choice.right { z-index: 1; outline: 14px solid var(--gold); outline-offset: 6px; box-shadow: 0 0 70px 14px rgb(255 210 63 / 65%); animation: blink 0.5s steps(1) 6; }
-.answered .choice.right .people { background: var(--gold); color: var(--navy); }
-.badge { position: absolute; left: 28px; top: -38px; border-radius: 999px; padding: 0 36px; background: var(--gold); color: var(--navy); font-size: 44px; font-weight: 900; line-height: 1.4; }
-@keyframes blink { 50% { outline-color: #fff; } }
+.answered .choice.right { z-index: 1; outline: 14px solid var(--gold); outline-offset: 6px; box-shadow: 0 0 70px 14px color-mix(in srgb, var(--gold) 65%, transparent); animation: blink 0.5s steps(1) 6; }
+.answered .choice.right .people { background: var(--gold); color: var(--on-gold); }
+.badge { position: absolute; left: 28px; top: -38px; border-radius: 999px; padding: 0 36px; background: var(--gold); color: var(--on-gold); font-size: 44px; font-weight: 900; line-height: 1.4; }
+@keyframes blink { 50% { outline-color: var(--t-text); } }
 /* 解説は回答数の位置に出す。高くする分は下の余白へ広げ、選択肢を動かさない */
 .progress.noted { height: 112px; margin-bottom: -16px; white-space: normal; }
-.note { flex: 1; height: 100%; background: var(--panel); border-radius: 20px; padding: 2px 36px; color: #fff; font-size: 42px; line-height: 1.25; }
+.note { flex: 1; height: 100%; background: var(--panel); border-radius: 20px; padding: 2px 36px; color: var(--t-text); font-size: 42px; line-height: 1.25; }
 
 /* ランキング */
 .ranking-title { flex: none; text-align: center; font-size: 88px; font-weight: 900; line-height: 1.4; margin-bottom: 20px; }
 .tag { display: inline-block; vertical-align: middle; margin-left: 32px; font-size: 40px; border: 4px solid var(--muted); color: var(--muted); border-radius: 999px; padding: 0 32px; }
-.tag.final { background: var(--gold); border-color: var(--gold); color: var(--navy); }
+.tag.final { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 .boards { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-content: start; }
 .board h2 { font-size: 44px; height: 72px; }
 .board ol { list-style: none; display: grid; gap: 12px; }
@@ -126,8 +126,8 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .row .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .row .of { font-size: 28px; color: var(--muted); }
 .row .score { margin-left: auto; font-variant-numeric: tabular-nums; }
-.row.first { background: var(--gold); color: var(--navy); }
-.row.first .rank, .row.first .of { color: var(--navy); }
+.row.first { background: var(--gold); color: var(--on-gold); }
+.row.first .rank, .row.first .of { color: var(--on-gold); }
 .row.team-row { border-left: 24px solid; }
 
 /* 同点決勝 */
@@ -143,7 +143,7 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .tb-result .row { height: 88px; gap: 20px; padding: 0 28px; font-size: 44px; animation: appear 0.5s both; }
 .tb-result .row .rank { min-width: 130px; font-size: 48px; }
 .tb-result .row .diff { flex: none; min-width: 190px; text-align: right; font-size: 30px; color: var(--muted); }
-.tb-result .row.first .diff { color: var(--navy); }
+.tb-result .row.first .diff { color: var(--on-gold); }
 .others { margin-top: 8px; font-size: 30px; color: var(--muted); text-align: right; }
 
 @media (prefers-reduced-motion: reduce) {
