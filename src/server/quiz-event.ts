@@ -3,6 +3,8 @@ import { isSharedAnswer, parseConfig, TIEBREAK_SECONDS, type EventConfig } from 
 import {
   CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
+  DEFAULT_THEME,
+  isThemeId,
   MAX_IMAGE_BYTES,
   type AdminCommand,
   type AnswerInput,
@@ -17,6 +19,7 @@ import {
   type PlayersResult,
   type Role,
   type ServerMessage,
+  type ThemeId,
 } from "../shared/protocol";
 import {
   accessKeyHash,
@@ -605,6 +608,11 @@ export class QuizEvent extends DurableObject<Env> {
       : null;
   }
 
+  private theme(): ThemeId {
+    const saved = this.ctx.storage.kv.get<unknown>("theme");
+    return isThemeId(saved) ? saved : DEFAULT_THEME;
+  }
+
   private ended(): boolean {
     return this.ctx.storage.kv.get<boolean>("ended") === true;
   }
@@ -884,6 +892,12 @@ export class QuizEvent extends DurableObject<Env> {
         return { ok: true };
       }
 
+      case "theme":
+        // 既定は保存しない（前の版へ戻したときと同じ見た目になるように）
+        if (command.theme === DEFAULT_THEME) this.ctx.storage.kv.delete("theme");
+        else this.ctx.storage.kv.put("theme", command.theme);
+        return { ok: true };
+
       case "resetAnswers":
       case "resetAll":
         this.deleteRecords(command.type === "resetAll");
@@ -1023,6 +1037,7 @@ export class QuizEvent extends DurableObject<Env> {
       now: Date.now(),
       config,
       ended: this.ended(),
+      theme: this.theme(),
       progress,
       participants: data.participants,
       answers: (progress.number !== null && data.answers.get(progress.number)) || new Map(),

@@ -7,6 +7,7 @@ import type {
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl } from "../common/picture.js";
+import { applyTheme, setupColorMode } from "../common/theme.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
 import { outdated, parseGuess, receiptFromState, type Receipt } from "./model.js";
 import { element, render as renderView, renderTimer } from "./view.js";
@@ -131,6 +132,7 @@ function start({ eventId, teamCode }: JoinUrl) {
       return;
     }
     version ??= next.version;
+    applyTheme(next.theme, storage);
 
     // 次の問題が出たら、復帰コードの表示は閉じる
     const round = next.phase === "question" ? asking(next)?.round : undefined;
@@ -319,6 +321,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   open();
   render();
 }
+
+setupColorMode(element<HTMLButtonElement>("color-mode"), localStore());
 
 const url = parseJoinPath(location.pathname);
 if (url) start(url);

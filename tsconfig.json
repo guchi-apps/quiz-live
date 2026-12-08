@@ -23,6 +23,7 @@
     "src/client/admin/nav.ts",
     "src/client/admin/players.ts",
     "src/client/admin/compress.ts",
-    "src/client/common/picture.ts"
+    "src/client/common/picture.ts",
+    "src/client/common/theme.ts"
   ]
 }
