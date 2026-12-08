@@ -1,0 +1,196 @@
+/**
+ * 参加者画面の確認ページ（`/player/sample`）。サーバーにつながず、固定の架空データで
+ * 全部の状態を出す。画面の要素と見た目は、本物の`/player/`のHTMLを読み込んで使う。
+ */
+import type { PlayerState, QuestionView } from "../../shared/protocol.js";
+import { element, render, type Model } from "./view.js";
+
+const question: QuestionView = {
+  round: 1,
+  number: 3,
+  total: 20,
+  text: "日本で一番高い山は？",
+  choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
+  points: 2,
+  seconds: 15,
+  allowChange: false,
+  remainingMs: 11_000,
+  graceRemainingMs: 10_000,
+};
+
+const team = { code: "red", name: "赤チーム", color: "#d7263d" };
+
+const base: PlayerState = {
+  role: "player",
+  phase: "idle",
+  configured: true,
+  title: "サンプルクイズ大会",
+  mode: "team",
+  participantCount: 187,
+  question: null,
+  reveal: null,
+  ranking: null,
+  me: { nickname: "たろう", team, answer: null, standing: null },
+  teams: [],
+};
+
+const me = (answer: number | null) => ({ ...base.me!, answer });
+const asking: PlayerState = { ...base, phase: "question", question };
+const revealed = (answer: number | null): PlayerState => ({
+  ...asking,
+  phase: "reveal",
+  me: me(answer),
+  reveal: { answer: 1, counts: [124, 38, 13, 7], note: "富士山は3776m、2番目の北岳は3193mです。" },
+});
+
+const entry = (rank: number, nickname: string, correct: number) => ({
+  rank,
+  nickname,
+  teamName: null,
+  score: correct,
+  correct,
+});
+
+const model: Model = {
+  state: base,
+  recoveryCode: "482913",
+  teamCode: "red",
+  recovering: false,
+  showingCode: false,
+  connected: true,
+  pending: null,
+  receipt: null,
+  remainingMs: 11_000,
+};
+
+const unregistered: Partial<Model> = {
+  state: { ...base, me: null, teams: [team] },
+  recoveryCode: null,
+};
+
+const SAMPLES: [string, string, Partial<Model>][] = [
+  ["register", "未登録（チーム戦）", unregistered],
+  ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
+  ["code", "復帰コードの確認", { showingCode: true }],
+  ["idle", "待機", {}],
+  ["question", "出題中（4択）", { state: asking }],
+  [
+    "marks",
+    "出題中（〇×）",
+    {
+      state: {
+        ...asking,
+        question: {
+          ...question,
+          text: "1日は86,400秒である。〇か×か",
+          choices: ["〇", "×"],
+          points: 1,
+        },
+      },
+    },
+  ],
+  [
+    "long",
+    "出題中（長い文章）",
+    {
+      state: {
+        ...asking,
+        question: {
+          ...question,
+          text: "次のうち、哺乳類はどれでしょうか？ よく考えて、一番あてはまるものを1つだけ選んでください。",
+          choices: [
+            "エンペラーペンギン（南極の鳥）",
+            "バンドウイルカ",
+            "ホホジロザメ",
+            "アオウミガメの仲間のうち一番大きいもの",
+          ],
+        },
+      },
+    },
+  ],
+  [
+    "sending",
+    "回答後：送信待ち",
+    { state: asking, connected: false, pending: { answerId: "sample", round: 1, choice: 1 } },
+  ],
+  ["sent", "回答後：送信済み", { state: { ...asking, me: me(1) } }],
+  ["closed", "締め切り", { state: { ...asking, phase: "closed", me: me(1) } }],
+  [
+    "late",
+    "締め切りに間に合わない",
+    {
+      state: { ...asking, phase: "closed" },
+      receipt: { round: 1, status: "closed", choice: null },
+    },
+  ],
+  ["correct", "正解発表：正解", { state: revealed(1) }],
+  ["wrong", "正解発表：不正解", { state: revealed(2) }],
+  ["unanswered", "正解発表：未回答", { state: revealed(null) }],
+  [
+    "ranking",
+    "ランキング",
+    {
+      state: {
+        ...base,
+        phase: "ranking",
+        me: { ...me(null), standing: { rank: 14, total: 187, score: 8, correct: 7 } },
+        ranking: {
+          final: false,
+          entries: [
+            entry(1, "はなこ", 10),
+            entry(2, "けんじ", 10),
+            entry(3, "みさき", 9),
+            entry(4, "ゆうた", 9),
+            entry(5, "あおい", 9),
+          ],
+          teams: [{ rank: 2, name: team.name, color: team.color, score: 6.4, members: 94 }],
+        },
+      },
+    },
+  ],
+  [
+    "ranking-empty",
+    "ランキング（集計なし）",
+    { state: { ...base, phase: "ranking", ranking: { final: false, entries: [], teams: [] } } },
+  ],
+];
+
+async function start() {
+  const html = await (await fetch("/player/")).text();
+  const page = new DOMParser().parseFromString(html, "text/html");
+  for (const script of page.querySelectorAll("script")) script.remove();
+  document.head.append(...page.head.querySelectorAll("style"));
+
+  const picker = document.createElement("select");
+  picker.setAttribute("aria-label", "確認する状態");
+  picker.style.cssText = "font-size:16px;padding:10px;width:100%";
+  picker.append(...SAMPLES.map(([id, label]) => new Option(`確認用: ${label}`, id)));
+  document.body.replaceChildren(picker, ...page.body.children);
+
+  let current: Model = model;
+  // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる
+  const choose = (choice: number) => {
+    current = { ...current, pending: { answerId: "sample", round: 1, choice } };
+    render(current, choose);
+    const before = current;
+    setTimeout(() => {
+      if (current !== before) return;
+      current = { ...current, pending: null, receipt: { round: 1, status: "accepted", choice } };
+      render(current, choose);
+    }, 1500);
+  };
+
+  function show(id: string) {
+    const sample = SAMPLES.find(([key]) => key === id) ?? SAMPLES[0]!;
+    picker.value = sample[0];
+    history.replaceState(null, "", `#${sample[0]}`);
+    element("answers").dataset.key = "";
+    current = { ...model, ...sample[2] };
+    render(current, choose);
+  }
+
+  picker.addEventListener("change", () => show(picker.value));
+  show(location.hash.slice(1));
+}
+
+void start();
