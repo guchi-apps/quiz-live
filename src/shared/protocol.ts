@@ -66,7 +66,7 @@ export interface TiebreakView {
   allowChange: boolean;
   remainingMs: number;
   graceRemainingMs: number;
-  /** 決着させる順位と人数 */
+  /** 決着させる順位と人数（チーム戦ではチームの数。対象はチーム） */
   groups: { rank: number; count: number }[];
   /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   result: TiebreakResult | null;
@@ -88,8 +88,12 @@ export interface TiebreakResult {
 export interface TiebreakEntry {
   /** この問題で決まった順位 */
   rank: number;
+  /** 個人戦はニックネーム、チーム戦はチーム名 */
   nickname: string;
-  teamName: string | null;
+  /** チーム戦のチームの色。個人戦では`null` */
+  color: string | null;
+  /** チーム戦で予想を送った人のニックネーム。個人戦・未回答は`null` */
+  by: string | null;
   /** 未回答は`null` */
   value: number | null;
 }
@@ -155,8 +159,11 @@ export interface PlayerSelf {
   answer: number | null;
   /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
   teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
-  /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
-  tiebreak: { value: number | null } | null;
+  /**
+   * 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null`。
+   * チーム戦ではチームの予想（チームで1つ）と、送った人（`mine`は自分が送った）
+   */
+  tiebreak: { value: number | null; by: { nickname: string; mine: boolean } | null } | null;
   /**
    * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
    * 1チーム1回答ではチームの順位（`total`はチームの数）
@@ -228,10 +235,12 @@ export interface AdminState extends BaseState {
   ranking: RankingView;
   questions: AdminQuestion[];
   tiebreakQuestions: AdminTiebreakQuestion[];
-  /** 同点決勝が必要な順位と、その順位の人 */
-  ties: { rank: number; nicknames: string[] }[];
-  /** 出題中の同点決勝の対象者と予想値。`rank`は出題前の順位 */
-  tiebreakGuesses: { rank: number; nickname: string; value: number | null }[] | null;
+  /** 同点決勝が必要な順位と、その順位の人（チーム戦ではチーム。`color`はチームの色） */
+  ties: { rank: number; members: { name: string; color: string | null }[] }[];
+  /** 出題中の同点決勝の対象と予想値。`rank`は出題前の順位。項目は`TiebreakEntry`と同じ */
+  tiebreakGuesses:
+    | { rank: number; nickname: string; color: string | null; by: string | null; value: number | null }[]
+    | null;
 }
 
 export type EventState = PlayerState | ScreenState | AdminState;

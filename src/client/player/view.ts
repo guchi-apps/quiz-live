@@ -320,11 +320,16 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   const eligible = me.tiebreak !== null;
   const closed = state.phase !== "question" || model.remainingMs <= 0;
   const view = guessView(state, model.pending, model.receipt, model.remainingMs);
+  // チーム戦はチームの同点を分ける。予想はチームで1つで、同じチームの誰が送ってもよい
+  const team = state.mode === "team";
+  const unitOf = team ? "チーム" : "人";
 
   element("tb-badge").textContent = result
     ? "同点決勝の結果"
     : eligible
-      ? "同点決勝（あなたは対象です）"
+      ? team
+        ? "同点決勝（あなたのチームは対象です）"
+        : "同点決勝（あなたは対象です）"
       : "同点決勝";
   element("tb-timer").hidden = !eligible || !!result;
   if (eligible) renderTimer(tiebreak, closed ? 0 : model.remainingMs);
@@ -339,10 +344,15 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   }
   element("guess-form").hidden = !eligible || !view.canAnswer;
   element("guess-unit").textContent = unit ?? "";
+  element("guess-submit").textContent = team ? "この数値でチームの回答にする" : "この数値で回答する";
 
   const mine = element("tb-mine");
   mine.hidden = !eligible || view.canAnswer || !!result;
+  element("tb-mine-label").textContent = team ? "チームの予想" : "あなたの予想";
   element("tb-value").textContent = view.value === null ? "—" : withUnit(view.value, unit);
+  // 送った人。自分の返事を待つ間（`sending`）は、前に送った人の名前を出さない
+  const by = view.delivery === "sent" ? (me.tiebreak?.by ?? null) : null;
+  element("tb-by").textContent = by && !by.mine ? `${by.nickname}さんが送りました` : "";
 
   const status = element("tb-status");
   status.hidden = !eligible || !!result;
@@ -356,27 +366,43 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
         ? STATUS_TEXT[view.delivery]
         : closed
           ? "未回答"
-          : "数値を入力してください。正解に近い人が上の順位です";
+          : team
+            ? "チームで相談して、誰か1人が送ってください。予想はチームで1つです"
+            : "数値を入力してください。正解に近い人が上の順位です";
 
   const spectating = element("tb-spectator");
   spectating.hidden = eligible || !!result;
   const count = tiebreak.groups.reduce((sum, group) => sum + group.count, 0);
-  spectating.textContent = `同点の${count}人が数値を予想しています。スクリーンをご覧ください`;
+  spectating.textContent = `同点の${count}${unitOf}が数値を予想しています。スクリーンをご覧ください`;
 
   element("tb-result").hidden = !result;
   if (!result) return;
   element("tb-answer").textContent = `正解は ${withUnit(result.answer, unit)}`;
-  const { standing } = me;
+  // チーム戦は、結果の中の自分のチームの行から順位を出す（`me.standing`は個人の順位）
+  const teamGroup = team
+    ? result.groups.find((group) => group.entries.some((entry) => entry.nickname === me.team?.name))
+    : undefined;
+  const teamEntry = teamGroup?.entries.find((entry) => entry.nickname === me.team?.name);
+  const standing = team
+    ? teamEntry && { rank: teamEntry.rank, total: teamGroup!.count }
+    : me.standing;
   element("tb-standing").hidden = !eligible || !standing;
   if (standing) {
-    element("tb-total").textContent = `あなたの順位（${standing.total}人中）`;
+    element("tb-total").textContent = team
+      ? `${me.team?.name ?? "あなたのチーム"}（${teamGroup!.rank}位の${standing.total}チーム中）`
+      : `あなたの順位（${standing.total}人中）`;
     element("tb-rank").textContent = `${standing.rank}位`;
     const value = me.tiebreak?.value ?? null;
     element("tb-diff").textContent =
       value === null
         ? "未回答"
-        : `予想 ${withUnit(value, unit)}（差 ${withUnit(Math.round(Math.abs(value - result.answer) * 1e6) / 1e6, null)}）`;
+        : `${team ? "チームの予想" : "予想"} ${withUnit(value, unit)}（差 ${withUnit(Math.round(Math.abs(value - result.answer) * 1e6) / 1e6, null)}）`;
   }
+  const isMine = (entry: { rank: number; nickname: string }) =>
+    eligible &&
+    (team
+      ? entry.nickname === me.team?.name
+      : entry.rank === standing?.rank && entry.nickname === me.nickname);
   element("tb-groups").replaceChildren(
     ...result.groups.flatMap((group) => [
       node("li", "heading", `${group.rank}位決定`),
@@ -385,11 +411,11 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
           entry.rank,
           entry.nickname,
           entry.value === null ? "未回答" : withUnit(entry.value, unit),
-          eligible && entry.rank === standing?.rank && entry.nickname === me.nickname,
+          isMine(entry),
         ),
       ),
       ...(group.count > group.entries.length
-        ? [node("li", "heading", `ほか${group.count - group.entries.length}人`)]
+        ? [node("li", "heading", `ほか${group.count - group.entries.length}${unitOf}`)]
         : []),
     ]),
   );
