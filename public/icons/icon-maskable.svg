@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 丸などに切り抜く端末向け。絵柄を中央の安全域に収める -->
+  <rect width="512" height="512" fill="#10142b"/>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -256)">
+    <rect x="64" y="64" width="184" height="184" rx="40" fill="#c9303a"/>
+    <rect x="264" y="64" width="184" height="184" rx="40" fill="#2362d4"/>
+    <rect x="64" y="264" width="184" height="184" rx="40" fill="#f2b705"/>
+    <rect x="264" y="264" width="184" height="184" rx="40" fill="#17804a"/>
+    <circle cx="256" cy="256" r="122" fill="#10142b"/>
+    <path d="M214 224c0-27 18-45 43-45s44 17 44 41c0 20-13 29-26 38-13 10-19 18-19 36" fill="none" stroke="#ffd23f" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="340" r="25" fill="#ffd23f"/>
+  </g>
+</svg>

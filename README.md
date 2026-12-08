@@ -9,6 +9,27 @@
 いまは進行の仕組み・回答の受付と、参加者の画面（登録・復帰・回答・正解発表・ランキング）、
 スクリーン画面、司会用の画面とQRポスター、順位の集計と同点決勝まで。
 
+## アイコンとホーム画面への追加
+
+原本は `public/icons/icon.svg`（丸く切り抜く端末向けは `icon-maskable.svg`）。直したらPNGと
+`favicon.ico` を作り直す（`librsvg2-bin` と ImageMagick を使う）。
+
+```bash
+cd public/icons
+rsvg-convert -w 192 -h 192 icon.svg -o icon-192.png
+rsvg-convert -w 512 -h 512 icon.svg -o icon-512.png
+rsvg-convert -w 180 -h 180 -b '#10142b' icon.svg -o apple-touch-icon.png
+rsvg-convert -w 512 -h 512 icon-maskable.svg -o icon-maskable-512.png
+convert -background none icon-192.png -define icon:auto-resize=32,16 ../favicon.ico
+```
+
+- manifestは参加者用（`public/player.webmanifest`）と司会用（`public/admin.webmanifest`）の2つ。
+  **参加者用に `start_url` を書かない**（開いていた大会のURLで起動させるため。固定すると大会IDが失われる）
+- そのためChromeは参加者画面をインストール可能と判定しない（`start-url-not-valid`。headlessの
+  Chromiumで確認）。Androidではショートカットになり、全画面で開かない場合がある。司会用は判定を満たす
+- iPhoneはホーム画面から開くとSafariの登録が引き継がれないことがある（復帰コードで戻る）
+- Service Workerは置かない（常時接続が前提で、古い画面がキャッシュに残るのを避ける）
+
 ## 手元で動かす
 
 Node.js 22.12 以上（CIは24）。Cloudflareのアカウントやログインは要らない。
