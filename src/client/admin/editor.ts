@@ -224,12 +224,17 @@ function field(path: string, label: string, input: HTMLElement) {
   return box;
 }
 
-/** 二者択一などの切り替え */
+/**
+ * 二者択一などの切り替え。項目名を左・切り替えを右に置く行にするため、fieldsetではなく
+ * `radiogroup`で組む（legendは横に並べられない）
+ */
 function segment<T extends string>(name: string, label: string, options: [T, string][], value: T, set: (value: T) => void) {
-  return node(
-    "fieldset",
+  const text = node("span", "", label);
+  text.id = `${name}-label`;
+  const box = node(
+    "div",
     "field",
-    node("legend", "", label),
+    node("div", "lab", text),
     node(
       "div",
       "seg",
@@ -247,6 +252,32 @@ function segment<T extends string>(name: string, label: string, options: [T, str
       }),
     ),
   );
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-labelledby", text.id);
+  return box;
+}
+
+/** オン・オフのスイッチ。切り替えると説明が変わるので欄を作り直す */
+function switchField(id: string, label: string, checked: boolean, set: (value: boolean) => void, hint: string) {
+  const input = node("input", "switch");
+  input.type = "checkbox";
+  input.id = id;
+  input.checked = checked;
+  input.setAttribute("role", "switch");
+  input.addEventListener("change", () => {
+    set(input.checked);
+    restructured(id);
+  });
+  const title = node("label", "", label);
+  title.htmlFor = id;
+  const box = node("div", "field", node("div", "lab", title), input, node("p", "hint", hint));
+  box.dataset.path = id;
+  return box;
+}
+
+/** 区切り線で行を並べるまとまり。`heading`はまとまりの小見出し */
+function group(heading: string, ...children: Node[]) {
+  return node("div", "grp", ...(heading ? [node("h3", "gcap", heading)] : []), ...children);
 }
 
 /** ▲▼と削除。並べ替えた後も、同じ項目の同じボタンに入力の位置を残す */
@@ -266,48 +297,70 @@ function moveButtons<T>(list: T[], index: number, prefix: string, name: string) 
 
 // ---- 表示 ----
 
-function section(id: string, heading: string, ...children: Node[]) {
-  const box = node("section", "card", node("h2", "", heading), ...children);
+/** 見出しと目次に付ける色付きの印 */
+const ICONS = {
+  basic: "基",
+  progress: "⏱",
+  teams: "👥",
+  questions: "Q",
+  tiebreaks: "＝",
+} as const;
+
+function icon(key: keyof typeof ICONS) {
+  const mark = node("span", `ic ic-${key}`, ICONS[key]);
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
+}
+
+/** 見出しのテキスト。`note`は見出しの横に小さく添える */
+function heading(key: keyof typeof ICONS, text: string, note = "") {
+  return node("h2", "", icon(key), text, ...(note ? [node("small", "", note)] : []));
+}
+
+function section(id: keyof typeof ICONS, title: string, note: string, ...children: Node[]) {
+  const box = node("section", "sec", heading(id, title, note), ...children);
   box.id = id;
   return box;
 }
 
 function basicSection() {
+  const title = field("title", "大会名", textInput("title", draft.title, (value) => (draft.title = value), "例: 秋のクイズ大会", 100));
   return section(
     "basic",
     "基本",
-    field("title", "大会名", textInput("title", draft.title, (value) => (draft.title = value), "例: 秋のクイズ大会", 100)),
-    segment<EventMode>("mode", "戦い方", [["individual", "個人戦"], ["team", "チーム戦"]], draft.mode, (mode) => {
-      draft.mode = mode;
-      while (mode === "team" && draft.teams.length < 2) draft.teams.push(newTeam(draft.teams));
-    }),
-    ...(draft.mode === "team"
-      ? [
-          withHint(
-            segment<TeamJoin>(
-              "teamJoin",
-              "チーム戦の参加方法",
-              [["url", "チームごとのQRコード"], ["select", "共通のQRコードでチームを選ぶ"]],
-              draft.teamJoin ?? "url",
-              (value) => (draft.teamJoin = value),
+    "",
+    group(
+      "",
+      title,
+      segment<EventMode>("mode", "戦い方", [["individual", "個人戦"], ["team", "チーム戦"]], draft.mode, (mode) => {
+        draft.mode = mode;
+        while (mode === "team" && draft.teams.length < 2) draft.teams.push(newTeam(draft.teams));
+      }),
+      ...(draft.mode === "team"
+        ? [
+            withHint(
+              segment<TeamJoin>(
+                "teamJoin",
+                "チーム戦の参加方法",
+                [["url", "チームごとのQRコード"], ["select", "共通のQRコードでチームを選ぶ"]],
+                draft.teamJoin ?? "url",
+                (value) => (draft.teamJoin = value),
+              ),
+              (draft.teamJoin ?? "url") === "select"
+                ? "参加者が登録するときにチームを選びます。チームごとのQRコード（ポスター）もそのまま使えます。"
+                : "チームごとに別のQRコードを読み取って参加します。",
             ),
-            (draft.teamJoin ?? "url") === "select"
-              ? "参加者が登録するときにチームを選びます。チームごとのQRコード（ポスター）もそのまま使えます。"
-              : "チームごとに別のQRコードを読み取って参加します。",
-          ),
-        ]
-      : []),
-    withHint(
-      segment<"yes" | "no">(
+          ]
+        : []),
+      switchField(
         "screenQr",
-        "スクリーンのQRコード",
-        [["yes", "出す"], ["no", "出さない"]],
-        draft.screenQr === false ? "no" : "yes",
-        (value) => (draft.screenQr = value === "yes"),
+        "スクリーンにQRコードを出す",
+        draft.screenQr !== false,
+        (value) => (draft.screenQr = value),
+        draft.screenQr === false
+          ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
+          : "待機中のスクリーンに参加用のQRコードとURLを映します。",
       ),
-      draft.screenQr === false
-        ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
-        : "待機中のスクリーンに参加用のQRコードとURLを映します。",
     ),
   );
 }
@@ -334,7 +387,7 @@ async function removeTeam(index: number) {
 function teamSection() {
   const list = node(
     "div",
-    "",
+    "grp",
     ...draft.teams.map((team, index) => {
       const path = `teams[${index + 1}]`;
       // 自動で入る名前の番号と行の位置はずれることがあるので、行の位置だと分かる呼び方にする
@@ -365,18 +418,19 @@ function teamSection() {
     }),
   );
   list.dataset.path = "teams";
-  const add = button("＋ チームを追加", "btn add", () => {
+  const add = button("＋ チームを追加", "add-row", () => {
     draft.teams.push(newTeam(draft.teams));
     restructured(`team-${draft.teams.length - 1}-name`);
   }, "add-team");
   add.disabled = draft.teams.length >= 50;
+  list.append(add);
   return section(
     "teams",
     "チーム",
+    `${draft.teams.length}チーム`,
     list,
-    add,
-    node("p", "hint", "参加URL用のチームコードは自動で決まり、名前や色を直しても変わりません。"),
     teamScoringField(),
+    node("p", "foot", "参加URL用のチームコードは自動で決まり、名前や色を直しても変わりません。"),
   );
 }
 
@@ -386,10 +440,12 @@ function teamScoringField() {
     ["average", "全員が回答・平均点", "一人ひとりが回答し、チームの点数はメンバーの平均。人数の違うチームでも比べやすい"],
     ["sum", "全員が回答・合計点", "一人ひとりが回答し、チームの点数はメンバーの合計"],
   ];
+  const title = node("h3", "gcap", "チームの戦い方");
+  title.id = "scoring-label";
   const box = node(
-    "fieldset",
-    "field team-scoring",
-    node("legend", "", "チームの戦い方"),
+    "div",
+    "grp team-scoring",
+    title,
     node(
       "div",
       "options",
@@ -407,11 +463,28 @@ function teamScoringField() {
       }),
     ),
   );
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-labelledby", title.id);
   box.dataset.path = "teamScoring";
   return box;
 }
 
 const questionTitle = (question: { q: string }) => question.q.trim() || "（問題文が未入力）";
+
+/** 閉じていても分かるように、問題の見出しの下に並べる要約（選択肢の数・点数・秒数・正解） */
+function questionMeta(question: DraftQuestion) {
+  const { symbols } = choiceSymbols(question.choices, question.images);
+  const marks = question.choices.length === 2 && question.choices[0] === "〇" && question.choices[1] === "×";
+  const items: [string, string][] = [
+    [marks ? "〇×" : `${question.choices.length}択`, ""],
+    [`${question.points.trim() || "1"}点`, ""],
+    [`${question.seconds.trim() || draft.defaultSeconds.trim() || "15"}秒`, ""],
+    question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
+  ];
+  const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
+  box.setAttribute("aria-hidden", "true");
+  return box;
+}
 
 async function removeQuestion<T extends { q: string }>(list: T[], item: T, name: string, focus: string) {
   if (item.q.trim() && !(await ask(`${name}を削除`, item.q, "削除する"))) return;
@@ -556,7 +629,7 @@ function choiceRows(question: DraftQuestion, index: number) {
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
   const hint = node("p", "hint image-hint", "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add, hint);
+  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), node("div", "choices", ...rows), add, hint);
   box.dataset.path = `${path}.answer`;
   return box;
 }
@@ -575,7 +648,7 @@ function questionCard(question: DraftQuestion, index: number) {
     "div",
     "qhead",
     node("span", "qno", String(index + 1)),
-    node("span", "qtitle", questionTitle(question)),
+    node("span", "qmain", node("span", "qtitle", questionTitle(question)), questionMeta(question)),
     ...moveButtons(draft.questions, index, "q", `第${index + 1}問`),
     toggle,
   );
@@ -617,18 +690,24 @@ function addQuestion(question: DraftQuestion) {
 }
 
 function questionSection() {
-  const list = node("div", "", ...draft.questions.map(questionCard));
+  const list = node("div", "grp qlist", ...draft.questions.map(questionCard));
   list.dataset.path = "questions";
   const add = button("＋ 問題を追加", "btn add", () => addQuestion(newQuestion()), "add-question");
   const marks = button("＋ 〇×問題を追加", "btn add", () => addQuestion(newQuestion(["〇", "×"])));
   add.disabled = marks.disabled = draft.questions.length >= 200;
-  return section("questions", `問題（${draft.questions.length}問）`, list, node("div", "pair", add, marks));
+  return section(
+    "questions",
+    "問題",
+    `${draft.questions.length}問`,
+    list,
+    node("div", "pair", add, marks),
+  );
 }
 
 function tiebreakSection() {
   const list = node(
     "div",
-    "",
+    "grp qlist",
     ...draft.tiebreakQuestions.map((question, index) => {
       const path = `tiebreakQuestions[${index + 1}]`;
       const card = node(
@@ -638,7 +717,7 @@ function tiebreakSection() {
           "div",
           "qhead",
           node("span", "qno", String(index + 1)),
-          node("span", "qtitle", questionTitle(question)),
+          node("span", "qmain", node("span", "qtitle", questionTitle(question))),
           ...moveButtons(draft.tiebreakQuestions, index, "t", `同点決勝${index + 1}`),
           button("削除", "mini del", () => void removeQuestion(draft.tiebreakQuestions, question, `同点決勝${index + 1}`, "add-tiebreak")),
         ),
@@ -672,10 +751,11 @@ function tiebreakSection() {
   add.disabled = draft.tiebreakQuestions.length >= 20;
   return section(
     "tiebreaks",
-    "同点決勝の問題（数値の予想）",
-    node("p", "hint", "同点になった人だけが数値を予想し、正解に近い順に順位を決めます。無くても大会はできます。"),
+    "同点決勝の問題",
+    "数値の予想",
     list,
     add,
+    node("p", "foot", "同点になった人だけが数値を予想し、正解に近い順に順位を決めます。無くても大会はできます。"),
   );
 }
 
@@ -754,14 +834,10 @@ function helpedSegment<T extends string>(
 ) {
   const box = segment(name, label, options, value, set);
   const [toggle, explain] = help(helpKey, label);
-  const legend = box.querySelector("legend")!;
-  // 「?」は見出しの横に置く。組の名前に「?」が混ざらないよう、名前は見出しの文字だけにする
-  const text = node("span", "", label);
-  text.id = `${name}-label`;
-  legend.className = "lab";
-  legend.replaceChildren(text, toggle);
-  box.setAttribute("aria-labelledby", text.id);
-  legend.after(explain);
+  // 「?」は項目名の横に置く。組の名前は項目名の文字（`aria-labelledby`）だけなので「?」は混ざらない
+  const lab = box.querySelector(".lab")!;
+  lab.append(toggle);
+  lab.after(explain);
   box.dataset.path = path;
   return box;
 }
@@ -797,7 +873,6 @@ function progressSection() {
   const rank = numberInput("tiebreakRank", noTiebreak ? "" : draft.tiebreakRank, (value) => (draft.tiebreakRank = value), "3");
   rank.disabled = noTiebreak;
 
-  const group = (heading: string, ...children: Node[]) => node("div", "group", node("h3", "", heading), ...children);
   const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（棒グラフが伸びた後）", delay, "秒");
   delayField.classList.add("sub-field");
   delayField.classList.toggle("off", manual);
@@ -810,15 +885,11 @@ function progressSection() {
     "progress-body",
     group(
       "時間",
-      node(
-        "div",
-        "grid2",
-        unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
-        unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
-      ),
+      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
+      unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
     ),
     group(
-      "回答",
+      "回答・正解発表",
       helpedSegment<"no" | "yes">(
         "allowChange",
         "change",
@@ -828,9 +899,6 @@ function progressSection() {
         draft.allowChange ? "yes" : "no",
         (value) => (draft.allowChange = value === "yes"),
       ),
-    ),
-    group(
-      "正解発表",
       helpedSegment<RevealHighlight>(
         "revealHighlight",
         "highlight",
@@ -843,11 +911,8 @@ function progressSection() {
       delayField,
     ),
     group(
-      "ランキング",
+      "ランキング・同点決勝",
       unitField("rankingSize", "rankingSize", "ランキングの表示人数", number("rankingSize", "10"), "人", "rankingSize"),
-    ),
-    group(
-      "同点決勝",
       helpedSegment<"numeric" | "none">(
         "tiebreak",
         "tiebreak",
@@ -861,12 +926,12 @@ function progressSection() {
     ),
   );
 
-  const summary = node("summary", "", node("h2", "", "進行の設定"), node("div", "chips"));
+  const summary = node("summary", "", heading("progress", "進行の設定"), node("span", "toggle-text"), node("div", "chips"));
   summary.querySelector(".chips")!.id = "progress-summary";
   const details = node("details", "", summary, body);
   details.open = progressOpen;
   details.addEventListener("toggle", () => (progressOpen = details.open));
-  const box = node("section", "card progress", details);
+  const box = node("section", "sec progress", details);
   box.id = "progress";
   return box;
 }
@@ -880,24 +945,31 @@ function goTo(id: string) {
 }
 
 function renderOutline() {
-  const item = (id: string, label: string, sub = false) =>
-    node("li", sub ? "sub" : "", button(label, "", () => goTo(id), `nav-${id}`));
+  const item = (id: keyof typeof ICONS, label: string, count?: number) => {
+    const entry = button("", "", () => goTo(id), `nav-${id}`);
+    entry.append(icon(id), node("span", "name", label), ...(count === undefined ? [] : [node("span", "count", String(count))]));
+    return node("li", "", entry);
+  };
+  const sub = (id: string, label: string) => node("li", "sub", button(label, "", () => goTo(id), `nav-${id}`));
   element("outline").replaceChildren(
     item("basic", "基本"),
     item("progress", "進行の設定"),
-    ...(draft.mode === "team" ? [item("teams", `チーム（${draft.teams.length}）`)] : []),
-    item("questions", `問題（${draft.questions.length}）`),
-    ...draft.questions.map((question, index) => item(`question-${index}`, `${index + 1}. ${questionTitle(question)}`, true)),
-    item("tiebreaks", `同点決勝の問題（${draft.tiebreakQuestions.length}）`),
+    ...(draft.mode === "team" ? [item("teams", "チーム", draft.teams.length)] : []),
+    item("questions", "問題", draft.questions.length),
+    ...draft.questions.map((question, index) => sub(`question-${index}`, `${index + 1}. ${questionTitle(question)}`)),
+    item("tiebreaks", "同点決勝の問題", draft.tiebreakQuestions.length),
   );
 }
 
 /** 入力中の問題文を、見出しと目次へ写す */
 function showTitles() {
+  element("page-title").textContent = draft.title.trim() || "（大会名が未入力）";
   draft.questions.forEach((question, index) => {
     const title = questionTitle(question);
-    const head = element(`question-${index}`)?.querySelector(".qtitle");
+    const card = element(`question-${index}`);
+    const head = card?.querySelector(".qtitle");
     if (head) head.textContent = title;
+    card?.querySelector(".meta")?.replaceWith(questionMeta(question));
     const nav = element(`nav-question-${index}`);
     if (nav) nav.textContent = `${index + 1}. ${title}`;
   });
@@ -916,6 +988,7 @@ function render() {
     tiebreakSection(),
   );
   renderOutline();
+  showTitles();
   showSummary();
   showErrors();
 }

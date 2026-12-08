@@ -185,120 +185,197 @@ header:has(+ .menu) { border-bottom: 0; }
 }
 
 /* ---- 大会の設定の入力ページ（/admin/config） ---- */
-.editor-page { padding-bottom: var(--bottom); --top: 108px; --bottom: 90px; }
+/* 見出しはまとまりの外に置き、中は「左に項目名・右に入力」の行を区切り線で並べる（設定アプリの形） */
+.editor-page { padding-bottom: var(--bottom); --top: 108px; --bottom: 110px; --row: #151f40; --line: #26325c; --well: #0c1430; }
 /* 保存できない知らせが出ている間は、最後の欄が隠れないように下を広く空ける */
-.editor-page:has(#blocked:not([hidden])) { --bottom: 190px; }
+.editor-page:has(#blocked:not([hidden])) { --bottom: 210px; }
 /* 上に固定する部分の高さ。目次や誤りの欄が隠れないように使う */
 .editor-page:has(.live-alert:not([hidden])) { --top: 152px; }
 .topbar { position: sticky; top: 0; z-index: 1; }
 /* スマホのメニューは、下の保存の欄より手前に出す */
 .topbar:has(.menu.open) { z-index: 3; }
 .event-id { color: #ffd23f; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; }
-.editor { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: 250px minmax(0, 760px); justify-content: center; }
+.editor { display: grid; gap: 36px; padding: 28px 28px 14px; align-items: start; grid-template-columns: 240px minmax(0, 760px); justify-content: center; }
 .editor-main { grid-column: -2; }
-.editor-main, #form, #banners { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.editor-main, #banners { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#form { display: grid; gap: 30px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; margin-top: 8px; }
 #banners:empty { display: none; }
+.page-title { margin: 0 0 4px 4px; font-size: 1.6rem; overflow-wrap: anywhere; }
 .editor section, .editor .field, .editor .qcard, #errors { scroll-margin-top: var(--top); }
+
+/* 色付きの印（見出しと目次） */
+.ic { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; font-size: 0.78rem; font-weight: 800; color: #fff; line-height: 1; }
+.ic-basic { background: #2563eb; }
+.ic-progress { background: #7c4dde; }
+.ic-teams { background: #1f9e6a; }
+.ic-questions { background: #e0961a; }
+.ic-tiebreaks { background: #d5434f; }
+
+/* 目次 */
 .outline { position: sticky; top: var(--top); max-height: calc(100vh - var(--top) - var(--bottom)); overflow-y: auto; }
-.outline ul { list-style: none; margin: 0; padding: 0; }
-.outline button { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.outline button:hover { background: #25335f; }
-.outline .sub button { padding-left: 20px; font-size: 0.85rem; color: #c3cbe8; }
+.outline h2 { margin: 0 10px 8px; font-size: 0.72rem; font-weight: normal; letter-spacing: 0.08em; color: #7f8bb6; }
+.outline ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.outline button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: #dbe2f7; font: inherit; font-size: 0.92rem; text-align: left; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+.outline button:hover { background: #1d2a52; }
+.outline button:focus-visible { outline: 2px solid #ffd23f; outline-offset: -2px; }
+.outline .name { flex: 1; min-width: 0; }
+.outline .count { color: #7f8bb6; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.outline .sub button { display: block; padding: 4px 10px 4px 44px; font-size: 0.82rem; color: #a9b3d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .outline button.bad { color: #ff9a9d; font-weight: bold; }
 .outline button.bad::before { content: "⚠ "; }
 
-.editor textarea { font: inherit; font-size: 1rem; padding: 10px 11px; border-radius: 8px; border: 1px solid #46548a; background: #0e1630; color: inherit; width: 100%; resize: vertical; field-sizing: content; }
-.editor .field { margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
-.editor .field > span, .editor legend { display: block; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 3px; padding: 0; }
-.field-row { display: flex; flex-wrap: wrap; gap: 0 8px; }
+/* セクションの見出し */
+.sec > h2, .progress summary h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: #eef1fa; }
+.sec > h2 small { font-weight: normal; color: #8f9ac3; font-size: 0.8rem; }
+.sec > .foot { margin: 8px 4px 0; font-size: 0.8rem; color: #8f9ac3; }
+
+/* 行のまとまり */
+.grp { background: var(--row); border-radius: 14px; overflow: hidden; }
+.grp + .grp, .grp + .field-error + .grp { margin-top: 12px; }
+.qlist:empty { display: none; }
+.gcap { margin: 0; padding: 10px 16px 2px; font-size: 0.72rem; font-weight: bold; letter-spacing: 0.08em; color: #ffd23f; }
+/* 行の区切り線は、左を少し空けて引く */
+.grp > :is(.field, .team-row, .qcard, .add-row) + :is(.field, .team-row, .qcard, .add-row),
+.grp > .field-error + :is(.field, .team-row, .qcard, .add-row) { box-shadow: inset 16px 0 var(--row), inset 0 1px var(--line); }
+.grp > .field-error { margin: -4px 16px 0; padding-bottom: 10px; }
+
+/* 1行の項目。項目名と説明は左、入力は右 */
+.editor .grp > .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab ctl" "hint ctl" "exp exp"; align-items: center; column-gap: 16px; margin: 0; padding: 11px 16px; min-height: 54px; }
+.grp > .field > :first-child { grid-area: lab; }
+.grp > .field > :is(input, .seg, .unit) { grid-area: ctl; }
+.grp > .field > .hint { grid-area: hint; margin: 2px 0 0; font-size: 0.8rem; color: #8f9ac3; }
+.grp > .field > .explain { grid-area: exp; margin: 8px 0 0; }
+.editor .grp > .field > span, .editor .grp .lab { margin: 0; font-size: 1rem; color: #eef1fa; }
+.grp > .field > input:not(.switch) { width: 320px; }
+.grp > .sub-field { padding-left: 36px; }
+.sub-field.off { opacity: 0.45; }
+
+.editor input:not([type]), .editor input[type="text"], .editor textarea { background: var(--well); border-color: transparent; }
+.editor input:focus-visible, .editor textarea:focus-visible { outline: none; border-color: #4d7df0; box-shadow: 0 0 0 3px rgb(77 125 240 / 25%); }
+.editor textarea { font: inherit; font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; color: inherit; width: 100%; resize: vertical; field-sizing: content; }
+.editor input { border-radius: 9px; }
+.editor .field { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.editor .field > span, .editor legend { display: block; font-size: 0.8rem; color: #9aa5cc; margin-bottom: 5px; padding: 0; }
+.field-row { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .field-row > .field { flex: 1 1 130px; }
 .field-row > .field-error { order: 1; flex-basis: 100%; }
 .field-error { color: #ff9a9d; font-weight: bold; font-size: 0.85rem; margin: -6px 0 10px; }
-.editor .bad > input, .editor .bad > textarea { border: 2px solid #ff7a7f; }
-.qcard.bad > .qhead { box-shadow: inset 4px 0 #ff7a7f; }
+.editor .bad > input, .editor .bad > textarea, .editor .bad .unit input { border: 2px solid #ff7a7f; }
 
-.seg { display: inline-flex; border: 1px solid #46548a; border-radius: 9px; overflow: hidden; }
+/* 切り替え */
+.seg { display: inline-flex; background: var(--well); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg label, .correct-toggle { position: relative; display: block; cursor: pointer; }
 .seg input, .correct-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.seg span { display: block; padding: 9px 22px; }
-.seg input:checked + span { background: #2563eb; font-weight: bold; }
+.seg span { display: block; padding: 7px 16px; border-radius: 8px; font-size: 0.9rem; color: #aeb8dd; white-space: nowrap; text-align: center; }
+.seg input:checked + span { background: #2b5ce6; color: #fff; font-weight: bold; box-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
 .seg input:focus-visible + span, .correct-toggle input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: -2px; }
 
-.team-row, .choice-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.team-row input[type="color"] { flex: none; width: 44px; height: 44px; padding: 3px; cursor: pointer; }
-.team-name, .choice-row > input { flex: 1; min-width: 0; }
+/* オン・オフのスイッチ */
+.editor input.switch { appearance: none; -webkit-appearance: none; position: relative; width: 50px; height: 30px; padding: 0; margin: 0; border: 0; border-radius: 999px; background: #2b3760; cursor: pointer; transition: background 0.15s; }
+.editor input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 40%); transition: left 0.15s; }
+.editor input.switch:checked { background: #2fae6d; }
+.editor input.switch:checked::after { left: 23px; }
+.editor input.switch:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; box-shadow: none; }
+.grp .lab label { cursor: pointer; }
+
+/* 数値と単位 */
+.editor .lab { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 4px; padding: 0; }
+.editor .lab label { display: inline; }
+.unit { display: flex; align-items: center; gap: 6px; }
+.unit input { width: 72px; text-align: right; font-variant-numeric: tabular-nums; padding: 9px 11px; }
+.unit span { color: #9aa5cc; font-size: 0.9rem; min-width: 2.5em; }
+.help { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #6b7bb5; background: none; color: #c3cbe8; font: bold 0.75rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
+.help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.help:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.explain { background: var(--well); border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: #dbe2f7; }
+.explain p { margin: 0 0 4px; }
+.explain p:last-child { margin: 0; }
+
+/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
+.progress summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; list-style: none; cursor: pointer; }
+.progress summary::-webkit-details-marker { display: none; }
+.progress summary h2 { margin-bottom: 0; }
+.progress summary .toggle-text { font-size: 0.85rem; font-weight: bold; color: #9ec1ff; }
+.progress summary .toggle-text::after { content: "開く ⌄"; }
+.progress details[open] summary .toggle-text::after { content: "閉じる ⌃"; }
+.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 12px 14px; background: var(--row); border-radius: 14px; font-size: 0.8rem; color: #c3cbe8; }
+.progress details[open] summary .chips { display: none; }
+.progress summary .chips span { background: var(--well); border-radius: 999px; padding: 2px 10px; }
+.progress summary:focus-visible { outline: 2px solid #ffd23f; outline-offset: 4px; border-radius: 6px; }
+.progress-body { margin-top: 10px; }
+
+/* チーム */
+.team-row { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }
+.team-row input[type="color"] { flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+.team-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.team-row input[type="color"]::-webkit-color-swatch { border: 2px solid #36447a; border-radius: 50%; }
+.team-row input[type="color"]::-moz-color-swatch { border: 2px solid #36447a; border-radius: 50%; }
+.team-row input[type="color"]:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.team-name { flex: 1; min-width: 0; }
 /* 名前を消す×は欄の右端に重ねる。押せる範囲は44pxで、丸は小さく見せる */
 .team-name { position: relative; display: flex; }
 .team-name input { padding-right: 44px; }
 .team-name .clear { position: absolute; top: 0; bottom: 0; right: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: #eef1fa; cursor: pointer; touch-action: manipulation; }
 .team-name .clear span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #46548a; font-size: 15px; line-height: 1; }
 .team-name input:placeholder-shown + .clear { display: none; }
-.team-row.bad input:not([type="color"]), .choice-row.bad > input { border: 2px solid #ff7a7f; }
-.correct-toggle { flex: none; }
-.correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid #46548a; border-radius: 8px; padding: 9px 6px; font-size: 0.85rem; color: #9aa5cc; }
-.correct-toggle input:checked + span { border-color: #2fae6d; color: #7be0ab; background: #123425; font-weight: bold; }
-.correct-toggle input:checked + span::before { content: "✓ "; }
-
-.qcard { border: 1px solid #2b3760; border-radius: 10px; background: #1b2748; margin-bottom: 8px; }
-.qcard.open { border-color: #4d7df0; }
-.qhead { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
-.qno { flex: none; min-width: 24px; font-weight: 800; }
-.qtitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qbody { padding: 10px 10px 4px; border-top: 1px solid #2b3760; }
-.editor .mini { flex: none; min-width: 36px; min-height: 36px; }
-.editor .mini.del { background: transparent; border-color: #e5484d; color: #ff9a9d; }
-.editor .right { text-align: right; margin-bottom: 8px; }
-.editor .add { margin-top: 4px; }
-.editor summary { cursor: pointer; font-weight: bold; color: #9aa5cc; font-size: 0.85rem; }
-.editor details[open] summary { margin-bottom: 10px; }
-
-/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
-.progress summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; list-style: none; color: inherit; font-size: inherit; font-weight: normal; }
-.progress summary::-webkit-details-marker { display: none; }
-.progress summary::before { content: "▶"; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #46548a; border-radius: 8px; font-size: 0.75rem; color: #c3cbe8; }
-.progress details[open] summary::before { content: "▼"; }
-.progress summary h2 { margin: 0; }
-.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.8rem; color: #c3cbe8; }
-.progress summary .chips span { background: #0e1630; border: 1px solid #2b3760; border-radius: 999px; padding: 1px 9px; }
-.progress summary:focus-visible { outline: 2px solid #ffd23f; outline-offset: 4px; border-radius: 6px; }
-.progress-body { border-top: 1px solid #2b3760; padding-top: 12px; }
-.progress .group + .group { border-top: 1px solid #2b3760; padding-top: 12px; }
-.progress .group h3 { margin: 0 0 8px; font-size: 0.8rem; color: #ffd23f; letter-spacing: 0.05em; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.editor .lab { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 4px; padding: 0; }
-.editor .lab label { display: inline; }
-.unit { display: flex; align-items: center; gap: 6px; }
-.unit input { width: 96px; }
-.unit span { color: #c3cbe8; }
-.sub-field { margin-left: 14px !important; padding-left: 12px !important; border-left: 2px solid #2b3760 !important; }
-.sub-field.off { opacity: 0.45; }
-.help { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #6b7bb5; background: none; color: #c3cbe8; font: bold 0.8rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
-.help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
-.help:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
-.explain { background: #0e1630; border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: #dbe2f7; }
-.explain p { margin: 0 0 4px; }
-.explain p:last-child { margin: 0; }
+.team-row.bad input:not([type="color"]) { border: 2px solid #ff7a7f; }
+.add-row { display: block; width: 100%; border: 0; background: none; color: #9ec1ff; font: inherit; font-weight: bold; text-align: left; padding: 14px 16px; cursor: pointer; }
+.add-row:hover:not(:disabled) { background: #1a2650; }
+.add-row:disabled { opacity: 0.4; cursor: default; }
+.add-row:focus-visible { outline: 2px solid #ffd23f; outline-offset: -2px; }
 
 /* チームの戦い方 */
-.options { display: grid; gap: 8px; }
+.options { display: grid; }
 .option { position: relative; display: block; cursor: pointer; }
+.option + .option { box-shadow: inset 52px 0 var(--row), inset 0 1px var(--line); }
 .option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.option > span { display: block; border: 1px solid #46548a; border-radius: 10px; padding: 10px 12px 10px 40px; position: relative; }
-.option > span::before { content: ""; position: absolute; left: 12px; top: 12px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6b7bb5; box-sizing: border-box; }
-.option input:checked + span { border-color: #2563eb; background: #1b2a5a; }
-.option input:checked + span::before { border: 5px solid #2563eb; background: #fff; }
-.option input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: 2px; }
-.option b { display: block; }
-.option small { color: #9aa5cc; }
-.team-scoring { margin-top: 12px !important; }
+.option > span { display: block; padding: 11px 16px 11px 52px; position: relative; }
+.option > span::before { content: ""; position: absolute; left: 16px; top: 14px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #6b7bb5; box-sizing: border-box; }
+.option input:checked + span::before { border: 6px solid #2b5ce6; background: #fff; }
+.option input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: -2px; }
+.option b { display: block; font-weight: 500; }
+.option small { color: #8f9ac3; font-size: 0.8rem; }
 
-/* 選択肢の画像の欄 */
-.choice-row.bad .choice-input > input { border: 2px solid #ff7a7f; }
+/* 問題の一覧。閉じた問題は1行、開いた問題だけ下に編集欄を広げる */
+.qcard { min-width: 0; }
+.qcard.open { background: #1a2650; }
+.qhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; min-height: 58px; }
+.qno { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #222f5c; font-weight: 800; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.qcard.bad .qno { background: #5a1f2c; color: #ff9a9d; }
+.qcard.bad .qtitle { color: #ff9a9d; }
+.qmain { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.qtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { display: flex; flex-wrap: wrap; gap: 5px; }
+.meta span { font-size: 0.72rem; color: #aeb8dd; background: var(--well); border-radius: 6px; padding: 1px 7px; }
+.meta .ok { color: #7be0ab; }
+.meta .no { color: #ffd978; }
+.qhead .mini { background: transparent; border-color: transparent; color: #aeb8dd; font-size: 0.85rem; }
+.qhead .mini:hover:not(:disabled) { background: #1d2a52; }
+.qhead .mini[aria-expanded] { border-color: #36447a; color: #9ec1ff; padding: 6px 12px; }
+.qhead .mini.del { border-color: transparent; }
+.qbody { padding: 16px 16px 4px; border-top: 1px solid var(--line); background: #111a38; }
+.editor .mini { flex: none; min-width: 36px; min-height: 36px; }
+.editor .mini.del { background: transparent; border-color: #e5484d; color: #ff9a9d; }
+.editor .right { text-align: right; margin-bottom: 12px; }
+.editor .add { margin-top: 4px; background: transparent; border: 1.5px dashed #3a4887; color: #9ec1ff; border-radius: 12px; }
+.editor .add:hover:not(:disabled) { background: #121b38; }
+.qlist + .pair, .qlist + .add, .qlist + .field-error + .pair, .qlist + .field-error + .add { margin-top: 10px; }
+
+/* 選択肢のタイル。正解の選択肢は緑の枠 */
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice-row { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); align-items: center; gap: 8px 10px; background: var(--well); border: 1.5px solid transparent; border-radius: 12px; padding: 10px; }
+.choice-row:has(.correct-toggle input:checked) { border-color: #2fae6d; background: #0f2a22; }
 .choice-row .mark { flex: none; }
-.slot { flex: none; width: 104px; }
-.slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 2px dashed #6b73a8; border-radius: 8px; font-size: 0.8rem; color: #9ec1ff; }
-.choice-input { flex: 1; min-width: 0; }
-.choice-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+.choice-row.bad { border-color: #ff7a7f; }
+.choice-row.bad .choice-input > input { border: 2px solid #ff7a7f; }
+.slot { flex: none; width: 72px; }
+.slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 1.5px dashed #56629a; border-radius: 7px; font-size: 0.75rem; color: #9ec1ff; }
+.choice-input { min-width: 0; }
+.choice-row .choice-input > input { background: #16204a; }
+.choice-acts { grid-column: 2 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid #36447a; border-radius: 8px; padding: 7px 8px; font-size: 0.85rem; color: #9aa5cc; }
+.correct-toggle input:checked + span { border-color: #2fae6d; color: #7be0ab; background: #123425; font-weight: bold; }
+.correct-toggle input:checked + span::before { content: "✓ "; }
 .image-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .image-actions:empty { display: none; }
 /* ファイル選択は見えなくして、ラベルを押して開く（キーボードでも選べるように要素は残す） */
@@ -306,38 +383,55 @@ header:has(+ .menu) { border-bottom: 0; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
 .file.mini { display: inline-grid; align-content: center; }
 .file:focus-within { outline: 2px solid #ffd23f; outline-offset: 1px; }
+.choices + .mini { margin-top: 8px; }
 .image-hint { margin-top: 8px; }
 
-.banner { border-radius: 10px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
+.banner { border-radius: 12px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
 .banner.failed { border-color: #ff7a7f; background: #3a1c2c; }
 .banner ul { margin: 4px 0 0; padding-left: 20px; }
 .banner .pair { margin-top: 10px; }
 .banner a { color: #fff; }
 .text-link { border: 0; background: none; padding: 0; font: inherit; color: #fff; text-decoration: underline; cursor: pointer; }
 
-.dock { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; pointer-events: none; }
+/* 保存の欄は、画面の下に浮いた1本にする */
+.dock { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); pointer-events: none; }
 .dock > * { pointer-events: auto; }
-.dock:has(.save-bar[hidden]) { padding-bottom: env(safe-area-inset-bottom); }
 .dock .toast { position: static; align-self: center; margin: 0 0 10px; }
-.save-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: #17213f; border-top: 1px solid #2b3760; }
-.save-bar span { flex: 1; min-width: 0; font-size: 0.85rem; color: #c3cbe8; }
-.save-bar .btn { flex: none; width: auto; padding: 12px 30px; }
+.save-bar { align-self: center; width: min(760px, 100%); display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; background: #1c2850; border: 1px solid #33427a; border-radius: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 50%); }
+.save-bar span { flex: 1; min-width: 0; font-size: 0.86rem; color: #c3cbe8; }
+.save-bar .btn { flex: none; width: auto; padding: 11px 28px; border-radius: 11px; }
 
+@media (max-width: 1250px) {
+  .editor { grid-template-columns: 200px minmax(0, 760px); gap: 24px; padding: 22px 22px 14px; }
+  .grp > .field > input:not(.switch) { width: 260px; }
+}
 @media (max-width: 900px) {
   .editor { grid-template-columns: minmax(0, 760px); }
   .outline { display: none; }
 }
 @media (max-width: 700px) {
-  .editor-page { --top: 64px; }
+  .editor-page { --top: 64px; --bottom: 100px; }
   .editor-page:has(.live-alert:not([hidden])) { --top: 108px; }
-  .editor { padding: 10px; }
-  .card { padding: 12px; }
-  .save-bar { padding-left: 12px; padding-right: 12px; }
-  .choice-row { display: grid; grid-template-columns: 30px 96px minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
-  .slot { width: 96px; }
-  .choice-acts { grid-column: 2 / -1; justify-content: flex-end; }
+  .editor { padding: 14px 12px 10px; }
+  #form { gap: 24px; }
+  .page-title { font-size: 1.35rem; }
+  .dock { padding: 0 10px calc(10px + env(safe-area-inset-bottom)); }
+  .save-bar { padding-left: 14px; }
+  .save-bar .btn { padding: 11px 20px; }
+  /* 文字の欄と切り替えは、項目名の下に幅いっぱいで置く */
+  .editor .grp > .field:has(> input:not(.switch), > .seg) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "lab" "hint" "ctl" "exp"; row-gap: 8px; }
+  .grp > .field > input:not(.switch) { width: 100%; }
+  .grp > .field > .seg { display: flex; }
+  .grp > .field > .seg label { flex: 1; }
+  .seg span { padding: 7px 8px; white-space: normal; }
+  .grp > .field { padding-left: 14px; padding-right: 14px; }
+  .grp > .sub-field { padding-left: 30px; }
+  .qhead { padding-left: 12px; gap: 4px; }
+  .qhead .mini { min-width: 32px; }
+  .choices { grid-template-columns: minmax(0, 1fr); }
+  .choice-row { grid-template-columns: 28px 88px minmax(0, 1fr); }
+  .slot { width: 88px; }
   .correct-toggle span { min-width: 56px; }
-  .grid2 { grid-template-columns: 1fr; }
 }
 
 /* ---- 大会の一覧（/admin/events。管理キーのみ） ---- */
