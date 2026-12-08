@@ -698,7 +698,10 @@ function open(id: string) {
     storage: null,
     adminKey: () => store.keyFor(id),
     onUnauthorized: rejectKey,
-    onNotFound: () => showLogin("その大会IDはありません"),
+    onNotFound: () => {
+      store.clearLastOpened();
+      showLogin("その大会IDはありません");
+    },
     onStatus: (status) => {
       const chip = element("status");
       chip.textContent = status === "open" ? "● 接続中" : "再接続中…";
@@ -709,7 +712,10 @@ function open(id: string) {
       state = next as AdminState;
       receivedAt = Date.now();
       // 無いIDが「最近使った大会ID」に残らないように、開けてから覚える
-      if (!previous) store.remember(id);
+      if (!previous) {
+        store.remember(id);
+        store.setLastOpened(id);
+      }
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (
         previous &&
@@ -860,6 +866,8 @@ for (const button of document.querySelectorAll(".switch")) {
   button.addEventListener("click", () => {
     // URLの大会IDも消す。残すと、再読み込みでキーを入れずに戻る
     history.replaceState(null, "", location.pathname);
+    // 大会IDの無いURLで開き直しても、キーを入れずに戻らないようにする
+    store.clearLastOpened();
     showView();
     eventId = "";
     showLogin();
@@ -903,7 +911,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const requested = new URLSearchParams(location.search).get("event");
+// ホーム画面のアイコン（PWA）は大会IDの無い`/admin/`で開くので、最後に開いていた大会へ戻す
+const lastOpened = requested ? null : store.lastOpened();
 if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);
+else if (lastOpened) open(lastOpened);
 else {
   eventId = requested ?? "";
   showLogin();
