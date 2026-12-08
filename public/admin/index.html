@@ -16,12 +16,6 @@
     <section id="login-view" class="login" hidden>
       <form id="login-form" class="panel">
         <h1>司会用画面</h1>
-        <label id="key-field">
-          管理キー
-          <input name="admin" type="password" autocomplete="off" />
-        </label>
-        <button type="button" id="create" class="btn blue">新しい大会を作る</button>
-        <p class="hint">大会IDは自動で決まります。</p>
         <p class="or">作成済みの大会を開く</p>
         <label>
           大会ID
@@ -34,6 +28,9 @@
         </label>
         <p id="login-error" class="error" role="alert"></p>
         <button type="submit" class="btn">開く</button>
+        <p class="or">新しい大会を作る</p>
+        <button type="button" id="create" class="btn blue">新しい大会を作る</button>
+        <p class="hint">配られた「大会を作るためのキー」を上のアクセスキーに入れて押します。大会IDは自動で決まり、続けてその大会のアクセスキーを決めます。</p>
         <button type="button" id="forget" class="btn" hidden>保存したキーを消す</button>
       </form>
     </section>
@@ -65,7 +62,17 @@
 
       <main>
         <div class="live">
-        <section class="card">
+        <section class="card" id="question-card">
+          <div id="pager" class="pager" hidden>
+            <button type="button" id="prev-question" class="arrow" aria-label="前の問題" title="前の問題（←キー）">◀</button>
+            <p id="position" class="position" role="status"><b></b><small></small></p>
+            <button type="button" id="next-question" class="arrow" aria-label="次の問題" title="次の問題（→キー）">▶</button>
+          </div>
+          <div id="peek-bar" class="peek-bar" hidden>
+            <span>スクリーンには出ていません</span>
+            <button type="button" id="peek-back"></button>
+          </div>
+          <p id="peek-live" class="peek-live" hidden></p>
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
           <a id="ended-link" class="btn" href="#settings" hidden>問題・設定へ進む</a>
@@ -116,10 +123,11 @@
         <section class="card ops" aria-label="進行の操作">
           <h2>進行の操作</h2>
           <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
-          <div class="pair">
-            <button type="button" class="btn" data-command="ranking">ランキング</button>
-            <button type="button" class="btn" data-command="idle">待機に戻す</button>
-            <a class="btn narrow-only" href="#questions-card">問題の一覧</a>
+          <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
+          <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
+            <button type="button" data-command="resume" aria-pressed="false">進行中</button>
+            <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
+            <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
         </section>
@@ -243,6 +251,21 @@
         <div class="pair">
           <button type="button" id="key-cancel" class="btn">やめる</button>
           <button type="submit" value="ok" class="btn red">決める</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="create-dialog">
+      <form method="dialog">
+        <h2>この大会のアクセスキーを決める</h2>
+        <p>この大会の司会画面を開くときに入力します。司会を手伝う人にも伝えます。参加者には教えないでください。</p>
+        <label>
+          アクセスキー（半角4〜64文字）
+          <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
+        </label>
+        <div class="pair">
+          <button type="button" id="create-cancel" class="btn">やめる</button>
+          <button type="submit" value="ok" class="btn blue">大会を作る</button>
         </div>
       </form>
     </dialog>

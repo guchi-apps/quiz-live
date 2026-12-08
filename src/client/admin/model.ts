@@ -25,10 +25,42 @@ export function nextNumber(state: AdminState): number | null {
   return next <= state.questions.length ? next : null;
 }
 
+/**
+ * 問題のカードが普段出す問題の番号（今の問題、無ければ次に出る問題）。
+ * 同点決勝の間と、全問を出して問題が出ていないときは`null`
+ */
+export function homeNumber(state: AdminState): number | null {
+  return state.tiebreak ? null : (state.question?.number ?? nextNumber(state));
+}
+
+/** カードで他の問題を見ている番号を、今の状態に合わせる。普段の表示なら`null` */
+export function browsingNumber(state: AdminState, browsing: number | null): number | null {
+  if (browsing === null || browsing > state.questions.length) return null;
+  return browsing === homeNumber(state) ? null : browsing;
+}
+
+/**
+ * 矢印で前後の問題へ移った先（`browsingNumber`と同じ表し方）。移れなければ`undefined`。
+ * 普段の表示に番号が無いときは、最後の問題の次にあるものとする
+ */
+export function stepBrowsing(
+  state: AdminState,
+  browsing: number | null,
+  step: -1 | 1,
+): number | null | undefined {
+  const total = state.questions.length;
+  const home = homeNumber(state);
+  const target = (browsing ?? home ?? total + 1) + step;
+  if (target === (home ?? total + 1)) return null;
+  return target >= 1 && target <= total ? target : undefined;
+}
+
 export interface MainAction {
   command: AdminCommand;
   label: string;
   sub: string;
+  /** 次の問題を開始する（押すとすぐ回答の受付が始まり戻せない）。他と色を分ける */
+  go?: boolean;
 }
 
 /** 今押すべきボタン。無ければ`null`。 */
@@ -39,7 +71,7 @@ export function mainAction(state: AdminState): MainAction | null {
   const open: MainAction | null =
     next === null
       ? null
-      : { command: { type: "open" }, label: "次の問題を出す", sub: `第${next}問` };
+      : { command: { type: "open" }, label: "次の問題を開始", sub: `第${next}問`, go: true };
 
   switch (state.phase) {
     case "question":
@@ -140,10 +172,21 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":
       return state.phase !== "idle";
+    case "resume":
+      return state.resumable && (state.phase === "ranking" || state.phase === "idle");
     case "resetAnswers":
     case "resetAll":
       return true;
   }
+}
+
+/** スクリーンの表示の3択。出題・締め切り・正解発表は「進行中」 */
+export type ScreenChoice = "resume" | "ranking" | "idle";
+
+/** スクリーンの表示の3択で、今選ばれているもの */
+export function screenChoice(state: AdminState): ScreenChoice {
+  if (state.phase === "ranking" || state.phase === "idle") return state.phase;
+  return "resume";
 }
 
 export interface Confirmation {

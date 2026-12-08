@@ -48,6 +48,17 @@ export interface Progress {
   tiebreakAsked?: number[];
   /** 順位に反映する同点決勝（発表の順）。通常の問題で得点が変わると空に戻す */
   tiebreakResults?: { number: number; targets: string[] }[];
+  /**
+   * ランキング・待機へ切り替える前の問題。`resume`でこの画面へ戻す。
+   * 締め切り・正解発表から切り替えたときだけ入り、出題・設定の保存・リセットで消す
+   */
+  paused?: Paused | null;
+}
+
+export interface Paused {
+  phase: "closed" | "reveal";
+  number: number | null;
+  tiebreak: { number: number; groups: RankGroup[] } | null;
 }
 
 export interface Participant {
@@ -122,6 +133,14 @@ function highlightIn({ config, progress, now }: Snapshot, countsMs: number): num
     return at === null ? null : Math.max(0, Math.max(shown, at) - now);
   }
   return Math.max(0, shown + (config?.revealDelaySeconds ?? 3) * 1000 - now);
+}
+
+/**
+ * 正解発表中で、司会が「正解を出す」を押していない。この間、参加者には正誤が分かる内容を送らない
+ * （画面側の待ちだけに頼ると、更新前から開いたままの画面で正解が出る）
+ */
+function awaitingHighlight({ config, progress }: Snapshot): boolean {
+  return progress.phase === "reveal" && config?.revealHighlight === "manual" && !progress.highlightedAt;
 }
 
 function revealView(snapshot: Snapshot): RevealView | null {
@@ -209,7 +228,8 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
   const team = snapshot.config?.teams.find(({ code }) => code === me.teamCode);
   const { phase } = snapshot.progress;
   const shared = isSharedAnswer(snapshot.config);
-  const showStanding = phase === "reveal" || phase === "ranking";
+  // 順位・正解数の変化でも正誤が分かる
+  const showStanding = (phase === "reveal" && !awaitingHighlight(snapshot)) || phase === "ranking";
   const teamAnswer = shared ? teamAnswerOf(snapshot, me) : null;
   const mine = !showStanding
     ? undefined
@@ -350,7 +370,15 @@ export function buildState(
 
   if (role === "player") {
     const me = playerSelf(snapshot, participantId);
-    return { ...base, role, me, teams: me ? [] : (config?.teams ?? []) } satisfies PlayerState;
+    const held = awaitingHighlight(snapshot);
+    return {
+      ...base,
+      reveal: held ? null : base.reveal,
+      tiebreak: held && base.tiebreak ? { ...base.tiebreak, result: null } : base.tiebreak,
+      role,
+      me,
+      teams: me ? [] : (config?.teams ?? []),
+    } satisfies PlayerState;
   }
 
   if (role === "screen") {
@@ -373,6 +401,7 @@ export function buildState(
     teams: config?.teams ?? [],
     connections: snapshot.connections,
     answeredCount,
+    resumable: !!progress.paused,
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,

@@ -4,6 +4,7 @@ import type {
   AdminCommand,
   AdminState,
   ApiResult,
+  CreateEventRequest,
   CreateEventResult,
   ExportKind,
   Phase,
@@ -15,14 +16,18 @@ import {
   adminPageUrl,
   adminStore,
   awaitingHighlight,
+  browsingNumber,
   confirmationFor,
   correctRate,
+  homeNumber,
   isAvailable,
   liveAlert,
   mainAction,
   nextNumber,
   nextTiebreak,
   remaining,
+  screenChoice,
+  stepBrowsing,
   tiePanel,
   viewOf,
   type AdminView,
@@ -75,6 +80,8 @@ let lockedUntil = 0;
 let shownList = "";
 let shownRanking = "";
 let shownTie = "";
+/** 問題のカードで他の問題を見ている番号（この画面だけ）。普段の表示は`null` */
+let browsing: number | null = null;
 
 /** 画面を描き直すたびに画像がちらつかないように、作った枠を使い回す */
 const thumbnails = new Map<string, HTMLElement>();
@@ -158,6 +165,8 @@ async function send(command: AdminCommand) {
   if (confirmation && !(await ask(confirmation))) return;
   if (target !== eventId) return;
 
+  // 操作の結果が見えるように、今の問題の表示へ戻す
+  browsing = null;
   sending = true;
   render();
   try {
@@ -299,11 +308,64 @@ function renderGuesses(current: AdminState) {
   );
 }
 
+/** 問題のカードの上の切り替え。他の問題を見ている間は、そのことが分かる見た目にする */
+function renderPager(current: AdminState) {
+  const home = homeNumber(current);
+  const total = current.questions.length;
+  const shown = browsing ?? home;
+  element("pager").hidden = !current.configured || !!current.ended || total === 0;
+  element("question-card").classList.toggle("peek", browsing !== null);
+
+  const position = element("position");
+  position.classList.toggle("now", browsing === null);
+  const title =
+    browsing === null && current.tiebreak
+      ? "同点決勝"
+      : shown === null
+        ? `全${total}問`
+        : `第${shown}問 / ${total}問`;
+  const note =
+    browsing === null
+      ? current.question || current.tiebreak
+        ? "● 今の問題"
+        : home
+          ? "● 次に出る問題"
+          : "● 全問を出題しました"
+      : browsing === nextNumber(current)
+        ? "次に出る問題"
+        : current.questions[browsing - 1]!.asked
+          ? "出題済み"
+          : "未出題";
+  // 同じ内容を書き直すと、読み上げが繰り返される
+  const [label, small] = [position.querySelector("b")!, position.querySelector("small")!];
+  if (label.textContent !== title) label.textContent = title;
+  if (small.textContent !== note) small.textContent = note;
+
+  element<HTMLButtonElement>("prev-question").disabled = stepBrowsing(current, browsing, -1) === undefined;
+  element<HTMLButtonElement>("next-question").disabled = stepBrowsing(current, browsing, 1) === undefined;
+
+  element("peek-bar").hidden = browsing === null;
+  element("peek-back").textContent =
+    current.question || current.tiebreak
+      ? "今の問題に戻る"
+      : home
+        ? "次に出る問題に戻る"
+        : "元の表示に戻る";
+  const alert = browsing === null ? null : liveAlert(current);
+  element("peek-live").hidden = alert === null;
+  element("peek-live").textContent = alert ?? "";
+}
+
 function renderLive(current: AdminState) {
-  const { question, tiebreak } = current;
+  browsing = browsingNumber(current, browsing);
+  renderPager(current);
+  const peeked = browsing === null ? null : current.questions[browsing - 1]!;
+  // 他の問題を見ている間は、今の問題の回答数などは出さない
+  const question = peeked ? null : current.question;
+  const tiebreak = peeked ? null : current.tiebreak;
   const next = nextNumber(current);
   const upcoming =
-    !question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null;
+    peeked ?? (!question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null);
   const shown = question
     ? { text: question.text, choices: question.choices, images: question.images }
     : upcoming
@@ -311,17 +373,20 @@ function renderLive(current: AdminState) {
       : null;
 
   const tag = element("phase");
-  tag.textContent = current.ended
-    ? "削除済み"
-    : `${tiebreak ? "同点決勝・" : ""}${PHASE_LABELS[current.phase]}`;
-  tag.className = `tag ${current.phase}`;
+  tag.textContent = peeked
+    ? "下見"
+    : current.ended
+      ? "削除済み"
+      : `${tiebreak ? "同点決勝・" : ""}${PHASE_LABELS[current.phase]}`;
+  tag.className = peeked ? "tag" : `tag ${current.phase}`;
+  // 第何問かは、上の切り替えに出る
   element("number").textContent = tiebreak
     ? `数値予想問題${tiebreak.number}`
     : question
-      ? `第${question.number}問 / ${question.total}問・${question.points}点`
+      ? `${question.points}点`
       : upcoming
-      ? `次は第${upcoming.number}問 / ${current.questions.length}問・${upcoming.points}点`
-      : "";
+        ? `${upcoming.points}点・${upcoming.seconds}秒`
+        : "";
   // 設定を読み込む前は、司会画面のURLを出して読み込みへ案内する
   const setup = !current.configured && !current.ended;
   element("setup").hidden = !setup;
@@ -339,7 +404,7 @@ function renderLive(current: AdminState) {
     : tiebreak
         ? `${tiebreak.text}（正解 ${number(current.tiebreakQuestions[tiebreak.number - 1]!.answer, tiebreak.unit)}）`
         : (shown?.text ?? "全問を出題しました。");
-  element("stats").hidden = !asking(current);
+  element("stats").hidden = !!peeked || !asking(current);
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
   const unit = current.sharedAnswer ? "チーム" : "人";
   element("answered-label").textContent = tiebreak
@@ -353,6 +418,7 @@ function renderLive(current: AdminState) {
     ...(rate ? [`${rate.percent}%`, node("em", "", `${rate.count}${unit}`)] : ["—"]),
   );
   renderGuesses(current);
+  if (peeked) element("guesses-table").hidden = true;
 
   const list = element("choices");
   list.replaceChildren();
@@ -398,9 +464,14 @@ function renderOps(current: AdminState) {
   main.querySelector("small")!.textContent =
     action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
   main.disabled = locked || !action;
+  main.classList.toggle("go", !!action?.go);
+  const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
-    button.disabled = locked || !isAvailable(type, current);
+    const selected = button.closest(".screen-choice") ? type === chosen : null;
+    if (selected !== null) button.setAttribute("aria-pressed", String(selected));
+    // 選ばれている方は、薄くせずに今映しているものとして見せる（押しても何もしない）
+    button.disabled = !selected && (locked || !isAvailable(type, current));
   }
 }
 
@@ -560,6 +631,15 @@ function render() {
   if (view === "players") players.update(state);
 }
 
+/** 問題のカードに出す問題を前後に移す。移れなければ`false` */
+function browse(step: -1 | 1): boolean {
+  const to = state ? stepBrowsing(state, browsing, step) : undefined;
+  if (to === undefined) return false;
+  browsing = to;
+  render();
+  return true;
+}
+
 // ---- 画面の切り替え ----
 
 const closeMenu = setupMenu();
@@ -642,7 +722,7 @@ function showLogin(message = "") {
   element("app-view").hidden = true;
   element("login-view").hidden = false;
   element("login-error").textContent = message;
-  for (const id of ["dialog", "key-dialog"]) {
+  for (const id of ["dialog", "key-dialog", "create-dialog"]) {
     const dialog = element<HTMLDialogElement>(id);
     if (dialog.open) dialog.close();
   }
@@ -651,7 +731,6 @@ function showLogin(message = "") {
   const input = form.elements.namedItem("event") as HTMLInputElement;
   // URLやこの画面で大会が決まっているときだけ入れる
   input.value = eventId;
-  element("key-field").hidden = store.key() !== null;
   element("forget").hidden = !store.hasSavedKey();
   element("recent").replaceChildren(
     ...store.recent().map((id) => {
@@ -670,6 +749,7 @@ function open(id: string) {
   shownList = "";
   shownRanking = "";
   shownTie = "";
+  browsing = null;
   players.reset();
   // 参加者の画面のまま別の大会を開いたときも、`showView`が読み直すようにする
   view = "live";
@@ -698,6 +778,8 @@ function open(id: string) {
   }
   element("stats").hidden = true;
   element("setup").hidden = true;
+  for (const part of ["pager", "peek-bar", "peek-live"]) element(part).hidden = true;
+  element("question-card").classList.remove("peek");
   for (const text of document.querySelectorAll(".admin-url")) {
     text.textContent = adminPageUrl(location.origin, id);
   }
@@ -732,6 +814,9 @@ function open(id: string) {
       const previous = state;
       state = next as AdminState;
       receivedAt = Date.now();
+      // 別の端末の司会が出題したときも、出題中の問題を見せる
+      const round = asking(state)?.round;
+      if (round !== undefined && previous && round !== asking(previous)?.round) browsing = null;
       // 無いIDが「最近使った大会ID」に残らないように、開けてから覚える
       if (!previous) {
         store.remember(id);
@@ -742,7 +827,7 @@ function open(id: string) {
         previous &&
         (previous.phase !== state.phase ||
           asking(previous)?.round !== asking(state)?.round ||
-          // 「正解を出す」の後も、同じボタンが「次の問題を出す」に替わる
+          // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state))
       ) {
         lockedUntil = Date.now() + 700;
@@ -782,9 +867,15 @@ loginForm.addEventListener("submit", async (event) => {
           : ((await response.json()) as { error: string }).error;
       return;
     }
-    // アクセスキーで入れたら、キーではなく通行証を覚える
-    const { accessPass } = (await response.json()) as AdminState;
-    store.saveKeyFor(id, accessPass ?? key);
+    const opened = (await response.json()) as AdminState;
+    if (opened.canSetAccessKey) {
+      // 管理キーで入れた。どの大会でも使えるように覚える（大会ごとのキーより先に使わせる）
+      store.saveKey(key);
+      store.saveKeyFor(id, key);
+    } else {
+      // アクセスキーで入れたら、キーではなく通行証を覚える
+      store.saveKeyFor(id, opened.accessPass ?? key);
+    }
     store.remember(id);
     loginForm.reset();
     open(id);
@@ -794,48 +885,59 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
-element<HTMLButtonElement>("create").addEventListener("click", async (event) => {
-  const button = event.currentTarget as HTMLButtonElement;
-  const key = store.key() ?? field("admin");
+// 大会を作る。入力したキー（作成用のキーか管理キー）が無ければ、保存した管理キーで作る。
+// 作った人が後から決められなくならないように、その大会のアクセスキーは作成と同時に決める
+let createKey = "";
+const createDialog = element<HTMLDialogElement>("create-dialog");
+
+element<HTMLButtonElement>("create").addEventListener("click", () => {
   const error = element("login-error");
-  error.textContent = key ? "" : "管理キーを入力してください";
-  if (!key) return;
+  createKey = field("access").trim() || (store.key() ?? "");
+  error.textContent = createKey ? "" : "大会を作るためのキーをアクセスキーに入れてください";
+  if (!createKey) return;
+  createDialog.querySelector("form")!.reset();
+  createDialog.returnValue = "";
+  createDialog.showModal();
+});
+element("create-cancel").addEventListener("click", () => createDialog.close());
+createDialog.addEventListener("close", () => {
+  if (createDialog.returnValue !== "ok") return;
+  const accessKey = String(new FormData(createDialog.querySelector("form")!).get("accessKey"));
+  void createEvent(createKey, accessKey);
+});
+
+async function createEvent(key: string, accessKey: string): Promise<void> {
+  const button = element<HTMLButtonElement>("create");
+  const error = element("login-error");
   // 二度押しで大会が2つできないようにする
   button.disabled = true;
   try {
     const response = await fetch("/api/events", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ accessKey } satisfies CreateEventRequest),
     });
-    if (response.status === 401) {
-      store.clearKey();
-      showLogin("管理キーが違います");
-      return;
-    }
     const result = (await response.json()) as CreateEventResult;
     if (!result.ok) {
+      // 保存した管理キーが通らなくなったら消す。入力したキーは打ち間違いのことがあるので残す
+      if (response.status === 401 && key === store.key()) store.clearKey();
       error.textContent = result.error;
       return;
     }
-    store.saveKey(key);
+    if (result.admin) store.saveKey(key);
+    // 作成用のキーで作った大会は、決めたアクセスキーで開く（管理キーなら管理キーで開く）
+    else store.saveKeyFor(result.eventId, accessKey);
     // 一覧に出ないIDを失わないように、開く前に覚える
     store.remember(result.eventId);
     loginForm.reset();
     resetView();
     open(result.eventId);
   } catch {
-    error.textContent = "作成できませんでした。通信と管理キーを確かめてください";
+    error.textContent = "作成できませんでした。通信とキーを確かめてください";
   } finally {
     button.disabled = false;
   }
-});
-
-// 管理キー欄のEnterは「開く」ではなく作成にする
-(loginForm.elements.namedItem("admin") as HTMLInputElement).addEventListener("keydown", (event) => {
-  if (event.key !== "Enter") return;
-  event.preventDefault();
-  element("create").click();
-});
+}
 
 element("forget").addEventListener("click", () => {
   store.forgetKeys();
@@ -895,15 +997,30 @@ for (const button of document.querySelectorAll(".switch")) {
   });
 }
 addEventListener("hashchange", showView);
+element("prev-question").addEventListener("click", () => void browse(-1));
+element("next-question").addEventListener("click", () => void browse(1));
+element("peek-back").addEventListener("click", () => {
+  browsing = null;
+  render();
+});
+document.addEventListener("keydown", (event) => {
+  const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : null;
+  if (step === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!connection || view !== "live" || document.querySelector("dialog[open]")) return;
+  // 文字を打っている欄とメニューでは、矢印キーをそのまま使う
+  if ((event.target as Element).closest("input, textarea, select, #menu")) return;
+  if (browse(step)) event.preventDefault();
+});
 element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);
   if (action) void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
-  button.addEventListener("click", () =>
-    void send({ type: button.dataset.command } as AdminCommand),
-  );
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    void send({ type: button.dataset.command } as AdminCommand);
+  });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-export]")) {
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));

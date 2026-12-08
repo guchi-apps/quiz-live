@@ -16,6 +16,17 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: #9aa5cc; }
 .btn.danger { background: transparent; border-color: #e5484d; color: #ff9a9d; }
 .btn.primary { background: #ffd23f; border-color: #ffd23f; color: #1b1500; font-size: 1.5rem; padding: 20px 10px; box-shadow: 0 0 0 5px rgb(255 210 63 / 22%); margin: 5px 0 13px; min-height: 100px; }
 .btn.primary small { display: block; font-size: 0.8rem; font-weight: 600; }
+/* 次の問題を開始（押すとすぐ回答の受付が始まり戻せない）だけ、他の大きなボタンと色を分ける */
+.btn.primary.go { background: #d9480f; border-color: #d9480f; color: #fff; box-shadow: 0 0 0 5px rgb(217 72 15 / 30%); }
+.btn.primary.go span::before { content: "▶ "; }
+/* スクリーンの表示の3択。今映している方を白地と●で示す */
+.seg-label { margin: 0 0 6px; font-size: 0.8rem; color: #9aa5cc; font-weight: bold; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #46548a; border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-left: 1px solid #46548a; background: #222e55; color: #eef1fa; font: inherit; font-weight: bold; padding: 11px 4px; cursor: pointer; touch-action: manipulation; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: #eef1fa; color: #0e1630; cursor: default; }
+.seg button[aria-pressed="true"]::before { content: "● "; color: #d9480f; }
+.seg button:disabled { opacity: 0.33; cursor: default; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair .full { grid-column: 1 / -1; }
 
@@ -69,6 +80,17 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .tag.closed { background: #e5484d; }
 .tag.reveal { background: #2fae6d; }
 .qtext { font-size: 1.3rem; font-weight: bold; margin: 10px 0; overflow-wrap: anywhere; }
+/* 問題のカードの切り替え。今の問題は金色、他の問題を見ている間は点線の枠にする */
+#question-card.peek { border: 2px dashed #9ec1ff; }
+.pager { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; margin-bottom: 12px; }
+.arrow { min-height: 48px; border: 1px solid #46548a; border-radius: 10px; background: #222e55; color: inherit; font: inherit; font-size: 1.2rem; cursor: pointer; touch-action: manipulation; }
+.arrow:disabled { opacity: 0.33; cursor: default; }
+.position { display: flex; flex-direction: column; justify-content: center; align-items: center; margin: 0; border: 1px solid #46548a; border-radius: 10px; line-height: 1.3; color: #c3cbe8; text-align: center; }
+.position small { font-size: 0.75rem; font-weight: bold; }
+.position.now { background: #ffd23f; border-color: #ffd23f; color: #1b1500; }
+.peek-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 8px 12px; background: #1d3566; border-radius: 10px; color: #cfe0ff; font-weight: 800; }
+.peek-bar button { border: 0; border-radius: 8px; padding: 10px 16px; background: #ffd23f; color: #1b1500; font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.peek-live { margin: 0 0 10px; padding: 6px 12px; background: #f5b82e; border-radius: 8px; color: #241a00; font-weight: 800; font-size: 0.9rem; }
 .url-box { display: grid; gap: 8px; margin: 14px 0; background: #0e1630; border: 2px solid #ffd23f; border-radius: 12px; padding: 12px 18px; }
 .url-box small { color: #9aa5cc; }
 #setup .url-box .btn { justify-self: start; }
@@ -170,9 +192,8 @@ header:has(+ .menu) { border-bottom: 0; }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 0; border-width: 1px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .ops h2 { display: none; }
   .ops .btn.primary { min-height: 0; font-size: 1.25rem; padding: 12px; }
-  .ops .pair { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-  .ops .pair .btn { font-size: 0.8rem; padding: 9px 2px; }
-  .ops .narrow-only { display: block; }
+  .ops .seg-label { display: none; }
+  .ops .seg button { font-size: 0.85rem; padding: 10px 2px; }
   .stats { gap: 6px; }
   .stat { padding: 6px 8px; }
   .stat strong { font-size: 1.5rem; }
