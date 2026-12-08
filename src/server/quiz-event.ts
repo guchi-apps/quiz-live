@@ -709,7 +709,8 @@ export class QuizEvent extends DurableObject<Env> {
 
   private async apply(command: AdminCommand): Promise<ApiResult> {
     const config = this.config();
-    const progress = this.progress();
+    // 操作説明の印は、どの操作でも外す（説明を映し続けるのは`intro`だけ）
+    const { intro: _intro, ...progress } = this.progress();
     const { sql } = this.ctx.storage;
 
     switch (command.type) {
@@ -857,6 +858,20 @@ export class QuizEvent extends DurableObject<Env> {
           paused: progress.phase === "question" ? null : pausedOf(progress),
         });
         await this.ctx.storage.deleteAlarm();
+        return { ok: true };
+
+      case "intro":
+        if (!config) return fail("大会の設定が読み込まれていません");
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+        // 待機と同じく、締め切り・正解発表から移ったときは`resume`で戻せるようにする
+        this.saveProgress({
+          ...progress,
+          phase: "idle",
+          number: null,
+          tiebreak: null,
+          paused: pausedOf(progress),
+          intro: true,
+        });
         return { ok: true };
 
       case "resume": {

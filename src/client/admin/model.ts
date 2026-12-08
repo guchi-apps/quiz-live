@@ -92,6 +92,14 @@ export function mainAction(state: AdminState): MainAction | null {
       }
       return open ?? lastAction(state);
     case "idle":
+      // まだ1問も出していなければ、先に遊び方を映す（説明中は「次の問題を開始」）
+      if (!state.intro && open && !state.questions.some((question) => question.asked)) {
+        return {
+          command: { type: "intro" },
+          label: "操作説明を映す",
+          sub: "スクリーンと参加者のスマホに遊び方が出ます",
+        };
+      }
       return open ?? lastAction(state);
     case "ranking":
       return open;
@@ -205,7 +213,9 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
     case "ranking":
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":
-      return state.phase !== "idle";
+      return state.phase !== "idle" || state.intro !== null;
+    case "intro":
+      return state.configured && state.phase !== "question" && state.intro === null;
     case "resume":
       return state.resumable && (state.phase === "ranking" || state.phase === "idle");
     case "resetAnswers":
@@ -214,11 +224,12 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
   }
 }
 
-/** スクリーンの表示の3択。出題・締め切り・正解発表は「進行中」 */
-export type ScreenChoice = "resume" | "ranking" | "idle";
+/** スクリーンの表示の4択。出題・締め切り・正解発表は「進行中」、操作説明は待機中の「説明」 */
+export type ScreenChoice = "resume" | "intro" | "ranking" | "idle";
 
-/** スクリーンの表示の3択で、今選ばれているもの */
+/** スクリーンの表示の4択で、今選ばれているもの */
 export function screenChoice(state: AdminState): ScreenChoice {
+  if (state.intro) return "intro";
   if (state.phase === "ranking" || state.phase === "idle") return state.phase;
   return "resume";
 }

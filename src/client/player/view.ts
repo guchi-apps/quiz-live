@@ -11,6 +11,7 @@ import type {
 } from "../../shared/protocol.js";
 import type { Team } from "../../shared/config.js";
 import { choiceSymbols } from "../common/choices.js";
+import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
 import { textColorOn } from "../common/color.js";
 import {
@@ -421,6 +422,29 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   );
 }
 
+/** 作った説明の元。状態は何度も届くので、変わったときだけ作り直す */
+let introKey = "";
+
+function renderIntro(state: PlayerState) {
+  const intro = state.intro!;
+  const key = JSON.stringify(intro);
+  if (key === introKey) return;
+  introKey = key;
+  const text = introText(intro);
+  element("intro-steps").replaceChildren(
+    ...text.steps.map((step, index) => {
+      const body = node("div", "", node("b", "", step.short), node("small", "", `${step.strong}${step.text}`));
+      if (step.buttons) {
+        body.append(node("div", "intro-buttons", ...["A", "B", "C", "D"].map((letter, i) => node("span", `c${i + 1}`, letter))));
+      }
+      return node("li", "", node("span", "intro-no", String(index + 1)), body);
+    }),
+  );
+  const next = element("intro-next");
+  next.hidden = text.next === null;
+  next.textContent = text.next?.replace(/ /g, "") ?? "";
+}
+
 export function render(model: Model, choose: (choice: number) => void) {
   const { state, recoveryCode } = model;
   const hasIdentity = recoveryCode !== null;
@@ -458,6 +482,8 @@ export function render(model: Model, choose: (choice: number) => void) {
   if (screen.name === "idle") {
     setTeam(element("team"), me?.team ?? undefined);
     element("count").textContent = String(state.participantCount);
+  } else if (screen.name === "intro") {
+    renderIntro(state);
   } else if (screen.name === "question") {
     renderQuestion(state, state.question!, model, choose);
   } else if (screen.name === "reveal") {

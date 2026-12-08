@@ -9,6 +9,7 @@ import {
   type AdminState,
   type EventState,
   type Phase,
+  type IntroView,
   type PlayerSelf,
   type PlayersResult,
   type PlayerState,
@@ -53,6 +54,8 @@ export interface Progress {
    * 締め切り・正解発表から切り替えたときだけ入り、出題・設定の保存・リセットで消す
    */
   paused?: Paused | null;
+  /** 待機中に操作説明を映している。待機以外へ移る操作では消す。この項目より前に保存した進行には無い */
+  intro?: boolean;
 }
 
 export interface Paused {
@@ -229,6 +232,16 @@ function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
   };
 }
 
+function introView({ config, progress }: Snapshot): IntroView | null {
+  if (!config || progress.phase !== "idle" || !progress.intro) return null;
+  const next = Math.max(0, ...progress.asked) + 1;
+  return {
+    allowChange: config.allowChange,
+    scoring: config.mode === "team" ? config.teamScoring : "individual",
+    next: next <= config.questions.length ? next : null,
+  };
+}
+
 function rankingView({ config, progress, standings }: Snapshot, size: number): RankingView {
   return {
     entries: standings.individuals
@@ -395,6 +408,7 @@ export function buildState(
         ? Math.max(snapshot.participants.size, config?.teams.length ?? 0)
         : (config?.rankingSize ?? 0),
     ),
+    intro: introView(snapshot),
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
