@@ -210,8 +210,6 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
-  /** 今の問題で最後に回答を受け付けてからの時間 */
-  lastAnswerAgoMs: number | null;
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];
@@ -302,8 +300,8 @@ export interface EventSummaryData {
 /** `GET /api/events`（管理キーのみ）の1件 */
 export interface EventSummary extends EventSummaryData {
   eventId: string;
-  /** 最後に司会が操作した時刻 */
-  updatedAt: number;
+  /** 最後に司会が操作した時刻。操作の前に台帳より前の大会を載せたときは分からないので`null` */
+  updatedAt: number | null;
 }
 
 /** `GET /api/events`（管理キーのみ）。作成の新しい順 */

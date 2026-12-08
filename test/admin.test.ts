@@ -3,6 +3,7 @@ import {
   adminPageUrl,
   adminStore,
   confirmationFor,
+  correctRate,
   isAvailable,
   liveAlert,
   mainAction,
@@ -206,6 +207,19 @@ describe("司会用画面の判定", () => {
     const question = { remainingMs: 2000, graceRemainingMs: 10000 } as Parameters<typeof remaining>[0];
     expect(remaining(question, 500)).toEqual({ limitMs: 1500, graceMs: 10000 });
     expect(remaining(question, 3000)).toEqual({ limitMs: 0, graceMs: 9000 });
+  });
+
+  it("正解率は回答した人のうち正解した人で出し、出せないときは出さない", () => {
+    const rate = (counts: number[], tiebreak = false) =>
+      correctRate({
+        current: { answer: 2, counts },
+        tiebreak: tiebreak ? {} : null,
+      } as unknown as AdminState);
+    expect(rate([17, 8])).toEqual({ percent: 32, count: 8 });
+    expect(rate([0, 200])).toEqual({ percent: 100, count: 200 });
+    expect(rate([0, 0])).toBeNull();
+    expect(rate([1, 1], true)).toBeNull();
+    expect(correctRate({ current: null, tiebreak: null } as unknown as AdminState)).toBeNull();
   });
 
   it("管理キーを保存し、使えない保存先でもその場では覚える", () => {

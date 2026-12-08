@@ -8,7 +8,8 @@ import {
   visibleEvents,
 } from "../src/client/admin/events-model";
 import type { CreateEventResult, EventListResult, EventSummary } from "../src/shared/protocol";
-import { runInDurableObject } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
+import { REGISTRY_NAME } from "../src/server/event-registry";
 import { ADMIN_KEY, command, create, request, run, setup, stubOf, upload, config } from "./helpers";
 
 const list = (key?: string, method = "GET") =>
@@ -16,6 +17,8 @@ const list = (key?: string, method = "GET") =>
     method,
     headers: key === undefined ? {} : { Authorization: `Bearer ${key}` },
   });
+
+const registry = () => env.EVENT_REGISTRY.getByName(REGISTRY_NAME);
 
 async function entry(eventId: string): Promise<EventSummary | undefined> {
   const response = await list(ADMIN_KEY);
@@ -103,6 +106,33 @@ describe("大会の一覧のAPI", () => {
     });
     expect(opened.status).toBe(200);
     expect(await entry("list-old")).toMatchObject({ createdAt: null, title: null });
+  });
+
+  it("設定を読み出しても、最後の操作の時刻は進まない", async () => {
+    const read = async (eventId: string) => {
+      const response = await request(`/api/events/${eventId}/config`, {
+        headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+      });
+      expect(response.status).toBe(200);
+    };
+    await setup("list-read");
+    await run("list-read", { type: "open" });
+    const operated = (await entry("list-read"))!;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await read("list-read");
+    expect(await entry("list-read")).toEqual(operated);
+
+    // 台帳に無い大会（この機能より前の大会）は載るが、いつ操作したかは分からない
+    await runInDurableObject(registry(), (_, state) => {
+      state.storage.sql.exec("DELETE FROM events WHERE event_id = ?", "list-read");
+    });
+    await read("list-read");
+    const listed = (await entry("list-read"))!;
+    expect(listed).toMatchObject({ updatedAt: null, asked: 1 });
+    expect(statusOf(listed, Date.now())).toBe("done");
+
+    await run("list-read", { type: "idle" });
+    expect((await entry("list-read"))!.updatedAt).toEqual(expect.any(Number));
   });
 
   it("作成されていない大会は載らない", async () => {

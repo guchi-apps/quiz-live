@@ -31,7 +31,7 @@
         <span class="chip ok wide-only">管理キーで表示中</span>
         <span class="spacer"></span>
         <button type="button" id="reload" class="mini">最新にする</button>
-        <a class="mini wide-only" href="/admin/">司会用画面の最初へ</a>
+        <a class="mini wide-only" href="/admin/?switch">司会用画面の最初へ</a>
       </header>
 
       <div class="events-wrap">
@@ -60,12 +60,12 @@
           </table>
           <ul id="event-items" class="events-list narrow-only"></ul>
           <p id="events-empty" class="hint" hidden></p>
-          <p class="hint">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時が「不明」の大会は、この一覧ができる前に作った大会です。</p>
+          <p class="hint">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時や最後の操作が「不明」の大会は、この一覧ができる前に作った大会です。</p>
         </section>
       </div>
     </div>
 
-    <p id="toast" class="toast" role="alert" hidden></p>
+    <p id="toast" class="toast failed" role="alert" hidden></p>
 
     <noscript>このページを使うにはJavaScriptを有効にしてください。</noscript>
     <script type="module" src="/build/client/admin/events.js"></script>

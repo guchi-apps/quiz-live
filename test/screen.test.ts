@@ -8,6 +8,7 @@ import {
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
+  timerSegments,
   timerView,
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
@@ -15,9 +16,23 @@ import type { RevealView, ScreenState } from "../src/shared/protocol";
 import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
 
 describe("スクリーン画面の計算", () => {
-  it("残り時間から数字と電飾の数を決める", () => {
-    expect(timerView(15000, 15)).toEqual({ number: 15, lit: 30, low: false });
-    expect(timerView(5000, 15)).toEqual({ number: 5, lit: 10, low: true });
+  it("区切りは30秒まで1秒ごとで、超えるとまとめて30個以内にする", () => {
+    expect(timerSegments(15)).toEqual({ unit: 1, count: 15 });
+    expect(timerSegments(30)).toEqual({ unit: 1, count: 30 });
+    expect(timerSegments(31)).toEqual({ unit: 2, count: 16 });
+    expect(timerSegments(60)).toEqual({ unit: 2, count: 30 });
+    expect(timerSegments(61)).toEqual({ unit: 5, count: 13 });
+    expect(timerSegments(151)).toEqual({ unit: 10, count: 16 });
+    expect(timerSegments(600)).toEqual({ unit: 20, count: 30 });
+  });
+
+  it("残り時間から数字と点いている区切りの数を決める", () => {
+    expect(timerView(15000, 15)).toEqual({ number: 15, lit: 15, low: false });
+    expect(timerView(5000, 15)).toEqual({ number: 5, lit: 5, low: true });
+    // 割り切れない秒数は、最初に消える区切りが余りの秒数だけになる
+    expect(timerView(45000, 45)).toEqual({ number: 45, lit: 23, low: false });
+    expect(timerView(44000, 45)).toEqual({ number: 44, lit: 22, low: false });
+    expect(timerView(60000, 61)).toEqual({ number: 60, lit: 12, low: false });
     expect(timerView(-100, 15)).toEqual({ number: 0, lit: 0, low: true });
   });
 

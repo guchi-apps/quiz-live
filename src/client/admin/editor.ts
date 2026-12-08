@@ -122,7 +122,7 @@ function button(label: string, className: string, onClick: () => void, id = "") 
   return created;
 }
 
-/** 画面の上の知らせ。`key`が同じものは置き換える */
+/** 画面の上の帯。`key`が同じものは置き換える */
 function banner(key: string, kind: "info" | "failed" | null, ...children: (Node | string)[]) {
   element("banners").querySelector(`[data-key="${key}"]`)?.remove();
   if (!kind) return;
@@ -946,7 +946,11 @@ function jump(error: FieldError) {
   render();
   const found = target(error.path);
   found?.scrollIntoView({ block: "center" });
-  found?.querySelector<HTMLElement>("input:not([type=file]), textarea, button")?.focus({ preventScroll: true });
+  // 説明の「?」や並べ替えのボタンは欄より前にあるので、入力欄を先に探す
+  const input =
+    found?.querySelector<HTMLElement>("input:not([type=file]), textarea") ??
+    found?.querySelector<HTMLElement>("button:not(.help)");
+  input?.focus({ preventScroll: true });
 }
 
 function showErrors() {
@@ -1015,8 +1019,20 @@ async function fetchConfig(): Promise<ConfigResponse> {
   return result;
 }
 
+/** 今は保存できない理由は、解けるまで保存の欄の上に出し続ける */
 function showBlocked(reason: string | null) {
-  banner("blocked", reason ? "info" : null, `今は保存できません。${reason}。入力はこの端末に残ります。`);
+  const box = element("blocked");
+  box.querySelector("strong")!.textContent = reason;
+  box.hidden = !reason;
+}
+
+/** 保存できないまま「保存する」を押したときは、知らせを増やさず、出ているものを弾ませる */
+function nudgeBlocked() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element("blocked").animate(
+    [{ transform: "translateY(0)" }, { transform: "translateY(-10px)" }, { transform: "translateY(0)" }, { transform: "translateY(-4px)" }, { transform: "translateY(0)" }],
+    { duration: 450, easing: "ease-out" },
+  );
 }
 
 async function save() {
@@ -1048,7 +1064,7 @@ async function save() {
     const current = await fetchConfig();
     showBlocked(current.blocked);
     if (current.blocked) {
-      toast(current.blocked, true);
+      nudgeBlocked();
       return;
     }
     if (

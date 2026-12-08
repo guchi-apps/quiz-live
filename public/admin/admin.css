@@ -82,8 +82,8 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .stat { background: #0e1630; border-radius: 10px; padding: 8px 12px; }
 .stat small { display: block; color: #9aa5cc; font-size: 0.75rem; }
 .stat strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
-.stat.still { outline: 2px solid #2fae6d; }
-.stat.still strong { color: #7be0ab; }
+/* 正解した人数。狭い欄でも割合が折り返さないよう、下の行に小さく出す */
+.stat strong em { display: block; font-style: normal; font-size: 0.85rem; font-weight: 600; line-height: 1.2; color: #9aa5cc; }
 
 .choices { list-style: none; margin: 10px 0 0; padding: 0; }
 .choices li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 64px; gap: 8px; align-items: center; margin: 5px 0; }
@@ -114,8 +114,11 @@ tr.current { background: #25335f; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 #team-ranking:not([hidden]) + h2 { margin-top: 14px; }
 
-.toast { position: fixed; z-index: 2; left: 50%; top: 12px; transform: translateX(-50%); width: min(32rem, calc(100% - 24px)); margin: 0; background: #fff; color: #1c2130; border-radius: 10px; padding: 12px 16px; font-weight: bold; box-shadow: 0 4px 20px rgb(0 0 0 / 40%); white-space: pre-line; }
-.toast.failed { border-left: 6px solid #d5303a; }
+/* 知らせは後ろが透けるすりガラス風。左の丸で、できた（緑の✓）と注意（黄の!）を分ける */
+.toast { position: fixed; z-index: 2; left: 0; right: 0; top: 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; width: min(32rem, calc(100% - 24px)); margin: 0 auto; background: rgb(56 70 124 / 62%); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); color: #fff; border: 1px solid rgb(255 255 255 / 16%); border-radius: 16px; padding: 12px 16px; font-weight: bold; box-shadow: 0 8px 28px rgb(0 0 0 / 35%); white-space: pre-line; overflow-wrap: anywhere; }
+.toast::before { content: "✓"; content: "✓" / ""; grid-row: 1 / span 2; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgb(47 174 109 / 24%); color: #7be0ab; font-weight: 800; }
+.toast.failed::before { content: "!"; content: "!" / ""; background: rgb(255 210 63 / 20%); color: #ffd978; }
+.toast small { color: #c9d1ee; font-size: 0.8rem; font-weight: normal; }
 
 dialog { border: none; border-radius: 14px; padding: 20px; width: min(26rem, calc(100% - 32px)); background: #fff; color: #1c2130; color-scheme: light; }
 dialog::backdrop { background: rgb(4 8 20 / 72%); }
@@ -182,7 +185,9 @@ header:has(+ .menu) { border-bottom: 0; }
 }
 
 /* ---- 大会の設定の入力ページ（/admin/config） ---- */
-.editor-page { padding-bottom: 90px; --top: 108px; }
+.editor-page { padding-bottom: var(--bottom); --top: 108px; --bottom: 90px; }
+/* 保存できない知らせが出ている間は、最後の欄が隠れないように下を広く空ける */
+.editor-page:has(#blocked:not([hidden])) { --bottom: 190px; }
 /* 上に固定する部分の高さ。目次や誤りの欄が隠れないように使う */
 .editor-page:has(.live-alert:not([hidden])) { --top: 152px; }
 .topbar { position: sticky; top: 0; z-index: 1; }
@@ -194,7 +199,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor-main, #form, #banners { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; }
 #banners:empty { display: none; }
 .editor section, .editor .field, .editor .qcard, #errors { scroll-margin-top: var(--top); }
-.outline { position: sticky; top: var(--top); max-height: calc(100vh - var(--top) - 90px); overflow-y: auto; }
+.outline { position: sticky; top: var(--top); max-height: calc(100vh - var(--top) - var(--bottom)); overflow-y: auto; }
 .outline ul { list-style: none; margin: 0; padding: 0; }
 .outline button { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .outline button:hover { background: #25335f; }
@@ -310,7 +315,11 @@ header:has(+ .menu) { border-bottom: 0; }
 .banner a { color: #fff; }
 .text-link { border: 0; background: none; padding: 0; font: inherit; color: #fff; text-decoration: underline; cursor: pointer; }
 
-.save-bar { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: #17213f; border-top: 1px solid #2b3760; }
+.dock { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.dock:has(.save-bar[hidden]) { padding-bottom: env(safe-area-inset-bottom); }
+.dock .toast { position: static; align-self: center; margin: 0 0 10px; }
+.save-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: #17213f; border-top: 1px solid #2b3760; }
 .save-bar span { flex: 1; min-width: 0; font-size: 0.85rem; color: #c3cbe8; }
 .save-bar .btn { flex: none; width: auto; padding: 12px 30px; }
 
