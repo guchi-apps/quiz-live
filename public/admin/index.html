@@ -72,7 +72,7 @@
             <form id="access-form">
               <p class="qtext">1. アクセスキーを決めてください</p>
               <div class="key-row">
-                <input name="accessKey" required minlength="8" maxlength="64" pattern="[!-~]+" placeholder="半角8〜64文字" aria-label="アクセスキー" autocapitalize="none" autocomplete="off" />
+                <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" placeholder="半角4〜64文字" aria-label="アクセスキー" autocapitalize="none" autocomplete="off" />
                 <button type="submit" class="btn blue">決める</button>
               </div>
               <p class="hint">司会画面に入るときに、大会IDと一緒に入力します。</p>
@@ -195,8 +195,8 @@
         <h2 id="key-title"></h2>
         <p>古いキーで開いている司会画面は、最初の画面へ戻ります。</p>
         <label>
-          アクセスキー（半角8〜64文字）
-          <input name="accessKey" required minlength="8" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
+          アクセスキー（半角4〜64文字）
+          <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
         </label>
         <div class="pair">
           <button type="button" id="key-cancel" class="btn">やめる</button>
