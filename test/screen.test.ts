@@ -4,7 +4,6 @@ import {
   joinUrl,
   paginate,
   parseEventId,
-  revealStats,
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
@@ -36,15 +35,6 @@ describe("スクリーン画面の計算", () => {
     expect(timerView(-100, 15)).toEqual({ number: 0, lit: 0, low: true });
   });
 
-  it("正解率は回答した人を分母にする", () => {
-    expect(revealStats([3, 1, 0, 0], 1)).toEqual({
-      answered: 4,
-      rate: 75,
-      heights: [100, (1 / 3) * 100, 0, 0],
-    });
-    expect(revealStats([0, 0], 2)).toEqual({ answered: 0, rate: null, heights: [0, 0] });
-  });
-
   it("参加URLと大会IDを組み立てる", () => {
     expect(joinUrl("https://example.com", "demo", null)).toBe("https://example.com/e/demo");
     expect(joinUrl("https://example.com", "demo", "red")).toBe("https://example.com/e/demo/t/red");
@@ -70,7 +60,7 @@ describe("正解を強調するまでの時間", () => {
   const highlight = async (eventId: string) =>
     ((await state<ScreenState>(eventId, "screen")).reveal as RevealView).highlightInMs;
 
-  it("棒グラフの時間と設定の間を足した残りを送る", async () => {
+  it("人数を読む時間と設定の間を足した残りを送る", async () => {
     await setup("highlight", { revealDelaySeconds: 10 });
     await run("highlight", { type: "open" }, { type: "close" }, { type: "reveal" });
     const remaining = await highlight("highlight");
@@ -96,14 +86,14 @@ describe("司会の操作で正解を強調する大会", () => {
   const highlight = async (eventId: string) =>
     ((await state<ScreenState>(eventId, "screen")).reveal as RevealView).highlightInMs;
 
-  it("押されるまでは強調を待ち（null）、押すと棒グラフが伸びきった時点で強調する", async () => {
+  it("押されるまでは強調を待ち（null）、押すと人数を読む時間が過ぎた時点で強調する", async () => {
     await setup("manual", { revealHighlight: "manual", revealDelaySeconds: 10 });
     await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await highlight("manual")).toBeNull();
     expect((await state("manual", "player")).reveal?.highlightInMs).toBeNull();
 
     await run("manual", { type: "highlight" });
-    // 設定の間（10秒）は使わない。棒グラフが伸びきるまでの残りだけ
+    // 設定の間（10秒）は使わない。人数を読む時間の残りだけ
     const remaining = await highlight("manual");
     expect(remaining).not.toBeNull();
     expect(remaining!).toBeLessThanOrEqual(1500);

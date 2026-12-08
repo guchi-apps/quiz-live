@@ -48,8 +48,8 @@ export interface RevealView {
   highlightInMs: number | null;
 }
 
-/** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
-export const REVEAL_BARS_MS = 1500;
+/** 正解発表で、選択肢ごとの人数だけを見せる時間。このあと`revealDelaySeconds`の間を置く */
+export const REVEAL_COUNTS_MS = 1500;
 
 /**
  * 同点決勝（数値予想問題）。出題中・締め切り・正解発表のあいだ送る。
