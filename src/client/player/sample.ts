@@ -38,6 +38,7 @@ const base: PlayerState = {
   reveal: null,
   ranking: null,
   tiebreak: null,
+  intro: null,
   me: { nickname: "たろう", team, answer: null, teamAnswer: null, tiebreak: null, standing: null },
   teams: [],
 };
@@ -142,6 +143,16 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
   ["code", "復帰コードの確認", { showingCode: true }],
   ["idle", "待機", {}],
+  [
+    "intro",
+    "操作説明（チーム戦・平均点）",
+    { state: { ...base, intro: { allowChange: false, scoring: "average", next: 1 } } },
+  ],
+  [
+    "intro-change",
+    "操作説明（個人戦・押し直し可）",
+    { state: { ...base, mode: "individual", intro: { allowChange: true, scoring: "individual", next: 1 } } },
+  ],
   ["question", "出題中（4択）", { state: asking }],
   [
     "marks",

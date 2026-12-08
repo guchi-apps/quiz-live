@@ -5,7 +5,14 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
-import type { EventConfig, EventMode, Team, TeamJoin, TiebreakQuestion } from "./config.js";
+import type {
+  EventConfig,
+  EventMode,
+  Team,
+  TeamJoin,
+  TeamScoring,
+  TiebreakQuestion,
+} from "./config.js";
 
 export type Role = "player" | "screen" | "admin";
 
@@ -131,6 +138,19 @@ export interface RankingView {
   final: boolean;
 }
 
+/**
+ * 操作説明（遊び方）。待機中に司会が`intro`を送ると、スクリーンと参加者の画面に出す。
+ * 文面は大会の設定で出し分ける（`src/client/common/intro.ts`）
+ */
+export interface IntroView {
+  /** 締め切りまで回答を変更できるか */
+  allowChange: boolean;
+  /** 順位の決め方。個人戦は`individual` */
+  scoring: "individual" | TeamScoring;
+  /** 次に出す問題の番号。出せる問題が残っていなければ`null` */
+  next: number | null;
+}
+
 interface BaseState {
   /** 配っているアプリの版（`package.json`）。開いたままの画面が古くなったことに気付くためのもの */
   version?: string;
@@ -159,6 +179,11 @@ interface BaseState {
   ranking: RankingView | null;
   /** 同点決勝の問題を出している間だけ */
   tiebreak: TiebreakView | null;
+  /**
+   * 操作説明を映している間だけ（`phase`は`idle`のまま）。前の版へ戻しても
+   * 待機として読めるように、段階は足さずに待機中の印にしている
+   */
+  intro: IntroView | null;
 }
 
 export interface PlayerSelf {
@@ -391,6 +416,8 @@ export type AdminCommand =
   | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
+  /** 操作説明（遊び方）を映す。出題中以外で使え、状態は待機になる */
+  | { type: "intro" }
   /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
   | { type: "resume" }
   /** カラーテーマを変える。どの段階でも使える */

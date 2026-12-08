@@ -6,6 +6,7 @@
  */
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
   formatScore,
@@ -298,6 +299,40 @@ export function createScreen(
         pageNumber,
       ),
       grid,
+    ];
+  }
+
+  /** 操作説明（遊び方）。待機中に司会が映す */
+  function intro(state: ScreenState) {
+    const text = introText(state.intro!);
+    const participants = h("b");
+    update = (next) => {
+      participants.textContent = String(next.participantCount);
+    };
+    const lines = (value: string) =>
+      value.split("\n").flatMap((line, index) => (index === 0 ? [line] : [h("br"), line]));
+    const steps = text.steps.map((step, index) =>
+      h(
+        "div",
+        "intro-step",
+        h("span", "intro-no", String(index + 1)),
+        h("h2", "", ...lines(step.title)),
+        h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
+        step.buttons
+          ? h("div", "intro-buttons", ...["A", "B", "C", "D"].map((letter, i) => h("span", `c${i + 1}`, letter)))
+          : null,
+      ),
+    );
+    return [
+      h("header", "head", h("span", "no", "遊び方"), h("span", "event", state.title)),
+      h("h1", "intro-title", "まもなくクイズが始まります"),
+      h("div", "intro-steps", ...steps),
+      h(
+        "footer",
+        "intro-foot",
+        text.next ? h("span", "intro-next", h("b", "", "▶ "), text.next) : null,
+        h("span", "intro-count", "参加", participants, "人"),
+      ),
     ];
   }
 
@@ -632,6 +667,7 @@ export function createScreen(
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
+        if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
         return JSON.stringify([
           "idle",
           state.configured,
@@ -670,8 +706,10 @@ export function createScreen(
       if (key !== sceneKey) {
         reset();
         sceneKey = key;
-        scene.className = `scene ${state.phase}`;
-        const build = !state.tiebreak
+        scene.className = `scene ${state.intro ? "intro" : state.phase}`;
+        const build = state.intro
+          ? intro
+          : !state.tiebreak
           ? builders[state.phase]
           : state.phase === "reveal"
             ? tiebreakReveal

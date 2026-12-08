@@ -149,3 +149,19 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 @media (prefers-reduced-motion: reduce) {
   .answered .choice.right, .tb-result .row { animation: none; }
 }
+
+/* 操作説明（遊び方）。待機中に司会が映す */
+.intro-title { flex: none; text-align: center; font-size: 80px; font-weight: 900; line-height: 1.3; margin: 8px 0 24px; }
+.intro-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+.intro-step { background: var(--panel); border-radius: 28px; padding: 28px 30px; display: grid; grid-template-columns: auto 1fr; align-content: start; column-gap: 20px; row-gap: 20px; min-width: 0; overflow: hidden; }
+.intro-no { width: 72px; height: 72px; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: 48px; font-weight: 900; display: grid; place-items: center; }
+.intro-step h2 { align-self: center; font-size: 50px; line-height: 1.25; }
+.intro-step p, .intro-buttons { grid-column: 1 / -1; }
+.intro-step p { font-size: 34px; color: var(--muted); line-height: 1.4; }
+.intro-step p b { display: block; color: #fff; }
+.intro-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.intro-buttons span { height: 88px; border-radius: 16px; display: grid; place-items: center; font-size: 56px; font-weight: 900; }
+.intro-foot { flex: none; height: 120px; margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 48px; font-size: 60px; font-weight: 900; white-space: nowrap; }
+.intro-next b { color: var(--gold); }
+.intro-count { font-size: 40px; color: var(--muted); }
+.intro-count b { color: var(--gold); font-size: 72px; margin: 0 8px; font-variant-numeric: tabular-nums; }

@@ -20,6 +20,7 @@ const base: ScreenState = {
   reveal: null,
   ranking: null,
   tiebreak: null,
+  intro: null,
   teams: [],
   teamCounts: [],
   answeredCount: 0,
@@ -146,6 +147,23 @@ const samples: [string, string, ScreenState][] = [
     "teams-no-qr",
     "待機（QRコードを出さない・チーム戦）",
     { ...base, mode: "team", screenQr: false, teams, teamCounts: [48, 51, 45, 43] },
+  ],
+  ["intro", "操作説明（個人戦・押し直し不可）", { ...base, intro: { allowChange: false, scoring: "individual", next: 1 } }],
+  [
+    "intro-shared",
+    "操作説明（1チーム1回答・押し直し可）",
+    {
+      ...base,
+      mode: "team",
+      teams,
+      sharedAnswer: true,
+      intro: { allowChange: true, scoring: "shared", next: 1 },
+    },
+  ],
+  [
+    "intro-average",
+    "操作説明（チーム戦・平均点・途中から）",
+    { ...base, mode: "team", teams, intro: { allowChange: false, scoring: "average", next: 6 } },
   ],
   [
     "many-teams",

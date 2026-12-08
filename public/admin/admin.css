@@ -21,9 +21,9 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: var(--t-sub); }
 .btn.primary.go span::before { content: "▶ "; }
 /* 次の問題を確認（この画面にだけ出す）は、出題する朱色と取り違えないよう青にする */
 .btn.primary.check { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
-/* スクリーンの表示の3択。今映している方を白地と●で示す */
+/* スクリーンの表示の4択。今映している方を白地と●で示す */
 .seg-label { margin: 0 0 6px; font-size: 0.8rem; color: var(--t-sub); font-weight: bold; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--well); border-radius: 11px; padding: 3px; gap: 2px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--well); border-radius: 11px; padding: 3px; gap: 2px; }
 .seg button { border: 0; border-radius: 9px; background: none; color: var(--t-sub); font: inherit; font-weight: bold; padding: 11px 4px; cursor: pointer; touch-action: manipulation; }
 .seg button[aria-pressed="true"] { background: var(--t-text); color: var(--t-bg); cursor: default; }
 .seg button[aria-pressed="true"]::before { content: "● "; color: #d9480f; }

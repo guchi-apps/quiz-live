@@ -43,6 +43,7 @@ export function parseCommand(value: unknown): AdminCommand | null {
     case "highlight":
     case "ranking":
     case "idle":
+    case "intro":
     case "resume":
     case "resetAnswers":
     case "resetAll":
