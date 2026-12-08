@@ -6,8 +6,8 @@
 - 公開URL: `https://quiz-live.<アカウントのサブドメイン>.workers.dev`
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
-いまは進行の仕組み・回答の受付・参加者の参加登録と復帰まで。画面は参加者の登録・復帰の画面と、
-接続と進行状態を表示する確認用の1枚で、回答・スクリーン・司会用の画面はまだ無い。
+いまは進行の仕組み・回答の受付・参加者の参加登録と復帰・スクリーン画面まで。画面は参加者の登録・復帰、
+スクリーン、接続と進行状態を表示する確認用の1枚で、回答・司会用の画面はまだ無い。
 
 ## 手元で動かす
 
@@ -21,6 +21,8 @@ npm run dev
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
 - 参加者の画面は、下のサンプル設定（チーム戦）を読み込んでから `http://localhost:8787/e/demo/t/red-7k2` を
   開くと登録できる。個人戦の設定では `http://localhost:8787/e/demo`
+- スクリーン（プロジェクター）の画面は `http://localhost:8787/screen/?event=demo`。**F** で全画面。
+  架空のデータで全状態を見るには `http://localhost:8787/screen/sample`
 - 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる

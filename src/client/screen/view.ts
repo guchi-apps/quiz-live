@@ -1,0 +1,441 @@
+/**
+ * スクリーン画面の描画。1920×1080の舞台に組み、表示する大きさに合わせて拡大縮小する。
+ *
+ * 同じ状態は何度も届く（参加者が再接続するたびに配られる）ため、画面の組み直しと演出は
+ * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
+ */
+import type { ScreenState } from "../../shared/protocol.js";
+import { choiceSymbols } from "../common/choices.js";
+import {
+  formatScore,
+  joinUrl,
+  paginate,
+  RANKING_ROWS,
+  revealStats,
+  teamQrLayout,
+  TIMER_LAMPS,
+  timerView,
+} from "./logic.js";
+
+/** `/vendor/qrcode.js`（qrcode-generator）が定義する */
+declare const qrcode: (
+  typeNumber: 0,
+  level: "M",
+) => {
+  addData(data: string): void;
+  make(): void;
+  getModuleCount(): number;
+  isDark(row: number, column: number): boolean;
+};
+
+/** ランキングが1画面に入らないときに、次の組へ切り替える間隔 */
+const RANKING_PAGE_MS = 8000;
+
+type Child = Node | string | null;
+
+function h(tag: string, className = "", ...children: Child[]): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...children.filter((child) => child !== null));
+  return node;
+}
+
+function qrCode(url: string, size: number): SVGSVGElement {
+  const qr = qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  const count = qr.getModuleCount();
+  let path = "";
+  for (let row = 0; row < count; row++) {
+    for (let column = 0; column < count; column++) {
+      if (qr.isDark(row, column)) path += `M${column} ${row}h1v1h-1z`;
+    }
+  }
+  const svg = (name: string, attributes: Record<string, string | number>) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+    return node;
+  };
+  // 読み取りには、周りに4マス分の白い余白が要る
+  const margin = 4;
+  const root = svg("svg", {
+    class: "qr",
+    width: size,
+    height: size,
+    viewBox: `${-margin} ${-margin} ${count + margin * 2} ${count + margin * 2}`,
+    "shape-rendering": "crispEdges",
+    role: "img",
+    "aria-label": url,
+  }) as SVGSVGElement;
+  root.append(
+    svg("rect", {
+      x: -margin,
+      y: -margin,
+      width: count + margin * 2,
+      height: count + margin * 2,
+      fill: "#fff",
+    }),
+    svg("path", { d: path, fill: "#000" }),
+  );
+  return root;
+}
+
+/** 長い文章は、枠に収まるまで文字を小さくする。DOMに置いた後で呼ぶ */
+function fitText(root: HTMLElement) {
+  for (const box of Array.from(root.querySelectorAll<HTMLElement>("[data-fit]"))) {
+    box.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(box).fontSize);
+    const min = Number(box.dataset.fit);
+    while (
+      size > min &&
+      (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
+    ) {
+      size -= 2;
+      box.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+/** 枠の高さを固定して中央に置き、はみ出す分は`fitText`で縮める */
+const fitted = (className: string, text: string, min: number) => {
+  const box = h("div", `fit ${className}`, h("span", "", text));
+  box.dataset.fit = String(min);
+  return box;
+};
+
+export interface ScreenView {
+  render(state: ScreenState): void;
+  /** 接続の状態。切れている間は、最後の画面のまま小さく表示する */
+  setReconnecting(reconnecting: boolean): void;
+  /** 次の`render`で、画面と演出を最初から作り直す */
+  reset(): void;
+}
+
+export function createScreen(
+  viewport: HTMLElement,
+  { eventId, origin }: { eventId: string; origin: string },
+): ScreenView {
+  const stage = h("div", "stage");
+  const scene = h("main", "scene", h("div", "center", h("p", "lead", "接続中…")));
+  const lost = h("p", "lost", "● 再接続中…");
+  lost.hidden = true;
+  lost.setAttribute("role", "status");
+  stage.append(scene, lost);
+  viewport.append(stage);
+
+  const resize = () => {
+    const scale = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
+    stage.style.setProperty("--scale", String(scale));
+  };
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+
+  let sceneKey = "";
+  /** 同じ画面のまま、届いた状態の数字だけを書き換える */
+  let update: (state: ScreenState) => void = () => {};
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  let intervals: ReturnType<typeof setInterval>[] = [];
+
+  const count = (label: string, value: HTMLElement, unit: string) =>
+    h("p", "count", label, value, unit);
+
+  function header(state: ScreenState): HTMLElement {
+    const question = state.question!;
+    return h(
+      "header",
+      "head",
+      h("span", "no", `第${question.number}問`),
+      h("span", "", `全${question.total}問`),
+      question.points > 1 ? h("span", "points", `${question.points}点問題`) : null,
+      h("span", "event", state.title),
+    );
+  }
+
+  function idle(state: ScreenState) {
+    const participants = h("b");
+    update = (next) => {
+      participants.textContent = String(next.participantCount);
+    };
+    if (!state.configured) {
+      return [h("div", "center", h("p", "lead", "準備中です"))];
+    }
+
+    const counter = count("参加者", participants, "人");
+    if (state.mode !== "team") {
+      const url = joinUrl(origin, eventId, null);
+      return [
+        h(
+          "div",
+          "center",
+          fitted("title", state.title, 56),
+          h(
+            "div",
+            "join",
+            qrCode(url, 520),
+            h(
+              "div",
+              "join-text",
+              h("p", "lead", "スマホで読み取って参加"),
+              h("p", "url", url.replace(/^https?:\/\//, "")),
+              counter,
+            ),
+          ),
+        ),
+      ];
+    }
+
+    const layout = teamQrLayout(state.teams.length);
+    const grid = h("div", "teams");
+    grid.style.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
+    for (const team of state.teams) {
+      const url = joinUrl(origin, eventId, team.code);
+      const card = h(
+        "div",
+        "team",
+        fitted("team-name", team.name, 20),
+        qrCode(url, layout.size),
+        layout.showUrl ? h("p", "team-url", url.replace(/^https?:\/\//, "")) : null,
+      );
+      card.style.borderColor = team.color;
+      grid.append(card);
+    }
+    return [
+      fitted("title small", state.title, 40),
+      h("div", "team-lead", h("p", "lead", "自分のチームのQRコードを読み取って参加"), counter),
+      grid,
+    ];
+  }
+
+  function question(state: ScreenState) {
+    const view = state.question!;
+    const { symbols, marksOnly } = choiceSymbols(view.choices);
+
+    const lamps = Array.from({ length: TIMER_LAMPS }, (_, index) => {
+      const lamp = h("i");
+      lamp.style.setProperty("--angle", `${(360 / TIMER_LAMPS) * index}deg`);
+      return lamp;
+    });
+    const number = h("b");
+    const timer = h("div", "timer", ...lamps, number);
+    const closing = h("p", "closing", "まもなく締め切ります");
+    let deadline = 0;
+    const tick = () => {
+      const { number: left, lit, low } = timerView(deadline - performance.now(), view.seconds);
+      number.textContent = String(left);
+      timer.classList.toggle("low", low);
+      closing.classList.toggle("shown", left === 0);
+      lamps.forEach((lamp, index) => lamp.classList.toggle("on", index < lit));
+    };
+
+    const answered = h("b");
+    const total = h("span");
+    const bar = h("i");
+    update = (next) => {
+      // 届いた「残り」で合わせ直す（端末の時計には頼らない）
+      deadline = performance.now() + (next.question?.remainingMs ?? 0);
+      tick();
+      answered.textContent = String(next.answeredCount);
+      total.textContent = `／ ${next.participantCount}人`;
+      const ratio = next.answeredCount / Math.max(1, next.participantCount);
+      bar.style.width = `${Math.min(100, ratio * 100)}%`;
+    };
+    intervals.push(setInterval(tick, 100));
+
+    return [
+      header(state),
+      h("div", "ask", fitted("question", view.text, 40), h("div", "clock", timer, closing)),
+      h(
+        "div",
+        marksOnly ? "choices marks" : "choices",
+        ...view.choices.map((choice, index) =>
+          h(
+            "div",
+            `choice c${index + 1}`,
+            h("span", "symbol", symbols[index]!),
+            marksOnly ? null : fitted("choice-text", choice, 28),
+          ),
+        ),
+      ),
+      h("footer", "progress", "回答", answered, total, h("div", "track", bar)),
+    ];
+  }
+
+  function closed(state: ScreenState) {
+    const answered = h("b");
+    const total = h("span");
+    update = (next) => {
+      answered.textContent = String(next.answeredCount);
+      total.textContent = `／ ${next.participantCount}人`;
+    };
+    return [
+      header(state),
+      h(
+        "div",
+        "center",
+        h("p", "stamp", "締め切り！"),
+        h("p", "count", "回答", answered, total),
+      ),
+    ];
+  }
+
+  function reveal(state: ScreenState) {
+    const view = state.question!;
+    const { answer, note, counts, highlightInMs } = state.reveal!;
+    const { symbols, marksOnly } = choiceSymbols(view.choices);
+    const { rate, heights } = revealStats(counts, answer);
+
+    const root = h("div", "result");
+    root.append(
+      h(
+        "div",
+        "result-top",
+        fitted("question", view.text, 32),
+        h("p", "rate", "正解率", h("b", "", rate === null ? "—" : `${rate}%`)),
+      ),
+      h(
+        "div",
+        "chart",
+        ...view.choices.map((choice, index) => {
+          const bar = h("i", `c${index + 1}`);
+          bar.style.setProperty("--height", `${heights[index]}%`);
+          return h(
+            "div",
+            index + 1 === answer ? "column right" : "column",
+            h("p", "people", h("b", "", String(counts[index] ?? 0)), "人"),
+            h("div", "well", bar),
+            h(
+              "div",
+              `label c${index + 1}`,
+              h("span", "symbol", symbols[index]!),
+              marksOnly ? null : fitted("label-text", choice, 22),
+            ),
+          );
+        }),
+      ),
+      note ? fitted("note", `解説　${note}`, 28) : h("div", "note empty"),
+    );
+
+    update = () => {};
+    // 開き直した・つなぎ直したときは、残りの分だけ演出する
+    if (highlightInMs > 0) {
+      root.classList.add("grow");
+      timers.push(setTimeout(() => root.classList.add("answered"), highlightInMs));
+    } else {
+      root.classList.add("answered");
+    }
+    return [header(state), root];
+  }
+
+  function ranking(state: ScreenState) {
+    const view = state.ranking!;
+    update = () => {};
+    const heading = h(
+      "h1",
+      "ranking-title",
+      "ランキング",
+      h("span", view.final ? "tag final" : "tag", view.final ? "最終結果" : "途中経過"),
+    );
+    if (view.entries.length === 0) {
+      return [heading, h("div", "center", h("p", "lead", "集計中です"))];
+    }
+
+    const people = view.entries.map((entry) =>
+      h(
+        "li",
+        entry.rank === 1 ? "row first" : "row",
+        h("span", "rank", String(entry.rank)),
+        h("span", "name", entry.nickname),
+        view.teams && entry.teamName ? h("span", "of", entry.teamName) : null,
+        h("span", "score", `${formatScore(entry.score)}点`),
+      ),
+    );
+    const teams = view.teams?.map((team) => {
+      const row = h(
+        "li",
+        "row team-row",
+        h("span", "rank", String(team.rank)),
+        h("span", "name", team.name),
+        h("span", "score", `${formatScore(team.score)}点`),
+      );
+      row.style.borderColor = team.color;
+      return row;
+    });
+
+    const column = (title: string | null, rows: HTMLElement[]) =>
+      h("section", "board", title ? h("h2", "", title) : null, h("ol", "", ...rows));
+
+    /** 列ごとのページ。多いほうに合わせて切り替え、少ないほうは繰り返す */
+    const columns = teams
+      ? [
+          { title: "チーム", pages: paginate(teams, RANKING_ROWS) },
+          { title: "個人", pages: paginate(people, RANKING_ROWS) },
+        ]
+      : [0, 1].map((side) => ({
+          title: null,
+          pages: paginate(people, RANKING_ROWS * 2).map((page) =>
+            page.slice(side * RANKING_ROWS, (side + 1) * RANKING_ROWS),
+          ),
+        }));
+
+    const boards = h("div", "boards");
+    const total = Math.max(...columns.map((item) => item.pages.length));
+    let page = 0;
+    const show = () => {
+      boards.replaceChildren(
+        ...columns.map((item) => column(item.title, item.pages[page % item.pages.length] ?? [])),
+      );
+    };
+    show();
+    if (total > 1) {
+      intervals.push(
+        setInterval(() => {
+          page = (page + 1) % total;
+          show();
+        }, RANKING_PAGE_MS),
+      );
+    }
+    return [heading, boards];
+  }
+
+  /** この値が変わったときだけ画面を組み直す */
+  function keyOf(state: ScreenState): string {
+    switch (state.phase) {
+      case "idle":
+        return JSON.stringify(["idle", state.configured, state.title, state.mode, state.teams]);
+      case "ranking":
+        return JSON.stringify(["ranking", state.ranking]);
+      default:
+        // 出し直し・リセットのたびに`round`が変わる
+        return `${state.phase}:${state.question?.round}`;
+    }
+  }
+
+  const builders = { idle, question, closed, reveal, ranking };
+
+  function reset() {
+    sceneKey = "";
+    timers.forEach(clearTimeout);
+    intervals.forEach(clearInterval);
+    timers = [];
+    intervals = [];
+    update = () => {};
+  }
+
+  return {
+    render(state) {
+      const key = keyOf(state);
+      if (key !== sceneKey) {
+        reset();
+        sceneKey = key;
+        scene.className = `scene ${state.phase}`;
+        scene.replaceChildren(...builders[state.phase](state));
+        fitText(scene);
+      }
+      update(state);
+    },
+    setReconnecting(reconnecting) {
+      lost.hidden = !reconnecting;
+    },
+    reset,
+  };
+}

@@ -1,0 +1,153 @@
+/** 確認ページ（`/screen/sample`）。架空のデータで全状態を表示する。サーバーには接続しない。 */
+import type { QuestionView, ScreenState } from "../../shared/protocol.js";
+import { createScreen } from "./view.js";
+
+const base: ScreenState = {
+  role: "screen",
+  phase: "idle",
+  configured: true,
+  title: "サンプルクイズ大会",
+  mode: "individual",
+  participantCount: 187,
+  question: null,
+  reveal: null,
+  ranking: null,
+  teams: [],
+  answeredCount: 0,
+};
+
+const teams = [
+  { code: "red-7k2", name: "赤チーム", color: "#d7263d" },
+  { code: "blue-9m4", name: "青チーム", color: "#1b6ca8" },
+  { code: "green-3p8", name: "緑チーム", color: "#17804a" },
+  { code: "yellow-5d1", name: "黄チーム", color: "#f2b705" },
+];
+
+const question: QuestionView = {
+  round: 1,
+  number: 3,
+  total: 20,
+  text: "日本で一番高い山は？",
+  choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
+  points: 2,
+  seconds: 15,
+  allowChange: false,
+  remainingMs: 15000,
+  graceRemainingMs: 10000,
+};
+
+const marks: QuestionView = {
+  ...question,
+  number: 4,
+  text: "1日は86,400秒である。〇か×か",
+  choices: ["〇", "×"],
+  points: 1,
+};
+
+const long: QuestionView = {
+  ...question,
+  text: "次のうち、日本で一番高い山はどれでしょうか。なお、標高は国土地理院が公表している値で比べるものとし、山小屋や観測所などの建物の高さは含めません。よく考えて、スマホのボタンで答えてください。",
+  choices: [
+    "静岡県と山梨県にまたがる、古くから信仰の対象にもなっている富士山",
+    "山梨県の南アルプス市にあり、固有の高山植物でも知られる北岳",
+    "長野県と岐阜県の境にそびえる、穂高連峰の最高峰である奥穂高岳",
+    "鋭くとがった山頂の形から、日本のマッターホルンとも呼ばれる槍ヶ岳",
+  ],
+};
+
+const reveal = {
+  answer: 1,
+  note: "富士山は3776m、2番目の北岳は3193mです。",
+  counts: [124, 38, 13, 7],
+  highlightInMs: 4500,
+};
+
+const names = [
+  "はなこ", "けんじ", "みさき", "ゆうた", "あかり", "そうた", "りん", "はると",
+  "ゆい", "たろう", "なまえがながいひとの例です", "じろう",
+];
+const entries = names.map((nickname, index) => ({
+  rank: [1, 1, 3, 3, 3, 6, 6, 6, 9, 9, 11, 11][index]!,
+  nickname,
+  teamName: null,
+  score: [10, 10, 9, 9, 9, 8, 8, 8, 7, 7, 6, 6][index]!,
+  correct: 5,
+}));
+
+const open = (view: QuestionView, answeredCount: number): ScreenState => ({
+  ...base,
+  phase: "question",
+  question: view,
+  answeredCount,
+});
+
+const samples: [string, string, ScreenState][] = [
+  ["idle", "待機（個人戦）", base],
+  ["teams", "待機（チーム戦）", { ...base, mode: "team", teams }],
+  ["question", "出題中", open(question, 132)],
+  ["marks", "出題中（〇×・残り6秒）", open({ ...marks, remainingMs: 6000 }, 171)],
+  ["long", "出題中（長い文章）", open(long, 20)],
+  ["closed", "締め切り", { ...base, phase: "closed", question, answeredCount: 182 }],
+  ["reveal", "正解発表", { ...base, phase: "reveal", question, reveal, answeredCount: 182 }],
+  [
+    "ranking",
+    "ランキング（途中経過）",
+    { ...base, phase: "ranking", ranking: { entries, teams: null, final: false } },
+  ],
+  [
+    "final",
+    "ランキング（最終・チーム戦）",
+    {
+      ...base,
+      mode: "team",
+      teams,
+      phase: "ranking",
+      ranking: {
+        entries: entries.map((entry, index) => ({ ...entry, teamName: teams[index % 4]!.name })),
+        teams: teams.map((team, index) => ({
+          rank: index + 1,
+          name: team.name,
+          color: team.color,
+          score: [8.42, 7.9, 7.25, 6.8][index]!,
+          members: 47,
+        })),
+        final: true,
+      },
+    },
+  ],
+];
+
+const screen = createScreen(document.getElementById("viewport")!, {
+  eventId: "demo",
+  origin: location.origin,
+});
+const menu = document.getElementById("menu")!;
+
+function show(id: string) {
+  const [key, , state] = samples.find(([name]) => name === id) ?? samples[0]!;
+  history.replaceState(null, "", `#${key}`);
+  for (const button of Array.from(menu.querySelectorAll("button"))) {
+    button.setAttribute("aria-pressed", String(button.value === key));
+  }
+  screen.reset();
+  screen.setReconnecting(false);
+  screen.render(state);
+}
+
+for (const [key, label] of samples) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.value = key;
+  button.textContent = label;
+  button.addEventListener("click", () => show(key));
+  menu.append(button);
+}
+
+const lost = document.createElement("button");
+lost.type = "button";
+lost.textContent = "再接続中の表示を切り替え";
+let reconnecting = false;
+lost.addEventListener("click", () => screen.setReconnecting((reconnecting = !reconnecting)));
+menu.append(lost);
+
+show(location.hash.slice(1));

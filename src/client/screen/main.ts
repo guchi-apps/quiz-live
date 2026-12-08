@@ -1,0 +1,33 @@
+/** スクリーン画面（プロジェクター用）の入り口。`/screen/?event=<大会ID>` */
+import type { ScreenState } from "../../shared/protocol.js";
+import { connect } from "../common/connection.js";
+import { parseEventId } from "./logic.js";
+import { createScreen } from "./view.js";
+
+const viewport = document.getElementById("viewport")!;
+const eventId = parseEventId(location.search);
+
+if (eventId === null) {
+  viewport.textContent = "大会IDが正しくありません。URLを確かめてください。";
+} else {
+  const screen = createScreen(viewport, { eventId, origin: location.origin });
+  const connection = connect({
+    eventId,
+    role: "screen",
+    baseUrl: location.origin,
+    onState: (state) => screen.render(state as ScreenState),
+    onStatus: (status) => screen.setReconnecting(status === "reconnecting"),
+  });
+
+  addEventListener("online", () => connection.wake());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") connection.wake();
+  });
+}
+
+addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "f" || event.ctrlKey || event.metaKey || event.altKey) return;
+  event.preventDefault();
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen();
+});
