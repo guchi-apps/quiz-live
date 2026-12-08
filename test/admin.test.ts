@@ -54,7 +54,7 @@ describe("結果の書き出し", () => {
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes)).toBe(
-      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）\r\nたろう,,う,\r\n",
+      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,数値予想問題1（正解: 333）\r\nたろう,,う,,\r\n",
     );
     expect((await admin("/api/events/adm-csv/export?kind=x")).status).toBe(400);
   });
@@ -66,6 +66,7 @@ describe("結果の書き出し", () => {
       config: parsed.config,
       participants: [],
       answers: new Map(),
+      guesses: new Map(),
       standings: {
         teams: [],
         ties: [],

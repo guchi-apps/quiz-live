@@ -10,6 +10,8 @@ export interface ExportInput {
   participants: Participant[];
   /** 問題の番号 → 参加者ID → 選択肢 */
   answers: Map<number, Map<string, number>>;
+  /** 数値予想問題の番号 → 参加者ID → 予想値 */
+  guesses: Map<number, Map<string, number>>;
 }
 
 type Cell = string | number | null;
@@ -28,7 +30,7 @@ const toCsv = (rows: Cell[][]) =>
   `﻿${rows.map((row) => row.map(escapeCell).join(",")).join("\r\n")}\r\n`;
 
 function rows(kind: ExportKind, input: ExportInput): Cell[][] {
-  const { config, standings, participants, answers } = input;
+  const { config, standings, participants, answers, guesses } = input;
 
   if (kind === "ranking") {
     return [
@@ -50,7 +52,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
     ];
   }
 
-  // 回答の一覧。登録順に1人1行
+  // 回答の一覧。登録順に1人1行。通常の問題の右に、同点決勝の予想値を並べる
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return [
     [
@@ -58,6 +60,10 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       "チーム",
       ...config.questions.map(
         (question, index) => `第${index + 1}問（正解: ${question.choices[question.answer - 1]}）`,
+      ),
+      ...config.tiebreakQuestions.map(
+        ({ answer, unit }, index) =>
+          `数値予想問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
       ),
     ],
     ...participants.map((participant) => [
@@ -67,6 +73,9 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
         const choice = answers.get(index + 1)?.get(participant.id);
         return choice === undefined ? null : (question.choices[choice - 1] ?? null);
       }),
+      ...config.tiebreakQuestions.map(
+        (_, index) => guesses.get(index + 1)?.get(participant.id) ?? null,
+      ),
     ]),
   ];
 }

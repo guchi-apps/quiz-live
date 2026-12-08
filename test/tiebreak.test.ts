@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { confirmationFor, isAvailable, tiePanel } from "../src/client/admin/model";
 import type { AdminState, AnswerResult, PlayerState, ScreenState } from "../src/shared/protocol";
 import {
   answer,
@@ -11,6 +12,7 @@ import {
   stubOf,
   upload,
   config,
+  ADMIN_KEY,
 } from "./helpers";
 
 async function guess(eventId: string, participantId: string, value: unknown, round: number, id: string) {
@@ -165,6 +167,69 @@ describe("同点決勝の進行", () => {
     await decide();
     await run("tb-discard", { type: "open", number: 1 });
     expect((await admin("tb-discard")).tiebreakQuestions[0]?.revealed).toBe(false);
+  });
+
+  it("前の数値予想問題を出し直すと、後に反映した結果も取り消す", async () => {
+    const [a, b, c] = await tied("tb-redo");
+    const play = async (number: number, values: [string, number][]) => {
+      await run("tb-redo", { type: "openTiebreak", number });
+      const { round } = (await state("tb-redo", "screen")).tiebreak!;
+      for (const [id, value] of values) await guess("tb-redo", id, value, round, `${id}-${round}`);
+      await run("tb-redo", { type: "close" }, { type: "reveal" });
+    };
+    const reflected = async () =>
+      (await admin("tb-redo")).tiebreakQuestions.map((question) => question.revealed);
+
+    // 問題1でa・bが残り、問題2で分ける
+    await play(1, [[a, 332], [b, 334], [c, 1]]);
+    await play(2, [[b, 10]]);
+    expect(await reflected()).toEqual([true, true]);
+    expect(
+      confirmationFor({ type: "openTiebreak", number: 1 }, await admin("tb-redo"), 0)?.body,
+    ).toContain("後に反映した");
+
+    // 問題1を出し直すとb・cが残る。問題2は反映から外れる
+    await play(1, [[a, 333], [b, 300], [c, 366]]);
+    expect(await reflected()).toEqual([true, false]);
+    expect((await admin("tb-redo")).ties).toEqual([{ rank: 2, nicknames: ["たろう", "さくら"] }]);
+
+    // 問題2を出し直せば、残った同点を分けられる
+    await play(2, [[c, 10]]);
+    expect(await reflected()).toEqual([true, true]);
+    expect((await rankOf("tb-redo")).slice(0, 3)).toEqual([
+      ["はなこ", 1],
+      ["さくら", 2],
+      ["たろう", 3],
+    ]);
+  });
+
+  it("締め切った問題の正解発表の前には出せない", async () => {
+    await tied("tb-closed");
+    await run("tb-closed", { type: "open", number: 2 }, { type: "close" });
+    const closed = await admin("tb-closed");
+    expect(isAvailable("openTiebreak", closed)).toBe(false);
+    expect(tiePanel(closed)?.note).toContain("正解を発表すると");
+    expect((await command("tb-closed", { type: "openTiebreak" })).status).toBe(409);
+    expect((await admin("tb-closed")).question?.number).toBe(2);
+
+    await run("tb-closed", { type: "reveal" });
+    expect(isAvailable("openTiebreak", await admin("tb-closed"))).toBe(true);
+    await run("tb-closed", { type: "openTiebreak" });
+  });
+
+  it("回答の一覧のCSVに予想値が入る", async () => {
+    const [a] = await tied("tb-csv");
+    await run("tb-csv", { type: "openTiebreak" });
+    const { round } = (await state("tb-csv", "screen")).tiebreak!;
+    await guess("tb-csv", a, -1.5, round, "a");
+
+    const response = await request("/api/events/tb-csv/export?kind=answers", {
+      headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+    });
+    const lines = (await response.text()).split("\r\n");
+    expect(lines[0]).toMatch(/,数値予想問題1（正解: 333 m）,数値予想問題2（正解: 10）$/);
+    expect(lines[1]).toMatch(/^はなこ,.*,-1\.5,$/);
+    expect(lines[2]).toMatch(/^たろう,.*,,$/);
   });
 
   it("設定が`none`か、同点が無ければ出せない", async () => {
