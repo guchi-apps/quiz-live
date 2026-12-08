@@ -63,7 +63,10 @@ export function newTeam(teams: Team[]): Team {
   const color =
     TEAM_COLORS.find((value) => !teams.some((team) => team.color === value)) ??
     TEAM_COLORS[teams.length % TEAM_COLORS.length]!;
-  return { code, name: "", color };
+  // 名前は使っていない最小の番号にする。直した名前や残っているチームは付け替えない
+  let number = 1;
+  while (teams.some((team) => team.name === `チーム${number}`)) number += 1;
+  return { code, name: `チーム${number}`, color };
 }
 
 export const emptyDraft = (): Draft => ({
@@ -178,7 +181,7 @@ function label(path: string): string {
   if (!item) return LABELS[path] ?? path;
   const [, list, number, key, choice] = item;
   const head =
-    list === "questions" ? `第${number}問` : list === "teams" ? `チーム${number}` : `同点決勝${number}`;
+    list === "questions" ? `第${number}問` : list === "teams" ? `${number}行目のチーム` : `同点決勝${number}`;
   return `${head}${key ? (ITEM_LABELS[key] ?? `の${key}`) : ""}${choice ?? ""}`;
 }
 
