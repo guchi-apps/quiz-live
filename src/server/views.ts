@@ -4,11 +4,12 @@
  */
 import { TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
 import {
-  REVEAL_BARS_MS,
+  REVEAL_COUNTS_MS,
   type AdminState,
   type EventState,
   type Phase,
   type PlayerSelf,
+  type PlayersResult,
   type PlayerState,
   type QuestionView,
   type RankingView,
@@ -109,11 +110,11 @@ function choiceCounts(snapshot: Snapshot, question: Question): number[] {
 }
 
 /**
- * 正解を強調するまでの残り。`barsMs`は棒グラフが伸びきるまで。
- * 司会の操作で強調する大会は、押されるまで`null`。押されても棒グラフが伸びきるまでは待つ
+ * 正解を強調するまでの残り。`countsMs`は人数を読む時間。
+ * 司会の操作で強調する大会は、押されるまで`null`。押されても人数を読む時間が過ぎるまでは待つ
  */
-function highlightIn({ config, progress, now }: Snapshot, barsMs: number): number | null {
-  const shown = (progress.revealedAt ?? 0) + barsMs;
+function highlightIn({ config, progress, now }: Snapshot, countsMs: number): number | null {
+  const shown = (progress.revealedAt ?? 0) + countsMs;
   // `revealHighlight`・`revealDelaySeconds`は、この項目より前に読み込んだ設定には無い
   if (config?.revealHighlight === "manual") {
     const at = progress.highlightedAt ?? null;
@@ -130,7 +131,7 @@ function revealView(snapshot: Snapshot): RevealView | null {
     answer: question.answer,
     note: question.note,
     counts: choiceCounts(snapshot, question),
-    highlightInMs: highlightIn(snapshot, REVEAL_BARS_MS),
+    highlightInMs: highlightIn(snapshot, REVEAL_COUNTS_MS),
   };
 }
 
@@ -143,7 +144,7 @@ function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return {
     answer: config.tiebreakQuestions[number - 1]!.answer,
-    // 棒グラフは無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
+    // 選択肢の人数は無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
     highlightInMs: highlightIn(snapshot, 0),
     groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
       rank,
@@ -233,6 +234,41 @@ function teamCounts(snapshot: Snapshot, teams: { code: string }[]): number[] {
     if (teamCode !== null && counts.has(teamCode)) counts.set(teamCode, counts.get(teamCode)! + 1);
   }
   return teams.map(({ code }) => counts.get(code)!);
+}
+
+/** 司会の参加者の一覧。全員分の回答を含むので、状態の配信には載せず、求められたときに作る */
+export function buildPlayers(
+  { config, progress, participants, standings }: Snapshot,
+  /** 問題の番号 → 参加者ID → 選択肢 */
+  answers: Map<number, Map<string, number>>,
+): PlayersResult {
+  const questions = (config?.questions ?? []).flatMap((item, index) =>
+    progress.revealed.includes(index + 1)
+      ? [
+          {
+            number: index + 1,
+            text: item.q,
+            choices: item.choices,
+            ...(item.images ? { images: item.images } : {}),
+            answer: item.answer,
+          },
+        ]
+      : [],
+  );
+  const teamNames = new Map(config?.teams.map((team) => [team.code, team.name]));
+  const ranked = new Map(standings.individuals.map((entry) => [entry.participantId, entry]));
+  return {
+    ok: true,
+    questions,
+    players: [...participants.values()].map(({ id, nickname, teamCode }, index) => ({
+      no: index + 1,
+      nickname,
+      teamName: teamNames.get(teamCode ?? "") ?? null,
+      rank: ranked.get(id)?.rank ?? null,
+      score: ranked.get(id)?.score ?? 0,
+      choices: questions.map(({ number }) => answers.get(number)?.get(id) ?? null),
+    })),
+  };
 }
 
 export function buildState(

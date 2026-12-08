@@ -14,6 +14,7 @@ import {
   type EventSummaryData,
   type ExportKind,
   type ImageUploadResult,
+  type PlayersResult,
   type Role,
   type ServerMessage,
 } from "../shared/protocol";
@@ -35,7 +36,7 @@ import {
 } from "./participants";
 import { computeStandings, EMPTY_STANDINGS, type Standings } from "./scoring";
 import { Throttle } from "./throttle";
-import { buildState, type Participant, type Progress, type Snapshot } from "./views";
+import { buildPlayers, buildState, type Participant, type Progress, type Snapshot } from "./views";
 
 /** 回答数などの更新を送る間隔の下限 */
 const COUNTS_INTERVAL_MS = 500;
@@ -363,6 +364,12 @@ export class QuizEvent extends DurableObject<Env> {
       guesses,
     });
     return { ok: true, csv };
+  }
+
+  /** 参加者の一覧と、発表済みの問題への回答 */
+  players(): PlayersResult | null {
+    if (!this.exists()) return null;
+    return buildPlayers(this.snapshot(), this.data().answers);
   }
 
   /**
