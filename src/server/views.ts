@@ -48,6 +48,17 @@ export interface Progress {
   tiebreakAsked?: number[];
   /** 順位に反映する同点決勝（発表の順）。通常の問題で得点が変わると空に戻す */
   tiebreakResults?: { number: number; targets: string[] }[];
+  /**
+   * ランキング・待機へ切り替える前の問題。`resume`でこの画面へ戻す。
+   * 締め切り・正解発表から切り替えたときだけ入り、出題・設定の保存・リセットで消す
+   */
+  paused?: Paused | null;
+}
+
+export interface Paused {
+  phase: "closed" | "reveal";
+  number: number | null;
+  tiebreak: { number: number; groups: RankGroup[] } | null;
 }
 
 export interface Participant {
@@ -327,6 +338,7 @@ export function buildState(
     teams: config?.teams ?? [],
     connections: snapshot.connections,
     answeredCount,
+    resumable: !!progress.paused,
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
