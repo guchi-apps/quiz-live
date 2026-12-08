@@ -1,0 +1,104 @@
+/*
+ * カラーテーマ（#134）。3画面（参加者・スクリーン・司会）が共通で読み込む色のトークン。
+ *
+ * - `<html data-theme>` は大会のテーマ（司会が選ぶ。`src/shared/protocol.ts` の `THEMES`）。無ければネイビー
+ * - `<html data-scheme>` は参加者・司会の端末ごとのライト／ダーク（`src/client/common/theme.ts` が付ける）。
+ *   スクリーンは付けず、テーマの基本の色（ホワイトだけ明るい色、他は暗い色）で映す
+ * - 選択肢の色（A赤・B青・C黄・D緑）は意味を持つので、ここでは変えない
+ *
+ * トークン: bg 背景／panel カード／raised 一段明るい面・ボタン／line 区切り線／border 枠線／
+ * text 文字／sub 補足の文字／accent 強調の塗り／on-accent 強調の上の文字／ink 強調色の文字／
+ * ok・warn・ng 状態の文字色／link リンク／stage-top・stage-bottom スクリーンの舞台のグラデーション／
+ * backdrop スクリーンの舞台の外側
+ */
+
+/* ---- ネイビー（既定） ---- */
+:root {
+  color-scheme: dark;
+  --t-bg: #10142b; --t-panel: #1a1f3d; --t-raised: #232a52; --t-line: #2b3157; --t-border: #4a5288;
+  --t-text: #ffffff; --t-sub: #b9bfe0; --t-accent: #ffd23f; --t-on-accent: #10142b; --t-ink: #ffd23f;
+  --t-ok: #3ddc84; --t-warn: #ffb020; --t-ng: #ff6b73; --t-link: #9ec1ff;
+  --t-stage-top: #222b66; --t-stage-bottom: #0a0d1f; --t-backdrop: #05060c;
+}
+:root[data-scheme="light"]:not([data-theme]),
+:root[data-scheme="light"][data-theme="navy"] {
+  --t-bg: #eef1fa; --t-panel: #ffffff; --t-raised: #e2e7f5; --t-line: #d6dbee; --t-border: #a9b1d3;
+  --t-text: #14182e; --t-sub: #4f5779; --t-on-accent: #14182e; --t-ink: #8a6400;
+}
+
+/* ---- サンセット ---- */
+:root[data-theme="sunset"] {
+  --t-bg: #2a1230; --t-panel: #3a1c40; --t-raised: #48244f; --t-line: #54305a; --t-border: #7a4f80;
+  --t-sub: #e3c3d8; --t-accent: #ff9f43; --t-on-accent: #2a1230; --t-ink: #ff9f43;
+  --t-stage-top: #6b2a5c; --t-stage-bottom: #160a1c; --t-backdrop: #0c0510;
+}
+:root[data-scheme="light"][data-theme="sunset"] {
+  --t-bg: #fbeff3; --t-panel: #ffffff; --t-raised: #f3dde6; --t-line: #efd3df; --t-border: #d3a9bd;
+  --t-text: #2a1230; --t-sub: #6e4a63; --t-ink: #b5530a;
+}
+
+/* ---- フォレスト ---- */
+:root[data-theme="forest"] {
+  --t-bg: #0e2a1f; --t-panel: #173a2b; --t-raised: #1f4735; --t-line: #26503c; --t-border: #3f7259;
+  --t-sub: #b8d8c6; --t-accent: #c6f432; --t-on-accent: #0e2a1f; --t-ink: #c6f432;
+  --t-stage-top: #1f5a3f; --t-stage-bottom: #071710; --t-backdrop: #030b07;
+}
+:root[data-scheme="light"][data-theme="forest"] {
+  --t-bg: #edf6f0; --t-panel: #ffffff; --t-raised: #dcebe1; --t-line: #cfe4d6; --t-border: #9fc2ac;
+  --t-text: #0e2a1f; --t-sub: #43604f; --t-ink: #3f6b00;
+}
+
+/* ---- オーシャン ---- */
+:root[data-theme="ocean"] {
+  --t-bg: #072a36; --t-panel: #0f3d4c; --t-raised: #154a5b; --t-line: #1b5566; --t-border: #2f7486;
+  --t-sub: #b3dbe3; --t-accent: #5ef0e0; --t-on-accent: #072a36; --t-ink: #5ef0e0;
+  --t-stage-top: #12607a; --t-stage-bottom: #03161d; --t-backdrop: #010a0d;
+}
+:root[data-scheme="light"][data-theme="ocean"] {
+  --t-bg: #eaf5f7; --t-panel: #ffffff; --t-raised: #d7eaee; --t-line: #cbe3e8; --t-border: #94c3cd;
+  --t-text: #072a36; --t-sub: #3f5f68; --t-ink: #0b7a70;
+}
+
+/* ---- ワイン ---- */
+:root[data-theme="wine"] {
+  --t-bg: #2b0c16; --t-panel: #3d1522; --t-raised: #4b1c2b; --t-line: #5a2434; --t-border: #803a4e;
+  --t-sub: #e8c1c9; --t-accent: #ffc773; --t-on-accent: #2b0c16; --t-ink: #ffc773;
+  --t-stage-top: #7a1f33; --t-stage-bottom: #17060b; --t-backdrop: #0b0306;
+}
+:root[data-scheme="light"][data-theme="wine"] {
+  --t-bg: #f8edef; --t-panel: #ffffff; --t-raised: #efdbe0; --t-line: #ecd2d8; --t-border: #cfa0ab;
+  --t-text: #2b0c16; --t-sub: #6d4650; --t-ink: #9a5a00;
+}
+
+/* ---- ホワイト（明るい会場向け。スクリーンも明るい色で映す） ---- */
+:root[data-theme="white"] {
+  color-scheme: light;
+  --t-bg: #eef1f7; --t-panel: #ffffff; --t-raised: #e4e8f1; --t-line: #cfd6e6; --t-border: #aab3c9;
+  --t-text: #10142b; --t-sub: #5a6385; --t-accent: #d9480f; --t-on-accent: #ffffff; --t-ink: #c2410c;
+  --t-stage-top: #ffffff; --t-stage-bottom: #dde3ef; --t-backdrop: #c9cfdc;
+}
+:root[data-scheme="light"][data-theme="white"] { --t-bg: #f4f5f8; }
+:root[data-scheme="dark"][data-theme="white"] {
+  color-scheme: dark;
+  --t-bg: #16181d; --t-panel: #22252c; --t-raised: #2c3039; --t-line: #353945; --t-border: #50566a;
+  --t-text: #ffffff; --t-sub: #b4b9c8; --t-accent: #ff7a3d; --t-on-accent: #16181d; --t-ink: #ff7a3d;
+}
+
+/* ライトの共通部分（状態の文字色は明るい背景で読める濃さにする） */
+:root[data-scheme="light"] {
+  color-scheme: light;
+  --t-ok: #1a8a4a; --t-warn: #a85f00; --t-ng: #c8323b; --t-link: #1f5fc4;
+}
+/* ホワイトのスクリーン（ライト／ダークを持たない）も同じ */
+:root[data-theme="white"]:not([data-scheme]) {
+  --t-ok: #1a8a4a; --t-warn: #a85f00; --t-ng: #c8323b; --t-link: #1f5fc4;
+}
+
+/* ライト／ダークを切り替えた直後に、今の値を上に少しの間出す（src/client/common/theme.ts） */
+.mode-hint {
+  position: fixed; top: 64px; left: 50%; z-index: 100; transform: translateX(-50%);
+  padding: 8px 18px; border-radius: 999px; background: var(--t-text); color: var(--t-bg);
+  font: 700 0.9375rem/1.4 system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+.mode-hint[hidden] { display: none; }

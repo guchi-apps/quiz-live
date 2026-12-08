@@ -1,5 +1,5 @@
 /** 外から届いた値の形の確認。 */
-import { GUESS_LIMIT, type AdminCommand, type AnswerInput, type ExportKind, type Role } from "../shared/protocol";
+import { GUESS_LIMIT, isThemeId, type AdminCommand, type AnswerInput, type ExportKind, type Role } from "../shared/protocol";
 
 export const isRole = (value: unknown): value is Role =>
   value === "player" || value === "screen" || value === "admin";
@@ -32,7 +32,7 @@ export function parseAnswer(value: unknown): AnswerInput | null {
 }
 
 export function parseCommand(value: unknown): AdminCommand | null {
-  const { type, number } = (value ?? {}) as Record<string, unknown>;
+  const { type, number, theme } = (value ?? {}) as Record<string, unknown>;
   switch (type) {
     case "open":
     case "openTiebreak":
@@ -48,6 +48,8 @@ export function parseCommand(value: unknown): AdminCommand | null {
     case "resetAnswers":
     case "resetAll":
       return { type };
+    case "theme":
+      return isThemeId(theme) ? { type, theme } : null;
     default:
       return null;
   }

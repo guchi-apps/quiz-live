@@ -8,10 +8,14 @@ import type {
   CreateEventResult,
   ExportKind,
   Phase,
+  ThemeId,
 } from "../../shared/protocol.js";
+import { THEMES } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
+import { applyTheme, setupColorMode } from "../common/theme.js";
+import { THEME_LABELS } from "../common/theme-model.js";
 import {
   adminPageUrl,
   adminStore,
@@ -182,6 +186,36 @@ async function send(command: AdminCommand) {
   } finally {
     sending = false;
     render();
+  }
+}
+
+/** カラーテーマを変える。進行の操作ではないので、確認も下見の解除もしない */
+async function sendTheme(theme: ThemeId) {
+  if (!state || sending) return;
+  sending = true;
+  render();
+  try {
+    const response = await api("commands", { method: "POST", body: JSON.stringify({ type: "theme", theme }) });
+    const result = (await response.json()) as ApiResult;
+    if (!result.ok) toast(result.error, true);
+    else toast(`カラーテーマを「${THEME_LABELS[theme]}」にしました`);
+    connection?.refresh();
+  } catch {
+    toast("通信できませんでした。もう一度押してください", true);
+    connection?.refresh();
+  } finally {
+    sending = false;
+    render();
+  }
+}
+
+function renderThemes(current: AdminState) {
+  const chosen = current.theme ?? THEMES[0];
+  for (const button of element("themes").querySelectorAll<HTMLButtonElement>("button")) {
+    const selected = button.dataset.theme === chosen;
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = !selected && sending;
+    button.querySelector("small")!.textContent = selected ? "使用中" : button.dataset.theme === THEMES[0] ? "既定" : "";
   }
 }
 
@@ -648,6 +682,8 @@ function render() {
   renderQuestions(state);
   renderTie(state);
   renderRanking(state);
+  renderThemes(state);
+  applyTheme(state.theme, localStore());
   renderAlert();
   if (view === "players") players.update(state);
 }
@@ -681,6 +717,22 @@ function checkNext(number: number) {
 }
 
 // ---- 画面の切り替え ----
+
+for (const theme of THEMES) {
+  const button = node(
+    "button",
+    "theme-opt",
+    node("span", "swatch", node("i")),
+    node("span", "label", node("b", "", THEME_LABELS[theme]), node("small")),
+  );
+  button.type = "button";
+  button.dataset.theme = theme;
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-pressed") !== "true") void sendTheme(theme);
+  });
+  element("themes").append(button);
+}
+setupColorMode(element<HTMLButtonElement>("color-mode"), localStore(), { withLabel: true });
 
 const closeMenu = setupMenu();
 const players = setupPlayers({

@@ -2,8 +2,10 @@
  * 参加者画面の確認ページ（`/player/sample`）。サーバーにつながず、固定の架空データで
  * 全部の状態を出す。画面の要素と見た目は、本物の`/player/`のHTMLを読み込んで使う。
  */
-import type { PlayerState, QuestionView, TiebreakView } from "../../shared/protocol.js";
+import { THEMES, type PlayerState, type QuestionView, type ThemeId, type TiebreakView } from "../../shared/protocol.js";
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
+import { applyTheme, setupColorMode } from "../common/theme.js";
+import { THEME_LABELS } from "../common/theme-model.js";
 import { element, render, type Model } from "./view.js";
 
 const question: QuestionView = {
@@ -283,13 +285,21 @@ async function start() {
   const html = await (await fetch("/player/")).text();
   const page = new DOMParser().parseFromString(html, "text/html");
   for (const script of page.querySelectorAll("script")) script.remove();
-  document.head.append(...page.head.querySelectorAll("style"));
+  document.head.append(...page.head.querySelectorAll('link[rel="stylesheet"], style'));
 
   const picker = document.createElement("select");
   picker.setAttribute("aria-label", "確認する状態");
   picker.style.cssText = "font-size:16px;padding:10px;width:100%";
   picker.append(...SAMPLES.map(([id, label]) => new Option(`確認用: ${label}`, id)));
-  document.body.replaceChildren(picker, ...page.body.children);
+  // カラーテーマ（#134）。保存はしない
+  const themes = document.createElement("select");
+  themes.setAttribute("aria-label", "カラーテーマ");
+  themes.style.cssText = picker.style.cssText;
+  themes.append(...THEMES.map((theme) => new Option(`テーマ: ${THEME_LABELS[theme]}`, theme)));
+  themes.addEventListener("change", () => applyTheme(themes.value as ThemeId, null));
+  applyTheme(THEMES[0], null);
+  document.body.replaceChildren(picker, themes, ...page.body.children);
+  setupColorMode(element<HTMLButtonElement>("color-mode"), null);
 
   let current: Model = model;
   // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる

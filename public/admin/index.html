@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-modes>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,7 +10,9 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/admin.webmanifest" />
+    <link rel="stylesheet" href="/theme.css" />
     <link rel="stylesheet" href="/admin/admin.css" />
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
     <section id="login-view" class="login" hidden>
@@ -50,6 +52,7 @@
         <span id="connections" class="chip wide-only"></span>
         <span id="participants" class="chip"></span>
         <span class="spacer"></span>
+        <button type="button" id="color-mode" class="chip"></button>
         <a class="screen-link wide-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
       </header>
 
@@ -220,6 +223,14 @@
           <div class="grp">
             <a id="poster-button" class="item out" target="_blank" rel="noopener">QRポスター</a>
           </div>
+        </section>
+        <section class="sec" aria-labelledby="theme-title">
+          <h2 id="theme-title"><span class="ic ic-teams" aria-hidden="true">◐</span>カラーテーマ</h2>
+          <div class="grp theme-grp">
+            <p class="theme-lead">スクリーン・参加者のスマホ・司会画面の色を変えます。押すとすぐ全員の画面に反映されます（進行中でも変えられます）。</p>
+            <div id="themes" class="themes"></div>
+          </div>
+          <p class="foot">選択肢の色（A赤・B青・C黄・D緑）はどのテーマでも同じです。ライト／ダークは、参加者・司会がそれぞれの端末で上の ◐ から選べます。</p>
         </section>
         <section class="sec">
           <h2><span class="ic ic-progress" aria-hidden="true">⚿</span>司会</h2>

@@ -8,11 +8,13 @@
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/theme.css" />
     <link rel="stylesheet" href="/screen/screen.css" />
+    <script src="/theme-boot.js"></script>
     <style>
       body { display: flex; flex-direction: column; }
       #menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #05060c; }
-      #menu button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #6b73a8; background: #1a1f3d; color: #fff; cursor: pointer; }
+      #menu button, #menu select { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #6b73a8; background: #1a1f3d; color: #fff; cursor: pointer; }
       #menu button[aria-pressed="true"] { background: #ffd23f; border-color: #ffd23f; color: #10142b; }
       #viewport { flex: 1; height: auto; }
     </style>
