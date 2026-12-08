@@ -229,6 +229,8 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
   resumable: boolean;
+  /** 設定の「正解の強調」。締め切り後のボタンの説明を出し分ける */
+  revealHighlight: "auto" | "manual";
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
   /** 現在の順位（状態によらず送る） */
