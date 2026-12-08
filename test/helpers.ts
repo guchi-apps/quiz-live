@@ -108,7 +108,10 @@ export function elapse(eventId: string, ms: number) {
   });
 }
 
-export function countRows(eventId: string, table: "answers" | "answer_ids") {
+export function countRows(
+  eventId: string,
+  table: "answers" | "answer_ids" | "tiebreak_answers" | "tiebreak_answer_ids",
+) {
   return runInDurableObject(
     stubOf(eventId),
     (_instance, ctx) =>

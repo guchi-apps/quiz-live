@@ -40,7 +40,18 @@ button.chip { cursor: pointer; }
 
 main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "live ops" "list rank" "list manage"; grid-template-rows: auto auto 1fr; }
 .card { background: #17213f; border: 1px solid #2b3760; border-radius: 12px; padding: 14px 16px; min-width: 0; scroll-margin-top: 8px; }
-.live { grid-area: live; }
+.live { grid-area: live; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tie.urgent { order: -1; border: 2px solid #ffd23f; }
+.tie-title { margin: 0; font-size: 1.1rem; font-weight: 800; }
+.urgent .tie-title { color: #ffd23f; font-size: 1.3rem; }
+.tie-groups { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; padding: 0; list-style: none; }
+.tie-groups:empty { display: none; }
+.tie-groups li { background: #0e1630; border-radius: 10px; padding: 8px 14px; }
+.tie-groups b { font-size: 1.6rem; }
+.tie small { display: block; color: #9aa5cc; font-size: 0.8rem; }
+#tie-note:empty { display: none; }
+.mini.gold:not(:disabled) { background: #ffd23f; border-color: #ffd23f; color: #1b1500; font-weight: 800; }
+#guesses-table { margin-top: 12px; }
 .control { grid-area: ops; display: grid; gap: 14px; min-width: 0; }
 .rank { grid-area: rank; }
 .list { grid-area: list; }

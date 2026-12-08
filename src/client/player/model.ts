@@ -1,16 +1,25 @@
 /**
  * 参加者画面で「何を出すか」の判定。テストできるように、DOMには触れない。
  */
-import type { AnswerInput, AnswerResult, PlayerState } from "../../shared/protocol.js";
+import {
+  GUESS_LIMIT,
+  type AnswerInput,
+  type AnswerResult,
+  type PlayerState,
+} from "../../shared/protocol.js";
 
 /** 今の端末が把握している、サーバーに記録された回答。 */
-export type Receipt = Pick<AnswerResult, "round" | "status" | "choice">;
+export type Receipt = Pick<AnswerResult, "round" | "status" | "choice" | "value">;
 
 /**
  * 受付後は参加者へ状態が配られないため、回答の返事を覚えておく。
  * 後から届いた状態に回答が載っていれば、そちらが新しい。
  */
 export function receiptFromState(state: PlayerState, current: Receipt | null): Receipt | null {
+  const value = state.me?.tiebreak?.value ?? null;
+  if (state.tiebreak && value !== null) {
+    return { round: state.tiebreak.round, status: "accepted", choice: null, value };
+  }
   const choice = state.me?.answer ?? null;
   if (!state.question || choice === null) return current;
   return { round: state.question.round, status: "accepted", choice };
@@ -61,6 +70,51 @@ export function answerView(
   };
 }
 
+export interface GuessView {
+  value: number | null;
+  delivery: Delivery;
+  canAnswer: boolean;
+}
+
+/** 同点決勝の予想値の状態。考え方は`answerView`と同じ */
+export function guessView(
+  state: PlayerState,
+  pending: AnswerInput | null,
+  receipt: Receipt | null,
+  remainingMs: number,
+): GuessView {
+  const round = state.tiebreak?.round;
+  const sending = pending?.round === round ? pending : null;
+  const reply = receipt?.round === round ? receipt : null;
+  const recorded = reply?.value ?? state.me?.tiebreak?.value ?? null;
+  const delivery: Delivery = sending
+    ? "sending"
+    : reply?.status === "closed"
+      ? "late"
+      : recorded !== null
+        ? "sent"
+        : "none";
+
+  return {
+    value: sending?.value ?? recorded,
+    delivery,
+    canAnswer:
+      !!state.me?.tiebreak &&
+      state.phase === "question" &&
+      remainingMs > 0 &&
+      delivery !== "late" &&
+      (delivery === "none" || state.tiebreak?.allowChange === true),
+  };
+}
+
+/** 入力された予想値。全角の数字や桁区切りも受け付ける。数値でなければ`null` */
+export function parseGuess(text: string): number | null {
+  const normalized = text.normalize("NFKC").replace(/[,\s]/g, "").replace(/[−ー]/g, "-");
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(normalized)) return null;
+  const value = Math.round(Number(normalized) * 1e6) / 1e6;
+  return Math.abs(value) <= GUESS_LIMIT ? value : null;
+}
+
 export type ScreenName =
   | "message"
   | "register"
@@ -69,6 +123,7 @@ export type ScreenName =
   | "idle"
   | "question"
   | "reveal"
+  | "tiebreak"
   | "ranking";
 
 export interface ScreenInput {
@@ -107,6 +162,7 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
     return only("register");
   }
   if (state.phase === "ranking") return only("ranking");
+  if (state.phase !== "idle" && state.tiebreak) return only("tiebreak");
   if (state.phase === "reveal" && state.question && state.reveal && !input.holdingReveal) {
     return only("reveal");
   }

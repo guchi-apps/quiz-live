@@ -69,6 +69,8 @@ describe("結果の書き出し", () => {
       answers: new Map(),
       standings: {
         teams: [],
+        ties: [],
+        tiebreaks: [],
         individuals: ['=HYPERLINK("x")', "a,b", "-5"].map((nickname, index) => ({
           participantId: String(index),
           rank: index + 1,

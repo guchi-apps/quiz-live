@@ -2,10 +2,16 @@
  * 参加者画面の描画。要素は `public/player/index.html` にある。
  * ニックネームなど利用者の入力を出すため、`innerHTML` は使わない。
  */
-import type { AnswerInput, PlayerState, QuestionView } from "../../shared/protocol.js";
+import type {
+  AnswerInput,
+  PlayerState,
+  QuestionView,
+  TiebreakView,
+} from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import {
   answerView,
+  guessView,
   screenOf,
   verdict,
   type AnswerView,
@@ -38,10 +44,12 @@ function setTeam(target: HTMLElement, team: { name: string; color: string } | un
 }
 
 /** 残り時間の表示だけを更新する。ボタンを作り直さないように`render`と分けている */
-export function renderTimer(question: QuestionView, remainingMs: number) {
-  const ratio = Math.min(1, remainingMs / (question.seconds * 1000));
-  element("bar").style.transform = `scaleX(${ratio})`;
-  element("seconds").textContent = `残り ${Math.ceil(remainingMs / 1000)} 秒`;
+export function renderTimer(asking: QuestionView | TiebreakView, remainingMs: number) {
+  const ratio = Math.min(1, remainingMs / (asking.seconds * 1000));
+  // 通常の問題と同点決勝で、置き場所だけが違う
+  const prefix = "groups" in asking ? "tb-" : "";
+  element(`${prefix}bar`).style.transform = `scaleX(${ratio})`;
+  element(`${prefix}seconds`).textContent = `残り ${Math.ceil(remainingMs / 1000)} 秒`;
 }
 
 const STATUS_TEXT = {
@@ -165,7 +173,7 @@ function rankingRow(rank: number, name: string, value: string, mine: boolean) {
   return node(
     "li",
     mine ? "me" : "",
-    node("b", "", String(rank)),
+    node("b", "", `${rank}`),
     node("span", "label", mine ? `${name}（あなた）` : name),
     node("span", "value", value),
   );
@@ -201,6 +209,93 @@ function renderRanking(state: PlayerState) {
     rows.push(rankingRow(standing.rank, me.nickname, scoreText(standing), true));
   }
   element("top").replaceChildren(...rows);
+}
+
+const withUnit = (value: number, unit: string | null) =>
+  `${value.toLocaleString("ja-JP", { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ""}`;
+
+function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model) {
+  const me = state.me!;
+  const { unit } = tiebreak;
+  // スクリーンが正解を出すまでは、締め切りの表示のまま待つ
+  const result = model.holdingReveal ? null : tiebreak.result;
+  const eligible = me.tiebreak !== null;
+  const closed = state.phase !== "question" || model.remainingMs <= 0;
+  const view = guessView(state, model.pending, model.receipt, model.remainingMs);
+
+  element("tb-badge").textContent = result
+    ? "同点決勝の結果"
+    : eligible
+      ? "同点決勝（あなたは対象です）"
+      : "同点決勝";
+  element("tb-closed").hidden = !closed || !!result;
+  element("tb-timer").hidden = closed || !eligible;
+  if (!closed && eligible) renderTimer(tiebreak, model.remainingMs);
+  element("tb-text").textContent = tiebreak.text;
+
+  // 出題が変わったら、前の入力を消す
+  const input = element<HTMLInputElement>("guess");
+  if (input.dataset.round !== String(tiebreak.round)) {
+    input.dataset.round = String(tiebreak.round);
+    input.value = view.value === null ? "" : String(view.value);
+    element("guess-error").textContent = "";
+  }
+  element("guess-form").hidden = !eligible || !view.canAnswer;
+  element("guess-unit").textContent = unit ?? "";
+
+  const mine = element("tb-mine");
+  mine.hidden = !eligible || view.canAnswer || !!result;
+  element("tb-value").textContent = view.value === null ? "—" : withUnit(view.value, unit);
+
+  const status = element("tb-status");
+  status.hidden = !eligible || !!result;
+  status.className = view.delivery;
+  status.textContent =
+    view.delivery === "late"
+      ? view.value === null
+        ? "締め切りに間に合いませんでした"
+        : "変更は間に合いませんでした"
+      : view.delivery !== "none"
+        ? STATUS_TEXT[view.delivery]
+        : closed
+          ? "未回答"
+          : "数値を入力してください。正解に近い人が上の順位です";
+
+  const spectating = element("tb-spectator");
+  spectating.hidden = eligible || !!result;
+  const count = tiebreak.groups.reduce((sum, group) => sum + group.count, 0);
+  spectating.textContent = `同点の${count}人が数値を予想しています。スクリーンをご覧ください`;
+
+  element("tb-result").hidden = !result;
+  if (!result) return;
+  element("tb-answer").textContent = `正解は ${withUnit(result.answer, unit)}`;
+  const { standing } = me;
+  element("tb-standing").hidden = !eligible || !standing;
+  if (standing) {
+    element("tb-total").textContent = `あなたの順位（${standing.total}人中）`;
+    element("tb-rank").textContent = `${standing.rank}位`;
+    const value = me.tiebreak?.value ?? null;
+    element("tb-diff").textContent =
+      value === null
+        ? "未回答"
+        : `予想 ${withUnit(value, unit)}（差 ${withUnit(Math.round(Math.abs(value - result.answer) * 1e6) / 1e6, null)}）`;
+  }
+  element("tb-groups").replaceChildren(
+    ...result.groups.flatMap((group) => [
+      node("li", "heading", `${group.rank}位決定`),
+      ...group.entries.map((entry) =>
+        rankingRow(
+          entry.rank,
+          entry.nickname,
+          entry.value === null ? "未回答" : withUnit(entry.value, unit),
+          eligible && entry.rank === standing?.rank && entry.nickname === me.nickname,
+        ),
+      ),
+      ...(group.count > group.entries.length
+        ? [node("li", "heading", `ほか${group.count - group.entries.length}人`)]
+        : []),
+    ]),
+  );
 }
 
 export function render(model: Model, choose: (choice: number) => void) {
@@ -243,6 +338,8 @@ export function render(model: Model, choose: (choice: number) => void) {
     renderQuestion(state, state.question!, model, choose);
   } else if (screen.name === "reveal") {
     renderReveal(state, state.question!);
+  } else if (screen.name === "tiebreak") {
+    renderTiebreak(state, state.tiebreak!, model);
   } else if (screen.name === "ranking") {
     renderRanking(state);
   }
