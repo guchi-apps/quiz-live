@@ -68,7 +68,7 @@ export interface TiebreakView {
   graceRemainingMs: number;
   /** 決着させる順位と人数 */
   groups: { rank: number; count: number }[];
-  /** `phase`が`reveal`のときだけ */
+  /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   result: TiebreakResult | null;
 }
 
@@ -135,7 +135,7 @@ interface BaseState {
   screenQr: boolean;
   participantCount: number;
   question: QuestionView | null;
-  /** `phase`が`reveal`のときだけ */
+  /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   reveal: RevealView | null;
   /** 参加者・スクリーンでは`phase`が`ranking`のときだけ */
   ranking: RankingView | null;
@@ -150,7 +150,7 @@ export interface PlayerSelf {
   answer: number | null;
   /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
   tiebreak: { value: number | null } | null;
-  /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る */
+  /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`） */
   standing: { rank: number; total: number; score: number; correct: number } | null;
 }
 
