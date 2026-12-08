@@ -1,19 +1,27 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
 import type { TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
 
-/** 残り時間の電飾の数 */
-export const TIMER_LAMPS = 30;
-/** 残りがこの秒数以下になったら、電飾と数字を赤くする */
+/** 残り時間の輪の区切りは、これより多くしない（細かくなりすぎるため） */
+const TIMER_MAX_SEGMENTS = 30;
+/** 1区切りの秒数の候補。制限時間の上限（600秒）は20秒で30区切りに収まる */
+const TIMER_UNITS = [1, 2, 5, 10];
+/** 残りがこの秒数以下になったら、輪と数字を赤くする */
 export const TIMER_LOW_SECONDS = 5;
 /** ランキングの1列に並べる行数 */
 export const RANKING_ROWS = 5;
 
+/** 30秒以下は1区切り1秒。超える分は1区切りの秒数を大きくする */
+export function timerSegments(seconds: number) {
+  const unit = TIMER_UNITS.find((value) => seconds <= value * TIMER_MAX_SEGMENTS) ?? 20;
+  return { unit, count: Math.ceil(seconds / unit) };
+}
+
 export function timerView(remainingMs: number, seconds: number) {
-  const left = Math.max(0, remainingMs);
-  const number = Math.ceil(left / 1000);
+  const number = Math.ceil(Math.max(0, remainingMs) / 1000);
+  const { unit, count } = timerSegments(seconds);
   return {
     number,
-    lit: Math.min(TIMER_LAMPS, Math.ceil((left / (seconds * 1000)) * TIMER_LAMPS)),
+    lit: Math.min(count, Math.ceil(number / unit)),
     low: number <= TIMER_LOW_SECONDS,
   };
 }
