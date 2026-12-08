@@ -334,6 +334,27 @@ export type AdminCommand =
   | { type: "resetAnswers" }
   | { type: "resetAll" };
 
+/** `GET /api/events/<大会ID>/players`（司会のキーが必要。正解を含む） */
+export interface PlayersResult {
+  ok: true;
+  /** 正解発表が済んだ通常の問題（番号順）。正誤と率はこれだけで数える */
+  questions: Pick<AdminQuestion, "number" | "text" | "choices" | "images" | "answer">[];
+  /** 登録順。参加者IDは本人になりすませるので載せない */
+  players: PlayerResult[];
+}
+
+export interface PlayerResult {
+  /** 登録順の番号（1始まり）。同じニックネームがあるので、行はこれで区別する */
+  no: number;
+  nickname: string;
+  teamName: string | null;
+  /** 同点決勝まで反映した順位。1問も発表していない間は`null` */
+  rank: number | null;
+  score: number;
+  /** `questions`と同じ並びの回答。未回答は`null` */
+  choices: (number | null)[];
+}
+
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
 export type ExportKind = "ranking" | "teams" | "answers";
 

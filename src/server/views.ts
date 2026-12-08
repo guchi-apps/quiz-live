@@ -9,6 +9,7 @@ import {
   type EventState,
   type Phase,
   type PlayerSelf,
+  type PlayersResult,
   type PlayerState,
   type QuestionView,
   type RankingView,
@@ -233,6 +234,41 @@ function teamCounts(snapshot: Snapshot, teams: { code: string }[]): number[] {
     if (teamCode !== null && counts.has(teamCode)) counts.set(teamCode, counts.get(teamCode)! + 1);
   }
   return teams.map(({ code }) => counts.get(code)!);
+}
+
+/** 司会の参加者の一覧。全員分の回答を含むので、状態の配信には載せず、求められたときに作る */
+export function buildPlayers(
+  { config, progress, participants, standings }: Snapshot,
+  /** 問題の番号 → 参加者ID → 選択肢 */
+  answers: Map<number, Map<string, number>>,
+): PlayersResult {
+  const questions = (config?.questions ?? []).flatMap((item, index) =>
+    progress.revealed.includes(index + 1)
+      ? [
+          {
+            number: index + 1,
+            text: item.q,
+            choices: item.choices,
+            ...(item.images ? { images: item.images } : {}),
+            answer: item.answer,
+          },
+        ]
+      : [],
+  );
+  const teamNames = new Map(config?.teams.map((team) => [team.code, team.name]));
+  const ranked = new Map(standings.individuals.map((entry) => [entry.participantId, entry]));
+  return {
+    ok: true,
+    questions,
+    players: [...participants.values()].map(({ id, nickname, teamCode }, index) => ({
+      no: index + 1,
+      nickname,
+      teamName: teamNames.get(teamCode ?? "") ?? null,
+      rank: ranked.get(id)?.rank ?? null,
+      score: ranked.get(id)?.score ?? 0,
+      choices: questions.map(({ number }) => answers.get(number)?.get(id) ?? null),
+    })),
+  };
 }
 
 export function buildState(

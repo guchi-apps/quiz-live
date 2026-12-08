@@ -30,6 +30,7 @@ import {
 } from "./model.js";
 import { writeDraft } from "./editor-model.js";
 import { setupMenu } from "./nav.js";
+import { setupPlayers } from "./players.js";
 
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "待機中",
@@ -548,11 +549,16 @@ function render() {
   renderTie(state);
   renderRanking(state);
   renderAlert();
+  if (view === "players") players.update(state);
 }
 
 // ---- 画面の切り替え ----
 
 const closeMenu = setupMenu();
+const players = setupPlayers({
+  load: () => api("players"),
+  eventId: () => eventId,
+});
 let view: AdminView = "live";
 
 /** 進行以外の画面でも、締め切りなどの操作が要ることに気付けるようにする */
@@ -566,6 +572,7 @@ function showView() {
   const previous = view;
   view = viewOf(location.hash);
   document.querySelector("#app-view > main")!.toggleAttribute("hidden", view !== "live");
+  element("view-players").hidden = view !== "players";
   element("view-settings").hidden = view !== "settings";
   element("view-results").hidden = view !== "results";
   element("app-view").dataset.view = view;
@@ -577,6 +584,11 @@ function showView() {
   if (previous !== view && location.hash !== "#questions-card") scrollTo(0, 0);
   closeMenu();
   renderAlert();
+  // 開くたびに読み直す
+  if (view === "players" && previous !== view) {
+    players.refresh();
+    if (state) players.update(state);
+  }
 }
 
 /** 別の大会を開くときは、進行の画面から始める */
@@ -650,6 +662,9 @@ function open(id: string) {
   shownList = "";
   shownRanking = "";
   shownTie = "";
+  players.reset();
+  // 参加者の画面のまま別の大会を開いたときも、`showView`が読み直すようにする
+  view = "live";
   // `#`は残す（設定の入力ページから、開く画面を指定して戻るため）
   history.replaceState(null, "", `?event=${id}${location.hash}`);
 

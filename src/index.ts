@@ -23,7 +23,7 @@ import {
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images)$/;
 /** 保存した画像1枚の場所 */
 const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
@@ -236,6 +236,13 @@ async function handleEvent(
       if (!result) return notFound();
       if (result.ok) await syncRegistry(env, eventId);
       return json(result, result.ok ? 200 : 409);
+    }
+
+    case "GET players": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      const result = await event().players();
+      return result ? json(result) : notFound();
     }
 
     case "GET export": {
