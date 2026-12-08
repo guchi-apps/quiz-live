@@ -67,6 +67,34 @@ npm test            # vitest（workerd上で実行。固定ポートを使わな
 npm run build:ci    # wrangler deploy --dry-run
 ```
 
+## 負荷試験
+
+200人分の端末を再現して、取りこぼし・二重送信・状態が届くまでの時間・使用量を確かめる
+（`scripts/load-test.mjs`）。端末の再接続と回答の送り直しは、参加者画面と同じコードを使う。
+実機で見る項目は [docs/test-checklist.md](docs/test-checklist.md)。
+
+手元の開発サーバー（`npm run dev` を起動した状態で、別の端末から）:
+
+```bash
+npm run build:client
+QUIZ_ADMIN_KEY=<.dev.vars の管理キー> node scripts/load-test.mjs --url http://localhost:8787
+```
+
+PRのプレビュー（URLはPRのコメントにある）:
+
+```bash
+npm run build:client
+QUIZ_ADMIN_KEY="$(op read op://apps/quiz-live/preview-admin-key)" \
+  node scripts/load-test.mjs --url <プレビューのURL>
+```
+
+- 200台×20問で6〜7分。毎回新しい大会を作り、終わると大会のデータを削除する（残すときは `--keep`）
+- 各問で20%の端末の回線を切る。10%は二重送信する（同じ回答を2回／違う選択肢を押し直し）
+- `--players`・`--questions`・`--seconds`・`--grace`・`--drop`・`--duplicate` で変えられる
+- 取りこぼしがあると終了コード1になる
+- **本番のURLには向けない。** 本番のデータと無料枠を使ってしまう。無料枠はアカウント全体で数えるため、
+  プレビューでの試験も本番の当日には行わない（1回で約2千リクエスト）
+
 ## 構成
 
 | パス | 内容 |
