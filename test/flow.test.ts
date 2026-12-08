@@ -123,6 +123,18 @@ describe("猶予時間と自動の締め切り", () => {
     await screen.nextState((s) => s.phase === "closed");
     screen.close();
   });
+
+  it("締め切り直後の操作が失敗しても、締め切りは配る", async () => {
+    await setup("expired-fail");
+    const screen = await socket("expired-fail", "screen");
+    await run("expired-fail", { type: "open" });
+    await screen.nextState((s) => s.phase === "question");
+
+    await elapse("expired-fail", 25_000);
+    expect((await command("expired-fail", { type: "open", number: 9 })).status).toBe(409);
+    await screen.nextState((s) => s.phase === "closed");
+    screen.close();
+  });
 });
 
 describe("回答の受付", () => {

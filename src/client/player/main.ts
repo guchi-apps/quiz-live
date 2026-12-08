@@ -96,11 +96,16 @@ function start({ eventId, teamCode }: JoinUrl) {
       },
       onState: (next) => {
         state = next as PlayerState;
-        // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す
+        // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す。
+        // 別のタブで登録し直していれば、その参加者に切り替える
         if (identity && state.configured && !state.me) {
-          identity = null;
+          identity = store.discard(identity.participantId);
           showingCode = false;
-          store.clear();
+          if (identity) {
+            state = null;
+            connection.close();
+            open();
+          }
         }
         render();
       },
@@ -117,12 +122,15 @@ function start({ eventId, teamCode }: JoinUrl) {
     const error = element("error");
     button.disabled = true;
     error.textContent = "";
+    // AbortSignal.timeout は Safari 16 未満（iOS 15 など）に無い
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 15_000);
     try {
       const response = await fetch(`/api/events/${eventId}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
+        signal: abort.signal,
       });
       const result = (await response.json()) as JoinResult;
       if (!result.ok) {
@@ -142,6 +150,7 @@ function start({ eventId, teamCode }: JoinUrl) {
     } catch {
       error.textContent = "通信できませんでした。電波のよい場所で、もう一度押してください";
     } finally {
+      clearTimeout(timeout);
       button.disabled = false;
     }
   }

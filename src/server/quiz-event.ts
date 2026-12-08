@@ -170,6 +170,13 @@ export class QuizEvent extends DurableObject<Env> {
     if (this.data().answers.size > 0) {
       return fail("回答が残っています。回答をリセットしてから読み込んでください");
     }
+    // 登録済みの参加者が、チームなしや無いチームの所属にならないようにする
+    const { mode, teams } = parsed.config;
+    const allowed: (string | null)[] = mode === "team" ? teams.map((team) => team.code) : [null];
+    const participants = [...this.data().participants.values()];
+    if (participants.some((participant) => !allowed.includes(participant.teamCode))) {
+      return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから読み込んでください");
+    }
 
     this.ctx.storage.kv.put("config", parsed.config);
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
@@ -178,9 +185,10 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   async command(command: AdminCommand): Promise<ApiResult> {
-    this.expire();
+    const expired = this.expire();
     const result = await this.apply(command);
-    if (result.ok) this.broadcast();
+    // 操作が失敗しても、締め切った場合は配る（後のアラームでは配られない）
+    if (result.ok || expired) this.broadcast();
     return result;
   }
 

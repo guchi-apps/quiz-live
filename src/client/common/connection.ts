@@ -60,7 +60,7 @@ export interface Timing {
 }
 
 // 間隔を短くすると無料枠（1日10万リクエスト）に響く。この値で200人×1時間×20問は
-// 約5,000リクエストの見込み（内訳は docs/spec.md の「1日の使用量の見込み」）
+// 約1万2千リクエストの見込み（内訳は docs/spec.md の「1日の使用量の見込み」）
 const DEFAULT_TIMING: Timing = {
   backoffMinMs: 1000,
   backoffMaxMs: 15000,
