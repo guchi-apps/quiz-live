@@ -151,6 +151,9 @@ describe("司会用画面の判定", () => {
     await setup("adm-flow");
     const label = async () => mainAction(await adminState("adm-flow"))?.label ?? null;
 
+    // 1問目の前は遊び方を映し、映したら出題
+    expect(await label()).toBe("操作説明を映す");
+    await run("adm-flow", { type: "intro" });
     expect(await label()).toBe("次の問題を開始");
     await run("adm-flow", { type: "open" });
     expect(await label()).toBe("締め切る");
@@ -165,6 +168,8 @@ describe("司会用画面の判定", () => {
 
   it("次の問題を開始するボタンだけ色を分ける", async () => {
     await setup("adm-go");
+    expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
+    await run("adm-go", { type: "intro" });
     expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, sub: "第1問" });
     await run("adm-go", { type: "open" });
     expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
@@ -193,6 +198,21 @@ describe("司会用画面の判定", () => {
       await run("adm-check", { type });
       expect(nextCheck(await current(), null)).toBeNull();
     }
+  });
+
+  it("操作説明はスクリーンの表示の「説明」で、待機へ戻すと消える", async () => {
+    await setup("adm-intro");
+    const current = () => adminState("adm-intro");
+    expect(isAvailable("intro", await current())).toBe(true);
+    await run("adm-intro", { type: "intro" });
+    expect(screenChoice(await current())).toBe("intro");
+    expect(isAvailable("intro", await current())).toBe(false);
+    expect(isAvailable("idle", await current())).toBe(true);
+    await run("adm-intro", { type: "idle" });
+    expect(screenChoice(await current())).toBe("idle");
+    // 1問出した後の待機では、大きなボタンは次の問題
+    await run("adm-intro", { type: "open" }, { type: "close" }, { type: "idle" });
+    expect(mainAction(await current())?.label).toBe("次の問題を開始");
   });
 
   it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {

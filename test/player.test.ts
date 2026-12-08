@@ -38,6 +38,7 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
     reveal: null,
     ranking: null,
     tiebreak: null,
+    intro: null,
     me: { nickname: "たろう", team: null, answer, teamAnswer: null, tiebreak: null, standing: null },
     teams: [],
     teamJoin: "url",
@@ -147,6 +148,12 @@ describe("画面の切り替え", () => {
     // スクリーンが正解を出すまでは、締め切りの画面のまま
     expect(name({ state: revealed, holdingReveal: true })).toBe("question");
     expect(name({ state: playerState({ phase: "ranking", question: null }) })).toBe("ranking");
+    const intro = { allowChange: false, scoring: "individual", next: 1 } as const;
+    expect(name({ state: playerState({ phase: "idle", question: null, intro }) })).toBe("intro");
+    // 未登録の人は、説明中でも登録画面
+    expect(name({ state: playerState({ phase: "idle", question: null, intro, me: null }), hasIdentity: false })).toBe(
+      "register",
+    );
   });
 
   it("未登録は登録画面。チーム戦はURLのチームが正しいときだけ", () => {
