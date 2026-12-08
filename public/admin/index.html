@@ -126,10 +126,11 @@
         <section class="card ops" aria-label="進行の操作">
           <h2>進行の操作</h2>
           <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
-          <div class="pair">
-            <button type="button" class="btn" data-command="ranking">ランキング</button>
-            <button type="button" class="btn" data-command="idle">待機に戻す</button>
-            <a class="btn narrow-only" href="#questions-card">問題の一覧</a>
+          <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
+          <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
+            <button type="button" data-command="resume" aria-pressed="false">進行中</button>
+            <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
+            <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
         </section>

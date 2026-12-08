@@ -25,6 +25,7 @@ import {
   nextNumber,
   nextTiebreak,
   remaining,
+  screenChoice,
   stepBrowsing,
   tiePanel,
   viewOf,
@@ -457,9 +458,14 @@ function renderOps(current: AdminState) {
   main.querySelector("small")!.textContent =
     action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
   main.disabled = locked || !action;
+  main.classList.toggle("go", !!action?.go);
+  const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
-    button.disabled = locked || !isAvailable(type, current);
+    const selected = button.closest(".screen-choice") ? type === chosen : null;
+    if (selected !== null) button.setAttribute("aria-pressed", String(selected));
+    // 選ばれている方は、薄くせずに今映しているものとして見せる（押しても何もしない）
+    button.disabled = !selected && (locked || !isAvailable(type, current));
   }
 }
 
@@ -813,7 +819,7 @@ function open(id: string) {
         previous &&
         (previous.phase !== state.phase ||
           asking(previous)?.round !== asking(state)?.round ||
-          // 「正解を出す」の後も、同じボタンが「次の問題を出す」に替わる
+          // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state))
       ) {
         lockedUntil = Date.now() + 700;
@@ -986,9 +992,10 @@ element("main-action").addEventListener("click", () => {
   if (action) void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
-  button.addEventListener("click", () =>
-    void send({ type: button.dataset.command } as AdminCommand),
-  );
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    void send({ type: button.dataset.command } as AdminCommand);
+  });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-export]")) {
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));

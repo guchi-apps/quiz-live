@@ -36,7 +36,14 @@ import {
 } from "./participants";
 import { computeStandings, EMPTY_STANDINGS, type Standings } from "./scoring";
 import { Throttle } from "./throttle";
-import { buildPlayers, buildState, type Participant, type Progress, type Snapshot } from "./views";
+import {
+  buildPlayers,
+  buildState,
+  type Participant,
+  type Paused,
+  type Progress,
+  type Snapshot,
+} from "./views";
 
 /** 回答数などの更新を送る間隔の下限 */
 const COUNTS_INTERVAL_MS = 500;
@@ -49,6 +56,17 @@ const ACCESS_FAILURE_WINDOW_MS = 60_000;
 const MAX_ACCESS_FAILURES = 10;
 /** 1つの大会に保存できる画像の枚数。200問×4枚に、差し替えた分の余裕を足した */
 const MAX_IMAGES = 1500;
+
+/**
+ * ランキング・待機へ切り替えるときに覚えておく、戻す先の問題。
+ * 締め切り・正解発表のときだけ作り、ランキング↔待機の行き来では前の値を引き継ぐ
+ */
+function pausedOf(progress: Progress): Paused | null {
+  if (progress.phase === "closed" || progress.phase === "reveal") {
+    return { phase: progress.phase, number: progress.number, tiebreak: progress.tiebreak ?? null };
+  }
+  return progress.paused ?? null;
+}
 
 export type AccessResult = "ok" | "denied" | "limited" | "not_found";
 const hashIp = (ip: string) => sha256(`ip:${ip}`);
@@ -674,6 +692,7 @@ export class QuizEvent extends DurableObject<Env> {
         this.saveProgress({
           ...progress,
           phase: "question",
+          paused: null,
           number,
           tiebreak: null,
           round: progress.round + 1,
@@ -722,6 +741,7 @@ export class QuizEvent extends DurableObject<Env> {
         this.saveProgress({
           ...progress,
           phase: "question",
+          paused: null,
           number: null,
           tiebreak: { number, groups: ties },
           round: progress.round + 1,
@@ -777,13 +797,36 @@ export class QuizEvent extends DurableObject<Env> {
 
       case "ranking":
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
-        this.saveProgress({ ...progress, phase: "ranking", number: null, tiebreak: null });
+        this.saveProgress({
+          ...progress,
+          phase: "ranking",
+          number: null,
+          tiebreak: null,
+          paused: pausedOf(progress),
+        });
         return { ok: true };
 
       case "idle":
-        this.saveProgress({ ...progress, phase: "idle", number: null, tiebreak: null });
+        // 出題中の待機は中止なので、戻す先を残さない
+        this.saveProgress({
+          ...progress,
+          phase: "idle",
+          number: null,
+          tiebreak: null,
+          paused: progress.phase === "question" ? null : pausedOf(progress),
+        });
         await this.ctx.storage.deleteAlarm();
         return { ok: true };
+
+      case "resume": {
+        const paused = progress.paused;
+        if (progress.phase !== "ranking" && progress.phase !== "idle") {
+          return fail("ランキングか待機の間だけ使えます");
+        }
+        if (!paused) return fail("戻せる問題がありません");
+        this.saveProgress({ ...progress, ...paused, paused: null });
+        return { ok: true };
+      }
 
       case "resetAnswers":
       case "resetAll":

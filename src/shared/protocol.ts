@@ -210,6 +210,8 @@ export interface AdminState extends BaseState {
   /** つながっている画面の数 */
   connections: Record<Role, number>;
   answeredCount: number;
+  /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
+  resumable: boolean;
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
   /** 現在の順位（状態によらず送る） */
@@ -333,6 +335,8 @@ export type AdminCommand =
   | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
+  /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
+  | { type: "resume" }
   | { type: "resetAnswers" }
   | { type: "resetAll" };
 

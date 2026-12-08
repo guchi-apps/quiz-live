@@ -59,6 +59,8 @@ export interface MainAction {
   command: AdminCommand;
   label: string;
   sub: string;
+  /** 次の問題を開始する（押すとすぐ回答の受付が始まり戻せない）。他と色を分ける */
+  go?: boolean;
 }
 
 /** 今押すべきボタン。無ければ`null`。 */
@@ -69,7 +71,7 @@ export function mainAction(state: AdminState): MainAction | null {
   const open: MainAction | null =
     next === null
       ? null
-      : { command: { type: "open" }, label: "次の問題を出す", sub: `第${next}問` };
+      : { command: { type: "open" }, label: "次の問題を開始", sub: `第${next}問`, go: true };
 
   switch (state.phase) {
     case "question":
@@ -170,10 +172,21 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":
       return state.phase !== "idle";
+    case "resume":
+      return state.resumable && (state.phase === "ranking" || state.phase === "idle");
     case "resetAnswers":
     case "resetAll":
       return true;
   }
+}
+
+/** スクリーンの表示の3択。出題・締め切り・正解発表は「進行中」 */
+export type ScreenChoice = "resume" | "ranking" | "idle";
+
+/** スクリーンの表示の3択で、今選ばれているもの */
+export function screenChoice(state: AdminState): ScreenChoice {
+  if (state.phase === "ranking" || state.phase === "idle") return state.phase;
+  return "resume";
 }
 
 export interface Confirmation {
