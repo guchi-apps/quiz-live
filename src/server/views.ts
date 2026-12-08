@@ -135,6 +135,14 @@ function highlightIn({ config, progress, now }: Snapshot, countsMs: number): num
   return Math.max(0, shown + (config?.revealDelaySeconds ?? 3) * 1000 - now);
 }
 
+/**
+ * 正解発表中で、司会が「正解を出す」を押していない。この間、参加者には正誤が分かる内容を送らない
+ * （画面側の待ちだけに頼ると、更新前から開いたままの画面で正解が出る）
+ */
+function awaitingHighlight({ config, progress }: Snapshot): boolean {
+  return progress.phase === "reveal" && config?.revealHighlight === "manual" && !progress.highlightedAt;
+}
+
 function revealView(snapshot: Snapshot): RevealView | null {
   const question = currentQuestion(snapshot);
   const { config, progress } = snapshot;
@@ -216,8 +224,9 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
 
   const team = snapshot.config?.teams.find(({ code }) => code === me.teamCode);
   const { phase } = snapshot.progress;
+  // 順位・正解数の変化でも正誤が分かる
   const mine =
-    phase === "reveal" || phase === "ranking"
+    (phase === "reveal" && !awaitingHighlight(snapshot)) || phase === "ranking"
       ? snapshot.standings.individuals.find((entry) => entry.participantId === me.id)
       : undefined;
   return {
@@ -315,7 +324,15 @@ export function buildState(
 
   if (role === "player") {
     const me = playerSelf(snapshot, participantId);
-    return { ...base, role, me, teams: me ? [] : (config?.teams ?? []) } satisfies PlayerState;
+    const held = awaitingHighlight(snapshot);
+    return {
+      ...base,
+      reveal: held ? null : base.reveal,
+      tiebreak: held && base.tiebreak ? { ...base.tiebreak, result: null } : base.tiebreak,
+      role,
+      me,
+      teams: me ? [] : (config?.teams ?? []),
+    } satisfies PlayerState;
   }
 
   if (role === "screen") {
