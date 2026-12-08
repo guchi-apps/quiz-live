@@ -1,18 +1,27 @@
 import { DurableObject } from "cloudflare:workers";
 import { parseConfig, TIEBREAK_SECONDS, type EventConfig } from "../shared/config";
 import {
+  CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
   type AdminCommand,
   type AnswerInput,
   type AnswerResult,
   type AnswerStatus,
   type ApiResult,
+  type ConfigResponse,
   type EventState,
   type ExportKind,
   type Role,
   type ServerMessage,
 } from "../shared/protocol";
-import { isAdminKey } from "./auth";
+import {
+  accessKeyHash,
+  isAdminKey,
+  isValidAccessKey,
+  newAccessPass,
+  sha256,
+  type StoredAccessKey,
+} from "./auth";
 import { buildCsv } from "./export";
 import { isRole, parseAnswer, parseParticipantId } from "./input";
 import {
@@ -31,6 +40,12 @@ const COUNTS_INTERVAL_MS = 500;
 const LOBBY_INTERVAL_MS = 3000;
 /** 管理キーの照合が済んでいない司会ソケットを、同時に持てる数 */
 const MAX_PENDING_ADMIN_SOCKETS = 5;
+/** アクセスキーの失敗を数える時間と、1つのIPがその間に失敗できる回数 */
+const ACCESS_FAILURE_WINDOW_MS = 60_000;
+const MAX_ACCESS_FAILURES = 10;
+
+export type AccessResult = "ok" | "denied" | "limited" | "not_found";
+const hashIp = (ip: string) => sha256(`ip:${ip}`);
 
 const INITIAL_PROGRESS: Progress = {
   phase: "idle",
@@ -52,6 +67,10 @@ interface Attachment {
   connectedAt: number;
   /** 司会画面の小窓。状態は配るが、接続中のスクリーンには数えない */
   preview?: boolean;
+  /** 司会のみ。アクセスキーの失敗をIPごとに数える */
+  ipHash?: string;
+  /** 司会のみ。管理キーではなくアクセスキーで入った */
+  viaAccessKey?: boolean;
 }
 
 /** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
@@ -72,6 +91,13 @@ const GUESS_TABLES = {
 } as const;
 
 const fail = (error: string, details?: string[]): ApiResult => ({ ok: false, error, details });
+
+/** 作成されていない大会への操作を断るときの文言（HTTPは404） */
+export const NOT_FOUND_MESSAGE = "大会がありません";
+const notFound = (): JoinResponse => ({
+  status: 404,
+  body: { ok: false, error: NOT_FOUND_MESSAGE },
+});
 
 const ENDED_MESSAGE = "この大会は終了しました";
 const ended = (): JoinResponse => ({ status: 410, body: { ok: false, error: ENDED_MESSAGE } });
@@ -126,6 +152,11 @@ export class QuizEvent extends DurableObject<Env> {
         request_id TEXT PRIMARY KEY,
         participant_id TEXT NOT NULL
       );
+      -- アクセスキーの失敗。総当たりを防ぐために直近1分だけを数える
+      CREATE TABLE IF NOT EXISTS access_failures (
+        ip_hash TEXT NOT NULL,
+        failed_at INTEGER NOT NULL
+      );
       -- 復帰の失敗。総当たりを防ぐために直近1分だけを数える
       CREATE TABLE IF NOT EXISTS recovery_failures (
         ip_hash TEXT NOT NULL,
@@ -152,8 +183,40 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   // ---- Workerから呼ぶ操作（RPC） ----
+  // 作成されていない大会では何も保存せず、`null`などを返して断る
+
+  /** この大会を作成済みにする。IDが使用済みなら`false`。 */
+  create(): boolean {
+    if (this.exists()) return false;
+    this.ctx.storage.kv.put("created", true);
+    return true;
+  }
+
+  /** アクセスキーを決める・変える。古いキーで入っている司会の接続は閉じる。 */
+  async setAccessKey(key: string): Promise<true | null> {
+    if (!this.exists()) return null;
+    const salt = crypto.randomUUID();
+    const hash = await accessKeyHash(salt, key);
+    this.ctx.storage.kv.put("accessKey", {
+      salt,
+      hash,
+      pass: newAccessPass(),
+    } satisfies StoredAccessKey);
+    for (const ws of this.openSockets()) {
+      if (!(ws.deserializeAttachment() as Attachment).viaAccessKey) continue;
+      this.send(ws, { type: "error", code: "unauthorized" });
+      ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
+    }
+    this.broadcast(["admin"]);
+    return true;
+  }
+
+  async checkAccessKey(key: string, ip: string): Promise<AccessResult> {
+    return this.verifyAccessKey(key, await hashIp(ip));
+  }
 
   async register(input: RegisterInput): Promise<JoinResponse> {
+    if (!this.exists()) return notFound();
     if (this.ended()) return ended();
     return register(
       this.ctx.storage.sql,
@@ -164,6 +227,7 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   async recover(input: { nickname: string; code: string; ip: string }): Promise<JoinResponse> {
+    if (!this.exists()) return notFound();
     if (this.ended()) return ended();
     return recover(this.ctx.storage.sql, input);
   }
@@ -196,21 +260,20 @@ export class QuizEvent extends DurableObject<Env> {
     return id;
   }
 
-  uploadConfig(input: unknown): ApiResult {
+  uploadConfig(input: unknown): ApiResult | null {
+    if (!this.exists()) return null;
     const parsed = parseConfig(input);
     if (!parsed.ok) return fail("設定に誤りがあります", parsed.errors);
 
+    const blocked = this.configBlocked();
+    if (blocked) return fail(blocked);
     const progress = this.progress();
-    if (progress.phase !== "idle") return fail("待機中にしてから読み込んでください");
-    if (this.data().answers.size > 0 || this.data().guesses.size > 0) {
-      return fail("回答が残っています。回答をリセットしてから読み込んでください");
-    }
     // 登録済みの参加者が、チームなしや無いチームの所属にならないようにする
     const { mode, teams } = parsed.config;
     const allowed: (string | null)[] = mode === "team" ? teams.map((team) => team.code) : [null];
     const participants = [...this.data().participants.values()];
     if (participants.some((participant) => !allowed.includes(participant.teamCode))) {
-      return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから読み込んでください");
+      return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから、設定を変えてください");
     }
 
     this.ctx.storage.kv.put("config", parsed.config);
@@ -220,15 +283,24 @@ export class QuizEvent extends DurableObject<Env> {
     return { ok: true };
   }
 
-  exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } {
+  /** 保存してある設定（正解を含む）。司会の入力ページで直すために返す */
+  getConfig(): ConfigResponse | null {
+    if (!this.exists()) return null;
+    if (this.expire()) this.broadcast();
+    return { ok: true, config: this.config(), blocked: this.configBlocked() };
+  }
+
+  exportCsv(kind: ExportKind): { ok: true; csv: string } | { ok: false; error: string } | null {
+    if (!this.exists()) return null;
     const { config, standings } = this.snapshot();
     if (!config) return { ok: false, error: "大会の設定が読み込まれていません" };
-    const { participants, answers } = this.data();
+    const { participants, answers, guesses } = this.data();
     const csv = buildCsv(kind, {
       config,
       standings,
       participants: [...participants.values()],
       answers,
+      guesses,
     });
     return { ok: true, csv };
   }
@@ -237,7 +309,9 @@ export class QuizEvent extends DurableObject<Env> {
    * 大会のデータ（設定・参加者・回答）を丸ごと消し、「終了」の印だけを残す。
    * テーブルはコンストラクタでしか作らないため、`deleteAll()`は使わず行を消す。
    */
-  async deleteData(): Promise<ApiResult> {
+  async deleteData(): Promise<ApiResult | null> {
+    // 無いIDに「終了」の印を付けると、作成済みの大会になってしまう
+    if (!this.exists()) return null;
     this.deleteRecords(true);
     this.ctx.storage.kv.delete("config");
     this.ctx.storage.kv.put("ended", true);
@@ -248,7 +322,8 @@ export class QuizEvent extends DurableObject<Env> {
     return { ok: true };
   }
 
-  async command(command: AdminCommand): Promise<ApiResult> {
+  async command(command: AdminCommand): Promise<ApiResult | null> {
+    if (!this.exists()) return null;
     const expired = this.expire();
     const result = await this.apply(command);
     // 操作が失敗しても、締め切った場合は配る（後のアラームでは配られない）
@@ -256,13 +331,15 @@ export class QuizEvent extends DurableObject<Env> {
     return result;
   }
 
-  getState(role: Role, participantId: string | null): EventState {
+  getState(role: Role, participantId: string | null, viaAccessKey = false): EventState | null {
+    if (!this.exists()) return null;
     if (this.expire()) this.broadcast();
-    return buildState(this.snapshot(), role, participantId);
+    return buildState(this.snapshot(), role, participantId, viaAccessKey);
   }
 
-  /** 回答を受け付ける。今の問題に無い選択肢なら`null`。 */
-  answer(participantId: string | null, input: AnswerInput): AnswerResult | null {
+  /** 回答を受け付ける。今の問題に無い選択肢なら`null`、大会が無ければ`"not_found"`。 */
+  answer(participantId: string | null, input: AnswerInput): AnswerResult | "not_found" | null {
+    if (!this.exists()) return "not_found";
     const expired = this.expire();
     const result = this.record(participantId, input);
     if (expired) this.broadcast();
@@ -276,20 +353,31 @@ export class QuizEvent extends DurableObject<Env> {
     const role = params.get("role") ?? "player";
     if (!isRole(role)) return new Response("invalid role", { status: 400 });
 
-    if (role === "admin") this.closeStalePendingAdmins();
+    // 下の`exists`の確認と受け付けの間に挟まないように、先に求める
+    const ipHash =
+      role === "admin"
+        ? await hashIp(request.headers.get("CF-Connecting-IP") ?? "unknown")
+        : undefined;
+    const exists = this.exists();
+    if (exists && role === "admin") this.closeStalePendingAdmins();
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
     // スクリーンは公開情報だけなので、すぐ送る
-    const ready = role === "screen";
+    const ready = exists && role === "screen";
     server.serializeAttachment({
       role,
       ready,
       participantId: null,
       connectedAt: Date.now(),
       preview: role === "screen" && params.get("preview") === "1",
+      ipHash,
     } satisfies Attachment);
-    if (ready) {
+    // HTTPのエラーで断ると画面は理由が分からず再接続を繰り返すので、つないでから閉じる
+    if (!exists) {
+      this.send(server, { type: "error", code: "not_found" });
+      server.close(CLOSE_NOT_FOUND, "not found");
+    } else if (ready) {
       this.sendState(server);
       this.liveCounts.request();
     }
@@ -297,6 +385,8 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    // 閉じる前に届いた`hello`などは扱わない
+    if (!this.exists()) return;
     const attachment = ws.deserializeAttachment() as Attachment;
     let data: Record<string, unknown> = {};
     if (typeof message === "string" && message.length <= 4096) {
@@ -317,12 +407,22 @@ export class QuizEvent extends DurableObject<Env> {
     }
 
     if (data.type === "auth" && attachment.role === "admin") {
+      let viaAccessKey = false;
       if (!(await isAdminKey(this.env, data.key))) {
-        this.send(ws, { type: "error", code: "unauthorized" });
-        ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
-        return;
+        const result = await this.verifyAccessKey(data.key, attachment.ipHash ?? "");
+        if (result === "limited") {
+          // 認証の失敗にすると画面が保存したキーを消すので、つなぎ直させる
+          ws.close(1013, "try again later");
+          return;
+        }
+        if (result !== "ok") {
+          this.send(ws, { type: "error", code: "unauthorized" });
+          ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
+          return;
+        }
+        viaAccessKey = true;
       }
-      ws.serializeAttachment({ ...attachment, ready: true });
+      ws.serializeAttachment({ ...attachment, ready: true, viaAccessKey });
       if (this.expire()) this.broadcast();
       else this.sendState(ws);
       this.liveCounts.request();
@@ -332,7 +432,7 @@ export class QuizEvent extends DurableObject<Env> {
     if (data.type === "answer" && attachment.role === "player" && attachment.ready) {
       const input = parseAnswer(data);
       const result = input && this.answer(attachment.participantId, input);
-      if (result) {
+      if (result && result !== "not_found") {
         this.send(ws, { type: "answerResult", result });
         return;
       }
@@ -362,8 +462,46 @@ export class QuizEvent extends DurableObject<Env> {
     return this.ctx.storage.kv.get<EventConfig>("config") ?? null;
   }
 
+  /** 今は設定を変えられない理由。変えられるなら`null` */
+  private configBlocked(): string | null {
+    if (this.progress().phase !== "idle") return "待機中にしてから、設定を変えてください";
+    const { answers, guesses } = this.data();
+    return answers.size > 0 || guesses.size > 0
+      ? "回答が残っています。回答をリセットしてから、設定を変えてください"
+      : null;
+  }
+
   private ended(): boolean {
     return this.ctx.storage.kv.get<boolean>("ended") === true;
+  }
+
+  /** 作成の印が無くても、設定のある大会とデータを削除した大会は作成済み（印を付ける前からの大会） */
+  private exists(): boolean {
+    return (
+      this.ctx.storage.kv.get<boolean>("created") === true || this.config() !== null || this.ended()
+    );
+  }
+
+  private async verifyAccessKey(key: unknown, ipHash: string): Promise<AccessResult> {
+    if (!this.exists()) return "not_found";
+    const stored = this.ctx.storage.kv.get<StoredAccessKey>("accessKey");
+    if (!stored) return "denied";
+    // 入れた後の操作は通行証で通す。同じIPの他人が間違え続けても止まらないように、回数の制限より先に見る
+    if (key === stored.pass) return "ok";
+    if (!isValidAccessKey(key)) return "denied";
+    const hash = await accessKeyHash(stored.salt, key);
+    // ここから下はawaitを挟まない（同時の試行が上限をすり抜けないように）
+
+    const { sql, kv } = this.ctx.storage;
+    const now = Date.now();
+    sql.exec("DELETE FROM access_failures WHERE failed_at <= ?", now - ACCESS_FAILURE_WINDOW_MS);
+    const { n } = sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM access_failures WHERE ip_hash = ?", ipHash)
+      .one();
+    if (n >= MAX_ACCESS_FAILURES) return "limited";
+    if (kv.get<StoredAccessKey>("accessKey")?.hash === hash) return "ok";
+    sql.exec("INSERT INTO access_failures (ip_hash, failed_at) VALUES (?, ?)", ipHash, now);
+    return "denied";
   }
 
   private deleteRecords(withParticipants: boolean): void {
@@ -467,15 +605,20 @@ export class QuizEvent extends DurableObject<Env> {
         if (!config) return fail("大会の設定が読み込まれていません");
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
         if (config.tiebreak.type !== "numeric") return fail("同点決勝を行わない設定です");
+        // ここで別の出題に移ると、締め切った問題を発表できなくなる
+        if (progress.phase === "closed" && progress.number !== null) {
+          return fail("締め切った問題の正解を発表してから出してください");
+        }
 
         const number = command.number ?? Math.max(0, ...(progress.tiebreakAsked ?? [])) + 1;
         const question = config.tiebreakQuestions[number - 1];
         if (!question) return fail("出せる数値予想問題がありません");
 
-        // 出し直しは、その問題の結果を外した順位で対象を決める
-        const tiebreakResults = (progress.tiebreakResults ?? []).filter(
-          (item) => item.number !== number,
-        );
+        // 出し直しは、その問題と後に反映した結果を外した順位で対象を決める。
+        // 後の問題は、この問題で残った人に出したもので、順番が変わると同点を分けられない
+        const results = progress.tiebreakResults ?? [];
+        const index = results.findIndex((item) => item.number === number);
+        const tiebreakResults = index < 0 ? results : results.slice(0, index);
         const { ties } = this.standings(config, { ...progress, tiebreakResults });
         if (ties.length === 0) return fail("同点決勝が必要な同点はありません");
 
@@ -675,6 +818,7 @@ export class QuizEvent extends DurableObject<Env> {
       ),
       standings: config ? this.standings(config, progress) : EMPTY_STANDINGS,
       connections,
+      accessPass: this.ctx.storage.kv.get<StoredAccessKey>("accessKey")?.pass ?? null,
     };
   }
 
@@ -702,14 +846,16 @@ export class QuizEvent extends DurableObject<Env> {
     if (targets.length === 0) return;
 
     const snapshot = this.snapshot();
-    for (const { ws, role, participantId } of targets) {
-      this.send(ws, { type: "state", state: buildState(snapshot, role, participantId) });
+    for (const { ws, role, participantId, viaAccessKey } of targets) {
+      const state = buildState(snapshot, role, participantId, viaAccessKey);
+      this.send(ws, { type: "state", state });
     }
   }
 
   private sendState(ws: WebSocket): void {
-    const { role, participantId } = ws.deserializeAttachment() as Attachment;
-    this.send(ws, { type: "state", state: buildState(this.snapshot(), role, participantId) });
+    const { role, participantId, viaAccessKey } = ws.deserializeAttachment() as Attachment;
+    const state = buildState(this.snapshot(), role, participantId, viaAccessKey);
+    this.send(ws, { type: "state", state });
   }
 
   private send(ws: WebSocket, message: ServerMessage): void {

@@ -86,18 +86,24 @@ export function tiePanel(state: AdminState): TiePanel | null {
     note:
       state.tiebreakQuestions.length === 0
         ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"
-        : urgent
+        : awaitingReveal(state)
+          ? "締め切った問題の正解を発表すると、出題できます。"
+          : urgent
           ? ""
           : "同点決勝は、ふつう全問の正解発表の後に出します。",
   };
 }
 
+/** 締め切った通常の問題が、正解発表を待っている */
+const awaitingReveal = (state: AdminState) => state.phase === "closed" && state.question !== null;
+
 /** その状態で使える操作か（サーバーが断る操作は押せないようにする） */
 export function isAvailable(type: AdminCommand["type"], state: AdminState): boolean {
   switch (type) {
     case "open":
-    case "openTiebreak":
       return state.configured && state.phase !== "question";
+    case "openTiebreak":
+      return state.configured && state.phase !== "question" && !awaitingReveal(state);
     case "close":
       return state.phase === "question";
     case "reveal":
@@ -152,7 +158,12 @@ export function confirmationFor(
       if (!question?.asked) return null;
       return {
         title: `数値予想問題${question.number}を出し直す`,
-        body: "この問題の予想と順位への反映を消して、もう一度出題します。",
+        body: `この問題の予想と順位への反映を消して、もう一度出題します。${
+          question.revealed &&
+          state.tiebreakQuestions.some((item) => item.revealed && item.number !== question.number)
+            ? "この問題より後に反映した同点決勝の結果も取り消します。"
+            : ""
+        }`,
         ok: "出し直す",
       };
     }
@@ -189,11 +200,30 @@ export function remaining(
   };
 }
 
+export type AdminView = "live" | "settings" | "results";
+
+/** URLの`#`が表す画面。画面名でないもの（`#questions-card`など）は進行 */
+export function viewOf(hash: string): AdminView {
+  return hash === "#settings" ? "settings" : hash === "#results" ? "results" : "live";
+}
+
+/** 進行以外の画面に出す帯の文。操作を待っていなければ`null` */
+export function liveAlert(state: AdminState): string | null {
+  if (state.phase !== "question" && state.phase !== "closed") return null;
+  const { question, tiebreak } = state;
+  const name = tiebreak ? "同点決勝" : question ? `第${question.number}問` : "問題";
+  if (state.phase === "closed") return `${name}を締め切りました（正解発表の前です）`;
+  const total =
+    tiebreak?.groups.reduce((sum, group) => sum + group.count, 0) ?? state.participantCount;
+  return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
+}
+
 const KEY = "quiz-live:admin-key";
 const RECENT = "quiz-live:admin-events";
 const MAX_RECENT = 5;
+const accessKeyName = (eventId: string) => `quiz-live:access-key:${eventId}`;
 
-/** 管理キーと、最近使った大会ID。保存できない端末ではこのページの間だけ覚える。 */
+/** 管理キー・大会ごとのアクセスキーと、最近使った大会ID。保存できない端末ではこのページの間だけ覚える。 */
 export function adminStore(storage: KeyValueStore | null) {
   const memory = new Map<string, string>();
   const read = (key: string): string | null => {
@@ -222,13 +252,33 @@ export function adminStore(storage: KeyValueStore | null) {
     }
   };
 
+  const key = () => read(KEY);
+
   return {
-    key: () => read(KEY),
-    saveKey: (key: string) => write(KEY, key),
+    /** 管理キー */
+    key,
+    saveKey: (value: string) => write(KEY, value),
     clearKey: () => write(KEY, null),
+    /** その大会を開くのに使うキー。アクセスキーが無ければ管理キー */
+    keyFor: (eventId: string) => read(accessKeyName(eventId)) ?? key(),
+    /** 開けたキーを覚える。管理キーと同じなら、大会ごとには持たない */
+    saveKeyFor: (eventId: string, value: string) =>
+      write(accessKeyName(eventId), value === key() ? null : value),
+    /** `keyFor`のキーが通らなかったときに、そのキーだけを消す */
+    rejectKeyFor(eventId: string) {
+      write(read(accessKeyName(eventId)) === null ? KEY : accessKeyName(eventId), null);
+    },
+    hasSavedKey: () =>
+      key() !== null || recent().some((id) => read(accessKeyName(id)) !== null),
+    forgetKeys() {
+      write(KEY, null);
+      for (const id of recent()) write(accessKeyName(id), null);
+    },
     recent,
     remember(eventId: string) {
       const list = [eventId, ...recent().filter((item) => item !== eventId)];
+      // 一覧から外れた大会のキーは、消す手段が無くなるので残さない
+      for (const id of list.slice(MAX_RECENT)) write(accessKeyName(id), null);
       write(RECENT, JSON.stringify(list.slice(0, MAX_RECENT)));
     },
   };

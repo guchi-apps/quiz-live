@@ -79,7 +79,7 @@ function localStore(): KeyValueStore | null {
 async function start() {
   const message = document.getElementById("message")!;
   const eventId = new URLSearchParams(location.search).get("event") ?? "";
-  const key = adminStore(localStore()).key();
+  const key = adminStore(localStore()).keyFor(eventId);
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || key === null) {
     message.textContent = "司会用画面でログインしてから、「QRポスター」を開いてください。";
     return;
@@ -90,7 +90,10 @@ async function start() {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (!response.ok) {
-      message.textContent = "開けませんでした。司会用画面でログインし直してください。";
+      message.textContent =
+        response.status === 404
+          ? "その大会IDはありません。司会用画面から開き直してください。"
+          : "開けませんでした。司会用画面でログインし直してください。";
       return;
     }
     const pages = posterPages((await response.json()) as AdminState, location.origin, eventId);

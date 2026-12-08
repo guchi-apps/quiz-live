@@ -54,7 +54,6 @@
 
       .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: bold; }
       #points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 0.875rem; }
-      #closed { margin-top: 8px; }
       .track { height: 12px; margin: 8px 0 4px; border-radius: 99px; background: #2b3157; overflow: hidden; }
       #bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
       #seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
@@ -107,7 +106,6 @@
       #top .value, #tb-groups .value { white-space: nowrap; }
 
       #tb-badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--bg); font-weight: 900; }
-      #tb-closed { margin-top: 8px; }
       #tb-bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
       #tb-seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
       #tb-text { margin: 12px 0 16px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
@@ -187,7 +185,6 @@
 
       <section data-screen="question" hidden>
         <div class="meta"><span id="number"></span><span id="points" hidden></span></div>
-        <h2 id="closed" hidden>締め切り</h2>
         <div id="timer">
           <div class="track"><div id="bar"></div></div>
           <p id="seconds"></p>
@@ -206,7 +203,6 @@
 
       <section data-screen="tiebreak" hidden>
         <span id="tb-badge"></span>
-        <h2 id="tb-closed" hidden>締め切り</h2>
         <div id="tb-timer">
           <div class="track"><div id="tb-bar"></div></div>
           <p id="tb-seconds"></p>

@@ -135,12 +135,15 @@ export interface ScreenInput {
   showingCode: boolean;
   /** スクリーンより先に正解が分からないように、正解発表の表示を待っている */
   holdingReveal?: boolean;
+  /** 作成されていない大会のURLを開いた */
+  missing?: boolean;
 }
 
 export function screenOf(input: ScreenInput): { name: ScreenName; message: string } {
   const { state, hasIdentity, teamCode } = input;
   const only = (name: ScreenName, message = "") => ({ name, message });
 
+  if (input.missing) return only("message", "大会がありません。QRコードを読み取り直してください。");
   // 削除した大会。端末に保存が残っていても、接続中や復帰コードの表示にしない
   if (state?.ended) return only("message", "この大会は終了しました");
   if (hasIdentity && input.showingCode) return only("code");

@@ -140,10 +140,10 @@ const samples: [string, string, ScreenState][] = [
   ["question", "出題中", open(question, 132)],
   ["marks", "出題中（〇×・残り6秒）", open({ ...marks, remainingMs: 6000 }, 171)],
   ["long", "出題中（長い文章）", open(long, 20)],
-  ["closed", "締め切り", { ...base, phase: "closed", question, answeredCount: 182 }],
+  ["closed", "時間が0", { ...base, phase: "closed", question: { ...question, remainingMs: 0 }, answeredCount: 182 }],
   ["reveal", "正解発表", { ...base, phase: "reveal", question, reveal, answeredCount: 182 }],
   ["tiebreak", "同点決勝：出題中", { ...base, phase: "question", tiebreak, answeredCount: 3 }],
-  ["tiebreak-closed", "同点決勝：締め切り", { ...base, phase: "closed", tiebreak, answeredCount: 4 }],
+  ["tiebreak-closed", "同点決勝：時間が0", { ...base, phase: "closed", tiebreak: { ...tiebreak, remainingMs: 0 }, answeredCount: 4 }],
   ["tiebreak-result", "同点決勝：結果", { ...base, phase: "reveal", tiebreak: tiebreakResult }],
   [
     "ranking",

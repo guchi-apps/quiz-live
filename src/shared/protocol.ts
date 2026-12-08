@@ -5,7 +5,7 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
-import type { EventMode, Team, TiebreakQuestion } from "./config.js";
+import type { EventConfig, EventMode, Team, TiebreakQuestion } from "./config.js";
 
 export type Role = "player" | "screen" | "admin";
 
@@ -181,6 +181,15 @@ export interface AdminTiebreakQuestion extends TiebreakQuestion {
 
 export interface AdminState extends BaseState {
   role: "admin";
+  /** この大会のアクセスキーが決まっているか */
+  hasAccessKey: boolean;
+  /** 管理キーで開いていて、アクセスキーを決める・変えることができる */
+  canSetAccessKey: boolean;
+  /**
+   * アクセスキーで入った画面にだけ入る通行証。以後はキーの代わりに送る
+   * （失敗回数の制限を受けない。キーを変えると使えなくなる）
+   */
+  accessPass: string | null;
   teams: Team[];
   /** つながっている画面の数 */
   connections: Record<Role, number>;
@@ -247,10 +256,25 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: "state"; state: EventState }
   | { type: "answerResult"; result: AnswerResult }
-  | { type: "error"; code: "unauthorized" | "bad_message" };
+  | { type: "error"; code: "unauthorized" | "not_found" | "bad_message" };
 
 /** 管理キーが違うときにサーバーがソケットを閉じるコード */
 export const CLOSE_UNAUTHORIZED = 4401;
+
+/** 作成されていない大会につないだときにサーバーがソケットを閉じるコード */
+export const CLOSE_NOT_FOUND = 4404;
+
+/** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
+export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
+
+/** `GET /api/events/<大会ID>/config`（司会のキーが必要。正解を含む） */
+export interface ConfigResponse {
+  ok: true;
+  /** 保存してある設定。読み込む前と、データを削除した後は`null` */
+  config: EventConfig | null;
+  /** 今は保存できない理由 */
+  blocked: string | null;
+}
 
 /** `POST /api/events/<大会ID>/commands`（管理キーが必要） */
 export type AdminCommand =
@@ -267,6 +291,12 @@ export type AdminCommand =
 
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
 export type ExportKind = "ranking" | "teams" | "answers";
+
+/** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
+export interface AccessKeyRequest {
+  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  accessKey: string;
+}
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

@@ -59,7 +59,7 @@ const STATUS_TEXT = {
 
 function answerStatusText(view: AnswerView, closed: boolean): string {
   if (view.delivery === "late") {
-    return view.choice === null ? "締め切りに間に合いませんでした" : "変更は間に合いませんでした";
+    return view.choice === null ? "時間内に届きませんでした" : "変更は間に合いませんでした";
   }
   if (view.delivery !== "none") return STATUS_TEXT[view.delivery];
   return closed ? "未回答" : "答えを1つ選んでください";
@@ -79,9 +79,8 @@ function renderQuestion(
   const points = element("points");
   points.hidden = question.points === 1;
   points.textContent = `${question.points}点問題`;
-  element("closed").hidden = !closed;
-  element("timer").hidden = closed;
-  if (!closed) renderTimer(question, model.remainingMs);
+  // 締め切った後は、時間が0の表示を残す（司会が早く締め切った場合も0にする）
+  renderTimer(question, closed ? 0 : model.remainingMs);
   element("text").textContent = question.text;
 
   const answers = element("answers");
@@ -217,7 +216,7 @@ const withUnit = (value: number, unit: string | null) =>
 function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model) {
   const me = state.me!;
   const { unit } = tiebreak;
-  // スクリーンが正解を出すまでは、締め切りの表示のまま待つ
+  // スクリーンが正解を出すまでは、時間が0の表示のまま待つ
   const result = model.holdingReveal ? null : tiebreak.result;
   const eligible = me.tiebreak !== null;
   const closed = state.phase !== "question" || model.remainingMs <= 0;
@@ -228,9 +227,8 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
     : eligible
       ? "同点決勝（あなたは対象です）"
       : "同点決勝";
-  element("tb-closed").hidden = !closed || !!result;
-  element("tb-timer").hidden = closed || !eligible;
-  if (!closed && eligible) renderTimer(tiebreak, model.remainingMs);
+  element("tb-timer").hidden = !eligible || !!result;
+  if (eligible) renderTimer(tiebreak, closed ? 0 : model.remainingMs);
   element("tb-text").textContent = tiebreak.text;
 
   // 出題が変わったら、前の入力を消す
@@ -253,7 +251,7 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   status.textContent =
     view.delivery === "late"
       ? view.value === null
-        ? "締め切りに間に合いませんでした"
+        ? "時間内に届きませんでした"
         : "変更は間に合いませんでした"
       : view.delivery !== "none"
         ? STATUS_TEXT[view.delivery]
@@ -304,9 +302,11 @@ export function render(model: Model, choose: (choice: number) => void) {
   const screen = screenOf({ ...model, hasIdentity });
   const me = hasIdentity ? (state?.me ?? null) : null;
 
+  // 大会が無ければつなぎ直さないので、接続の表示は出さない
+  element("connection").hidden = model.missing === true;
   element("connection").classList.toggle("offline", !model.connected);
   element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
-  element("who").hidden = !hasIdentity || state?.ended === true;
+  element("who").hidden = !hasIdentity || state?.ended === true || model.missing === true;
   element("my-name").textContent = me?.nickname ?? "";
 
   for (const view of document.querySelectorAll<HTMLElement>("[data-screen]")) {

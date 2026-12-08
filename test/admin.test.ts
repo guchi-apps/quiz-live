@@ -2,16 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   adminStore,
   confirmationFor,
+  liveAlert,
   mainAction,
   posterPages,
   remaining,
   textColorOn,
+  viewOf,
 } from "../src/client/admin/model";
 import { screenOf } from "../src/client/player/model";
 import { buildCsv } from "../src/server/export";
 import type { AdminState, PlayerState } from "../src/shared/protocol";
 import { parseConfig } from "../src/shared/config";
 import {
+  create,
   ADMIN_KEY,
   answer,
   config,
@@ -54,7 +57,7 @@ describe("結果の書き出し", () => {
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes)).toBe(
-      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）\r\nたろう,,う,\r\n",
+      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,数値予想問題1（正解: 333）\r\nたろう,,う,,\r\n",
     );
     expect((await admin("/api/events/adm-csv/export?kind=x")).status).toBe(400);
   });
@@ -66,6 +69,7 @@ describe("結果の書き出し", () => {
       config: parsed.config,
       participants: [],
       answers: new Map(),
+      guesses: new Map(),
       standings: {
         teams: [],
         ties: [],
@@ -88,6 +92,7 @@ describe("結果の書き出し", () => {
   });
 
   it("設定が無ければ書き出せない", async () => {
+    await create("adm-empty");
     expect((await admin("/api/events/adm-empty/export?kind=ranking")).status).toBe(409);
   });
 });
@@ -165,6 +170,25 @@ describe("司会用画面の判定", () => {
     expect(confirmationFor({ type: "resetAll" }, closed, 0)).not.toBeNull();
   });
 
+  it("URLの#で画面を選び、画面名でなければ進行にする", () => {
+    expect(viewOf("#settings")).toBe("settings");
+    expect(viewOf("#results")).toBe("results");
+    for (const hash of ["", "#live", "#questions-card"]) expect(viewOf(hash)).toBe("live");
+  });
+
+  it("進行以外の画面の帯は、締め切りか正解発表を待つ間だけ出す", async () => {
+    const id = await setup("adm-alert");
+    expect(liveAlert(await adminState("adm-alert"))).toBeNull();
+    await run("adm-alert", { type: "open" });
+    const { question } = await state("adm-alert", "screen");
+    await answer("adm-alert", id, "answer-0001", question!.round, 1);
+    expect(liveAlert(await adminState("adm-alert"))).toBe("第1問を出題中（回答 1 / 1）");
+    await run("adm-alert", { type: "close" });
+    expect(liveAlert(await adminState("adm-alert"))).toBe("第1問を締め切りました（正解発表の前です）");
+    await run("adm-alert", { type: "reveal" });
+    expect(liveAlert(await adminState("adm-alert"))).toBeNull();
+  });
+
   it("残り時間は制限時間の後に猶予時間を減らす", () => {
     const question = { remainingMs: 2000, graceRemainingMs: 10000 } as Parameters<typeof remaining>[0];
     expect(remaining(question, 500)).toEqual({ limitMs: 1500, graceMs: 10000 });
@@ -206,6 +230,7 @@ describe("司会用画面の判定", () => {
     expect(posterPages(await adminState("adm-solo"), "https://q.example", "adm-solo")).toMatchObject([
       { heading: "テスト大会", url: "https://q.example/e/adm-solo" },
     ]);
+    await create("adm-none");
     expect(posterPages(await adminState("adm-none"), "https://q.example", "adm-none")).toEqual([]);
 
     expect(textColorOn("#ffee00")).toBe("#000000");

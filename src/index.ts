@@ -1,6 +1,6 @@
 import packageJson from "../package.json";
-import { isValidEventId } from "./event-id";
-import { isAdminKey } from "./server/auth";
+import { isValidEventId, newEventId } from "./event-id";
+import { isAdminKey, isValidAccessKey } from "./server/auth";
 import {
   isExportKind,
   isRole,
@@ -11,11 +11,12 @@ import {
 } from "./server/input";
 import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./server/participants";
 import { identityCookie } from "./shared/identity";
-import type { ApiResult } from "./shared/protocol";
+import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
+import type { ApiResult, CreateEventResult } from "./shared/protocol";
 
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key)$/;
 
 /** 受け付ける本文の上限（大会の設定が最も大きい） */
 const MAX_BODY_BYTES = 512 * 1024;
@@ -36,8 +37,12 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-const isAdminRequest = (request: Request, env: Env) =>
-  isAdminKey(env, /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1]);
+const bearer = (request: Request) =>
+  /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+
+const isAdminRequest = (request: Request, env: Env) => isAdminKey(env, bearer(request));
+
+const clientIp = (request: Request) => request.headers.get("CF-Connecting-IP") ?? "unknown";
 
 /** 登録・復帰の応答。Cookieはサーバーが発行する（画面で書いたCookieはSafariが7日で消す） */
 function joinResponse(eventId: string, { status, body }: JoinResponse): Response {
@@ -48,15 +53,59 @@ function joinResponse(eventId: string, { status, body }: JoinResponse): Response
   return response;
 }
 
+const notFound = () => failure(404, NOT_FOUND_MESSAGE);
+
+// 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
+// （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
+const eventOf = (env: Env, eventId: string) =>
+  env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
+
+/** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
+async function createEvent(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return failure(405, "method not allowed");
+  if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const eventId = newEventId();
+    if (await eventOf(env, eventId).create()) {
+      return json({ ok: true, eventId } satisfies CreateEventResult, 201);
+    }
+  }
+  return failure(503, "大会を作れませんでした。もう一度お試しください");
+}
+
+/**
+ * 大会の司会の操作は、管理キーか、その大会のアクセスキーで通す。
+ * 管理キーを先に確かめるので、失敗回数の上限に掛かっていても管理キーは使える。
+ */
+async function authorize(
+  request: Request,
+  env: Env,
+  eventId: string,
+): Promise<{ viaAccessKey: boolean } | Response> {
+  if (await isAdminRequest(request, env)) return { viaAccessKey: false };
+  const key = bearer(request);
+  const result = key
+    ? await eventOf(env, eventId).checkAccessKey(key, clientIp(request))
+    : "denied";
+  switch (result) {
+    case "ok":
+      return { viaAccessKey: true };
+    case "not_found":
+      return notFound();
+    case "limited":
+      return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
+    case "denied":
+      return failure(401, "アクセスキーが違います");
+  }
+}
+
 async function handleEvent(
   request: Request,
   env: Env,
   eventId: string,
   action: string,
 ): Promise<Response> {
-  // 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
-  // （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
-  const event = () => env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
+  const event = () => eventOf(env, eventId);
 
   switch (`${request.method} ${action}`) {
     case "GET ws":
@@ -68,11 +117,15 @@ async function handleEvent(
     case "GET state": {
       const role = new URL(request.url).searchParams.get("role") ?? "player";
       if (!isRole(role)) return failure(400, "invalid role");
-      if (role === "admin" && !(await isAdminRequest(request, env))) {
-        return failure(401, "管理キーが違います");
+      let viaAccessKey = false;
+      if (role === "admin") {
+        const auth = await authorize(request, env, eventId);
+        if (auth instanceof Response) return auth;
+        viaAccessKey = auth.viaAccessKey;
       }
       const participantId = parseParticipantId(request.headers.get("X-Participant-Id"));
-      return json(await event().getState(role, participantId));
+      const state = await event().getState(role, participantId, viaAccessKey);
+      return state ? json(state) : notFound();
     }
 
     case "POST answers": {
@@ -80,30 +133,44 @@ async function handleEvent(
       const input = parseAnswer(body);
       const result =
         input && (await event().answer(parseParticipantId(body?.participantId), input));
+      if (result === "not_found") return notFound();
       return result ? json(result) : failure(400, "回答の形が正しくありません");
     }
 
+    case "GET config": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      const result = await event().getConfig();
+      return result ? json(result) : notFound();
+    }
+
     case "PUT config": {
-      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
       const body = await readJson(request);
       if (body === undefined) return failure(400, "JSONとして読めません");
       const result = await event().uploadConfig(body);
+      if (!result) return notFound();
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
     }
 
     case "POST commands": {
-      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
       const command = parseCommand(await readJson(request));
       if (!command) return failure(400, "操作の形が正しくありません");
       const result = await event().command(command);
+      if (!result) return notFound();
       return json(result, result.ok ? 200 : 409);
     }
 
     case "GET export": {
-      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
       const kind = new URL(request.url).searchParams.get("kind");
       if (!isExportKind(kind)) return failure(400, "invalid kind");
       const result = await event().exportCsv(kind);
+      if (!result) return notFound();
       if (!result.ok) return failure(409, result.error);
       return new Response(result.csv, {
         headers: {
@@ -114,9 +181,23 @@ async function handleEvent(
       });
     }
 
-    case "DELETE data":
+    case "DELETE data": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      const result = await event().deleteData();
+      return result ? json(result) : notFound();
+    }
+
+    // 決める・変えるのは作成者（管理キー）だけ。手伝う人が締め出せないようにする
+    case "PUT access-key": {
       if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
-      return json(await event().deleteData());
+      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+      const key = body?.accessKey;
+      if (!isValidAccessKey(key)) {
+        return failure(400, "アクセスキーは半角の英数字・記号で8〜64文字にしてください");
+      }
+      return (await event().setAccessKey(key)) ? json({ ok: true }) : notFound();
+    }
 
     case "POST participants": {
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
@@ -135,7 +216,7 @@ async function handleEvent(
       if (!nickname || !code) {
         return failure(400, "ニックネームと6桁の復帰コードを入力してください");
       }
-      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const ip = clientIp(request);
       return joinResponse(eventId, await event().recover({ nickname, code, ip }));
     }
 
@@ -153,6 +234,8 @@ export default {
       const sha = (env as { APP_COMMIT_SHA?: string }).APP_COMMIT_SHA ?? null;
       return json({ version: packageJson.version, sha });
     }
+
+    if (pathname === "/api/events") return createEvent(request, env);
 
     const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
     if (eventId !== undefined && action !== undefined) {
