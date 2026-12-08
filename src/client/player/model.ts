@@ -154,7 +154,12 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   if (!hasIdentity) {
     if (input.recovering) return only("recover");
     if (state.mode === "team") {
-      if (teamCode === null) return only("message", "チームのQRコードを読み取ってください");
+      // 共通のQRコードで開いたら、登録画面でチームを選ぶ
+      if (teamCode === null) {
+        return state.teamJoin === "select"
+          ? only("register")
+          : only("message", "チームのQRコードを読み取ってください");
+      }
       if (!state.teams.some((team) => team.code === teamCode)) {
         return only("message", "このチームのURLは使えません。QRコードを読み取り直してください");
       }
