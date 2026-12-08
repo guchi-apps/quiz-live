@@ -1,5 +1,5 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // テストはworkerdをプロセス内で動かし、固定ポートも共有ファイルも使わない。
 // 複数のworktreeで同時に走らせても干渉しない。
@@ -11,4 +11,8 @@ export default defineConfig({
       miniflare: { bindings: { ADMIN_KEY: "test-admin-key" } },
     }),
   ],
+  test: {
+    // GitHub Actionsの無人実行がワークツリーへ置く別リポジトリのcheckoutは対象にしない
+    exclude: [...configDefaults.exclude, ".shared-prompts/**", ".shared-context/**"],
+  },
 });
