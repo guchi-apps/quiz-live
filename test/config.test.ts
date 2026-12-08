@@ -21,6 +21,7 @@ describe("大会の設定形式", () => {
         graceSeconds: 10,
         allowChange: false,
         rankingSize: 10,
+        revealDelaySeconds: 3,
         tiebreak: { type: "numeric", upToRank: 3 },
         questions: [{ points: 1, seconds: 15, note: null }],
         tiebreakQuestions: [],

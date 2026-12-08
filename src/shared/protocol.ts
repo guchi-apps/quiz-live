@@ -39,7 +39,12 @@ export interface RevealView {
   answer: number;
   note: string | null;
   counts: number[];
+  /** 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない */
+  highlightInMs: number;
 }
+
+/** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
+export const REVEAL_BARS_MS = 1500;
 
 export interface RankingEntry {
   rank: number;
@@ -70,6 +75,8 @@ interface BaseState {
   phase: Phase;
   /** 設定がアップロードされているか */
   configured: boolean;
+  /** 大会のデータを削除した後は`true`。設定を読み込むと無くなる */
+  ended?: boolean;
   title: string;
   mode: EventMode;
   participantCount: number;
@@ -93,6 +100,8 @@ export interface PlayerState extends BaseState {
   role: "player";
   /** 参加者IDが未登録・無効なら`null`（登録画面を出す） */
   me: PlayerSelf | null;
+  /** 登録画面にチーム名を出すためのもの。`me`があるときは空 */
+  teams: Team[];
 }
 
 export interface ScreenState extends BaseState {
@@ -186,6 +195,9 @@ export type AdminCommand =
   | { type: "idle" }
   | { type: "resetAnswers" }
   | { type: "resetAll" };
+
+/** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
+export type ExportKind = "ranking" | "teams" | "answers";
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

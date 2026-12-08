@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>クイズの司会</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body>
+    <section id="login-view" class="login" hidden>
+      <form id="login-form" class="panel">
+        <h1>司会用画面</h1>
+        <label>
+          大会ID
+          <input name="event" required maxlength="32" pattern="[a-z0-9\-]{1,32}" autocapitalize="none" autocomplete="off" />
+        </label>
+        <p id="recent" class="recent"></p>
+        <label id="key-field">
+          管理キー
+          <input name="key" type="password" autocomplete="current-password" />
+        </label>
+        <p id="login-error" class="error" role="alert"></p>
+        <button type="submit" class="btn blue">開く</button>
+        <button type="button" id="forget" class="btn" hidden>保存した管理キーを消す</button>
+        <p class="hint">管理キーはこのブラウザに保存し、次からは入力しません。</p>
+      </form>
+    </section>
+
+    <div id="app-view" hidden>
+      <header>
+        <b id="title"></b>
+        <button type="button" id="switch" class="chip"></button>
+        <span id="status" class="chip" role="status"></span>
+        <span id="connections" class="chip wide-only"></span>
+        <span id="participants" class="chip"></span>
+        <span class="spacer"></span>
+        <a id="screen-link" target="_blank" rel="noopener">スクリーン画面 ↗</a>
+        <a id="poster-link" target="_blank" rel="noopener">QRポスター ↗</a>
+        <a href="#manage">大会の管理</a>
+      </header>
+
+      <main>
+        <section class="card live">
+          <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
+          <p id="question" class="qtext"></p>
+          <div id="stats" class="stats">
+            <div class="stat"><small>回答数 / 参加者</small><strong id="answered"></strong></div>
+            <div class="stat"><small id="time-label"></small><strong id="time"></strong></div>
+            <div class="stat" id="ago-box"><small id="ago-label"></small><strong id="ago"></strong></div>
+          </div>
+          <ol id="choices" class="choices"></ol>
+          <p id="note" class="hint"></p>
+        </section>
+
+        <section class="card ops" aria-label="進行の操作">
+          <h2>進行の操作</h2>
+          <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
+          <div class="pair">
+            <button type="button" class="btn" data-command="ranking">ランキング</button>
+            <button type="button" class="btn" data-command="idle">待機に戻す</button>
+            <a class="btn narrow-only" href="#questions-card">問題の一覧</a>
+          </div>
+          <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
+        </section>
+
+        <section class="card rank">
+          <div id="team-ranking" hidden>
+            <h2 id="team-heading"></h2>
+            <table><tbody id="teams"></tbody></table>
+          </div>
+          <h2 id="rank-heading"></h2>
+          <table><tbody id="individuals"></tbody></table>
+          <p id="rank-empty" class="hint">順位はまだありません。</p>
+        </section>
+
+        <section class="card list" id="questions-card">
+          <h2>問題の一覧</h2>
+          <table class="questions">
+            <thead>
+              <tr><th>#</th><th>問題</th><th>正解</th><th class="wide-only">点</th><th>回答</th><th>発表</th><th></th></tr>
+            </thead>
+            <tbody id="questions"></tbody>
+          </table>
+        </section>
+
+        <section class="card manage" id="manage">
+          <h2>大会の管理</h2>
+          <div class="pair">
+            <button type="button" id="load-config" class="btn">設定ファイルを読み込む</button>
+            <a id="poster-button" class="btn" target="_blank" rel="noopener">QRポスター</a>
+            <button type="button" class="btn" data-export="ranking">個人の順位をCSV</button>
+            <button type="button" class="btn" data-export="teams" id="export-teams">チームの順位をCSV</button>
+            <button type="button" class="btn" data-export="answers">回答の一覧をCSV</button>
+          </div>
+          <input type="file" id="config-file" accept=".json,application/json" hidden />
+          <div class="pair danger-zone">
+            <button type="button" class="btn danger" data-command="resetAnswers">回答のリセット</button>
+            <button type="button" class="btn danger" data-command="resetAll">全体のリセット</button>
+            <button type="button" id="delete" class="btn danger full">大会のデータを削除</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <p id="toast" class="toast" role="alert" hidden></p>
+
+    <dialog id="dialog">
+      <form method="dialog">
+        <h2 id="dialog-title"></h2>
+        <p id="dialog-body"></p>
+        <label id="dialog-input-field" hidden>
+          <span id="dialog-input-label"></span>
+          <input id="dialog-input" autocapitalize="none" autocomplete="off" />
+        </label>
+        <div class="pair">
+          <button value="cancel" class="btn">やめる</button>
+          <button value="ok" id="dialog-ok" class="btn red"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <noscript>このページを使うにはJavaScriptを有効にしてください。</noscript>
+    <script type="module" src="/build/client/admin/main.js"></script>
+  </body>
+</html>

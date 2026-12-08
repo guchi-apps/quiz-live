@@ -42,6 +42,8 @@ export interface EventConfig {
   graceSeconds: number;
   allowChange: boolean;
   rankingSize: number;
+  /** 正解発表で、棒グラフが伸びてから正解を強調するまでの間 */
+  revealDelaySeconds: number;
   tiebreak: Tiebreak;
   questions: Question[];
   tiebreakQuestions: TiebreakQuestion[];
@@ -136,6 +138,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "graceSeconds",
     "allowChange",
     "rankingSize",
+    "revealDelaySeconds",
     "tiebreak",
     "questions",
     "tiebreakQuestions",
@@ -228,6 +231,7 @@ export function parseConfig(input: unknown): ConfigResult {
     graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
     allowChange: input.allowChange === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
+    revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
     tiebreak,
     questions,
     tiebreakQuestions,

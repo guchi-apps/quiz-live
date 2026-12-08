@@ -79,7 +79,7 @@ describe("進行の状態", () => {
 
     await run("secret", { type: "reveal" });
     for (const item of await publicStates()) {
-      expect(item.reveal).toEqual({ answer: 3, note: "ヒミツの解説", counts: [0, 0, 0, 0] });
+      expect(item.reveal).toMatchObject({ answer: 3, note: "ヒミツの解説", counts: [0, 0, 0, 0] });
     }
   });
 });
@@ -120,6 +120,18 @@ describe("猶予時間と自動の締め切り", () => {
 
     await elapse("alarm", 25_000);
     expect(await runDurableObjectAlarm(stubOf("alarm"))).toBe(true);
+    await screen.nextState((s) => s.phase === "closed");
+    screen.close();
+  });
+
+  it("締め切り直後の操作が失敗しても、締め切りは配る", async () => {
+    await setup("expired-fail");
+    const screen = await socket("expired-fail", "screen");
+    await run("expired-fail", { type: "open" });
+    await screen.nextState((s) => s.phase === "question");
+
+    await elapse("expired-fail", 25_000);
+    expect((await command("expired-fail", { type: "open", number: 9 })).status).toBe(409);
     await screen.nextState((s) => s.phase === "closed");
     screen.close();
   });

@@ -1,8 +1,11 @@
 /** 外から届いた値の形の確認。 */
-import type { AdminCommand, AnswerInput, Role } from "../shared/protocol";
+import type { AdminCommand, AnswerInput, ExportKind, Role } from "../shared/protocol";
 
 export const isRole = (value: unknown): value is Role =>
   value === "player" || value === "screen" || value === "admin";
+
+export const isExportKind = (value: unknown): value is ExportKind =>
+  value === "ranking" || value === "teams" || value === "answers";
 
 export const parseParticipantId = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= 64 ? value : null;

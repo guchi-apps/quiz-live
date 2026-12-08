@@ -35,6 +35,11 @@ export interface IdentityStore {
   load(): Identity | null;
   save(identity: Identity): void;
   clear(): void;
+  /**
+   * 無効になった参加者IDの保存を消して`null`を返す。保存はタブ間で共有するため、
+   * 別の参加者が保存されていれば消さずに返す。
+   */
+  discard(participantId: string): Identity | null;
 }
 
 export function identityStore(
@@ -77,21 +82,31 @@ export function identityStore(
     }
   }
 
+  function load() {
+    const identity = fromCookie() ?? fromStorage();
+    // 片方だけ残っていたら、もう片方も戻す
+    if (identity) save(identity);
+    return identity;
+  }
+
+  function clear() {
+    cookies.write(expiredIdentityCookie(eventId));
+    try {
+      storage?.removeItem(key);
+    } catch {
+      // 読めない環境では、残ってもいない
+    }
+  }
+
   return {
-    load() {
-      const identity = fromCookie() ?? fromStorage();
-      // 片方だけ残っていたら、もう片方も戻す
-      if (identity) save(identity);
-      return identity;
-    },
+    load,
     save,
-    clear() {
-      cookies.write(expiredIdentityCookie(eventId));
-      try {
-        storage?.removeItem(key);
-      } catch {
-        // 読めない環境では、残ってもいない
-      }
+    clear,
+    discard(participantId) {
+      const current = load();
+      if (current && current.participantId !== participantId) return current;
+      clear();
+      return null;
     },
   };
 }

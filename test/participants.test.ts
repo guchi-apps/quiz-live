@@ -209,6 +209,27 @@ describe("全体のリセット", () => {
   });
 });
 
+describe("参加者が残ったままの設定の差し替え", () => {
+  it("所属が合わない設定は断り、合う設定は読み込める", async () => {
+    const teamConfig = (list: typeof teams) => config({ mode: "team", teams: list });
+    await upload("swap-team", teamConfig(teams));
+    await joined("swap-team", "はなこ", "red-7f3k");
+
+    expect((await upload("swap-team", config())).status).toBe(409);
+    const renamed = [{ ...teams[0]!, code: "green" }, teams[1]!];
+    expect((await upload("swap-team", teamConfig(renamed))).status).toBe(409);
+    // 参加者のいるチームが残っていればよい
+    const kept = [teams[0]!, { ...teams[1]!, code: "green" }];
+    expect((await upload("swap-team", teamConfig(kept))).status).toBe(200);
+
+    await run("swap-team", { type: "resetAll" });
+    expect((await upload("swap-team", config())).status).toBe(200);
+
+    await joined("swap-team", "じろう");
+    expect((await upload("swap-team", teamConfig(teams))).status).toBe(409);
+  });
+});
+
 describe("端末への保存", () => {
   const identity = { participantId: "11111111-2222-3333-4444-555555555555", recoveryCode: "000042" };
 
@@ -254,6 +275,18 @@ describe("端末への保存", () => {
     cookies.set("ql_demo", `${identity.participantId}.${identity.recoveryCode}`);
     expect(store.load()).toEqual(identity);
     expect(writes()).toBe(0);
+  });
+
+  it("無効になったIDの保存は消すが、別のタブで登録し直した保存は残す", () => {
+    const { store } = browser();
+    const renewed = { ...identity, participantId: "99999999-2222-3333-4444-555555555555" };
+
+    store.save(renewed);
+    expect(store.discard(identity.participantId)).toEqual(renewed);
+    expect(store.load()).toEqual(renewed);
+
+    expect(store.discard(renewed.participantId)).toBeNull();
+    expect(store.load()).toBeNull();
   });
 
   it("参加URLから大会IDとチームコードを読む", () => {

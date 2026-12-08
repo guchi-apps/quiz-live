@@ -1,4 +1,4 @@
-/** 参加者画面のうち、参加登録・復帰・復帰コードの表示。回答の画面は#5で足す。 */
+/** 参加者画面。参加登録・復帰と、回答の送信。描画は`view.ts`、表示の判定は`model.ts`。 */
 import type {
   JoinResult,
   PlayerState,
@@ -7,9 +7,11 @@ import type {
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
+import { receiptFromState, type Receipt } from "./model.js";
+import { element, render as renderView, renderTimer } from "./view.js";
 
-const element = <T extends HTMLElement = HTMLElement>(id: string) =>
-  document.getElementById(id) as T;
+/** 回答の返事がこれだけ来なければ、接続が生きているかを確かめる */
+const ANSWER_CHECK_MS = 3500;
 
 function localStore(): KeyValueStore | null {
   try {
@@ -17,6 +19,23 @@ function localStore(): KeyValueStore | null {
   } catch {
     return null;
   }
+}
+
+/** 画面が消えないようにする。使えない端末やhttpでは何もしない */
+function keepAwake() {
+  let lock: WakeLockSentinel | null = null;
+  const request = async () => {
+    if (document.visibilityState !== "visible" || (lock && !lock.released)) return;
+    try {
+      lock = (await navigator.wakeLock?.request("screen")) ?? null;
+    } catch {
+      // 省電力中など
+    }
+  };
+  document.addEventListener("visibilitychange", () => void request());
+  // 操作の直後でないと許可されないブラウザがある
+  document.addEventListener("click", () => void request());
+  void request();
 }
 
 function start({ eventId, teamCode }: JoinUrl) {
@@ -35,50 +54,92 @@ function start({ eventId, teamCode }: JoinUrl) {
 
   let identity = store.load();
   let state: PlayerState | null = null;
+  let receipt: Receipt | null = null;
   let recovering = false;
   let showingCode = false;
+  let connected = false;
+  /** 制限時間が終わる時刻（`performance.now()`基準） */
+  let limitAt = 0;
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  /** 正解を表示してよい時刻（`performance.now()`基準） */
+  let revealAt = 0;
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
   /** 返事を受け取れていない登録の [内容, 送信ID] */
   let lastRequest: [string, string] | null = null;
   let connection: Connection;
 
+  const remainingMs = () => Math.max(0, limitAt - performance.now());
+
   function render() {
-    const me = identity ? (state?.me ?? null) : null;
-    const joined = me !== null;
-    const needsTeamQr = state?.mode === "team" && teamCode === null;
-    const form = !state || !state.configured || identity ? null : recovering ? "recover" : "register";
+    renderView(
+      {
+        state,
+        recoveryCode: identity?.recoveryCode ?? null,
+        teamCode,
+        recovering,
+        showingCode,
+        holdingReveal: performance.now() < revealAt,
+        connected,
+        pending: connection?.pendingAnswer ?? null,
+        receipt,
+        remainingMs: remainingMs(),
+      },
+      choose,
+    );
+  }
 
-    element("title").textContent = state?.configured ? state.title : "クイズに参加";
-    element("register-view").hidden = form !== "register" || needsTeamQr;
-    element("recover-view").hidden = form !== "recover";
-    element("code-view").hidden = !showingCode;
-    element("joined-view").hidden = !joined || showingCode;
+  /** 出題中だけ残り時間を進め、0になったらボタンを押せなくする。 */
+  function tick() {
+    clearInterval(ticker);
+    if (state?.phase !== "question" || !state.question || remainingMs() === 0) return;
+    ticker = setInterval(() => {
+      if (remainingMs() > 0) {
+        renderTimer(state!.question!, remainingMs());
+      } else {
+        clearInterval(ticker);
+        render();
+      }
+    }, 200);
+  }
 
-    const message =
-      !state || (identity && !joined)
-        ? "接続中…"
-        : !state.configured
-          ? "準備中です。始まるまで、このままお待ちください。"
-          : form === "register" && needsTeamQr
-            ? "チームのQRコードを読み取ってください"
-            : "";
-    element("message").textContent = showingCode ? "" : message;
+  function choose(choice: number) {
+    if (!state?.question || remainingMs() === 0) return;
+    const { answerId } = connection.answer(state.question.round, choice);
+    // 切れたことに気付かないまま送り続けると、締め切りに間に合わないことがある
+    setTimeout(() => {
+      if (connected && connection.pendingAnswer?.answerId === answerId) connection.wake();
+    }, ANSWER_CHECK_MS);
+    render();
+  }
 
-    const toggle = element("switch");
-    toggle.hidden = form === null;
-    toggle.textContent = recovering ? "はじめて参加する" : "復帰コードで続きから参加する";
+  function onState(next: PlayerState) {
+    // 次の問題が出たら、復帰コードの表示は閉じる
+    const round = next.phase === "question" ? next.question?.round : undefined;
+    if (state && round !== undefined && round !== state.question?.round) showingCode = false;
 
-    const badge = element("badge");
-    badge.hidden = !identity || showingCode;
-    badge.textContent = `復帰コード ${identity?.recoveryCode ?? ""}`;
-    element("code").textContent = identity?.recoveryCode ?? "";
+    state = next;
+    receipt = receiptFromState(next, receipt);
+    limitAt = performance.now() + (next.question?.remainingMs ?? 0);
+    // スクリーンが正解を強調するまで、締め切りの画面のまま待つ
+    const holdMs = next.reveal?.highlightInMs ?? 0;
+    revealAt = performance.now() + holdMs;
+    clearTimeout(revealTimer);
+    if (holdMs > 0) revealTimer = setTimeout(render, holdMs);
 
-    if (!me || !state) return;
-    element("nickname").textContent = me.nickname;
-    element("count").textContent = String(state.participantCount);
-    const team = element("team");
-    team.hidden = !me.team;
-    team.textContent = me.team?.name ?? "";
-    team.style.borderColor = me.team?.color ?? "";
+    // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す。
+    // 別のタブで登録し直していれば、その参加者に切り替える
+    if (identity && next.configured && !next.me) {
+      identity = store.discard(identity.participantId);
+      showingCode = false;
+      receipt = null;
+      if (identity) {
+        state = null;
+        connection.close();
+        open();
+      }
+    }
+    render();
+    tick();
   }
 
   /**
@@ -92,16 +153,13 @@ function start({ eventId, teamCode }: JoinUrl) {
       baseUrl: location.origin,
       participantId: () => identity?.participantId ?? null,
       onStatus: (status) => {
-        element("status").textContent = status === "reconnecting" ? "再接続中…" : "";
+        connected = status === "open";
+        // 接続を作っている最中（`connect`の中）から呼ばれる最初の通知では描かない
+        if (status !== "connecting") render();
       },
-      onState: (next) => {
-        state = next as PlayerState;
-        // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す
-        if (identity && state.configured && !state.me) {
-          identity = null;
-          showingCode = false;
-          store.clear();
-        }
+      onState: (next) => onState(next as PlayerState),
+      onAnswer: (result) => {
+        if (result.status !== "unknown") receipt = result;
         render();
       },
     });
@@ -117,12 +175,15 @@ function start({ eventId, teamCode }: JoinUrl) {
     const error = element("error");
     button.disabled = true;
     error.textContent = "";
+    // AbortSignal.timeout は Safari 16 未満（iOS 15 など）に無い
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 15_000);
     try {
       const response = await fetch(`/api/events/${eventId}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
+        signal: abort.signal,
       });
       const result = (await response.json()) as JoinResult;
       if (!result.ok) {
@@ -135,6 +196,7 @@ function start({ eventId, teamCode }: JoinUrl) {
       storage?.removeItem(requestKey);
       showingCode = action === "participants";
       state = null;
+      receipt = null;
       form.reset();
       connection.close();
       open();
@@ -142,6 +204,7 @@ function start({ eventId, teamCode }: JoinUrl) {
     } catch {
       error.textContent = "通信できませんでした。電波のよい場所で、もう一度押してください";
     } finally {
+      clearTimeout(timeout);
       button.disabled = false;
     }
   }
@@ -200,10 +263,12 @@ function start({ eventId, teamCode }: JoinUrl) {
   });
 
   addEventListener("online", () => connection.wake());
+  addEventListener("offline", () => connection.wake());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") connection.wake();
   });
 
+  keepAwake();
   open();
   render();
 }

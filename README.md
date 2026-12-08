@@ -6,7 +6,8 @@
 - 公開URL: `https://quiz-live.<アカウントのサブドメイン>.workers.dev`
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
-いまは進行の仕組みと回答の受付までで、画面は接続と進行状態を表示する確認用の1枚のみ。
+いまは進行の仕組み・回答の受付と、参加者の画面（登録・復帰・回答・正解発表・ランキング）、
+スクリーン画面、司会用の画面とQRポスターまで。順位の集計は未実装。
 
 ## 手元で動かす
 
@@ -18,13 +19,18 @@ npm run dev
 ```
 
 - 起動したら `http://localhost:8787/?event=demo` を開く。「接続しました」と出れば疎通している
-- 参加者の画面は `http://localhost:8787/e/demo`（チーム戦は `/e/demo/t/<チームコード>`）。下の設定を読み込むと登録できる
+- 参加者の画面は、下のサンプル設定（チーム戦）を読み込んでから `http://localhost:8787/e/demo/t/red-7k2` を
+  開くと登録できる。個人戦の設定では `http://localhost:8787/e/demo`
+- スクリーン（プロジェクター）の画面は `http://localhost:8787/screen/?event=demo`。**F** で全画面。
+  架空のデータで全状態を見るには `http://localhost:8787/screen/sample`
+- 参加者画面の全状態は `http://localhost:8787/player/sample` で、設定を読み込まずに確認できる（架空データ）
 - 画面用のTypeScript（`src/client/`）は、起動時と保存時に `public/build/` へ出力される
 - ポートは環境変数 `PORT` で変える（`PORT=3001 npm run dev`）。デバッガのポートは `PORT + 500`
 - Durable Objectsの中身は `.wrangler/state` に保存され、worktreeごとに分かれる
 - 管理キーを使う機能を試すときは `.dev.vars.example` を `.dev.vars` にコピーして値を入れる
 
-司会用画面ができるまでは、次のように操作する（`<管理キー>` は `.dev.vars` の値）。
+司会の操作は `http://localhost:8787/admin/?event=demo` で行う（管理キーは `.dev.vars` の値）。
+設定ファイルは画面の「大会の管理」から読み込む。コマンドで操作する場合は次のとおり。
 
 ```bash
 curl -X PUT http://localhost:8787/api/events/demo/config \
@@ -32,6 +38,18 @@ curl -X PUT http://localhost:8787/api/events/demo/config \
 curl -X POST http://localhost:8787/api/events/demo/commands \
   -H 'Authorization: Bearer <管理キー>' --data '{"type":"open"}'
 ```
+
+## 大会の運用
+
+URLは公開URLに続けて書く。
+
+1. 司会用画面 `/admin/?event=<大会ID>` に管理キーでログインし、「大会の管理」から本番の設定ファイルを読み込む
+2. 「QRポスター」を開いて印刷し（A4縦・余白なし・背景の色を印刷）、会場に貼る
+3. 本番は黄色の大きなボタンを順に押す（出題 → 締め切り → 正解発表 → …）
+4. **大会後に結果を書き出してから削除する。** 「大会の管理」で順位と回答のCSVを保存し、
+   「大会のデータを削除」を押す。削除しなければ、データはCloudflare上に残り続ける
+
+削除した後も、Cloudflareのポイントインタイムリカバリの保持期間（30日）は内部に復元可能な状態が残る。
 
 ## 検証
 

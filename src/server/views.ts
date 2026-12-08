@@ -3,17 +3,18 @@
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
 import type { EventConfig, Question } from "../shared/config";
-import type {
-  AdminState,
-  EventState,
-  Phase,
-  PlayerSelf,
-  PlayerState,
-  QuestionView,
-  RankingView,
-  RevealView,
-  Role,
-  ScreenState,
+import {
+  REVEAL_BARS_MS,
+  type AdminState,
+  type EventState,
+  type Phase,
+  type PlayerSelf,
+  type PlayerState,
+  type QuestionView,
+  type RankingView,
+  type RevealView,
+  type Role,
+  type ScreenState,
 } from "../shared/protocol";
 import type { Standings } from "./scoring";
 
@@ -30,6 +31,8 @@ export interface Progress {
   /** 猶予時間を含めた締め切りの時刻 */
   deadline: number;
   lastAnswerAt: number | null;
+  /** 正解発表を始めた時刻。この項目より前に保存した進行には無い */
+  revealedAt?: number;
   asked: number[];
   revealed: number[];
 }
@@ -43,6 +46,8 @@ export interface Participant {
 export interface Snapshot {
   now: number;
   config: EventConfig | null;
+  /** データを削除した大会 */
+  ended: boolean;
   progress: Progress;
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢） */
@@ -89,11 +94,15 @@ function choiceCounts(snapshot: Snapshot, question: Question): number[] {
 
 function revealView(snapshot: Snapshot): RevealView | null {
   const question = currentQuestion(snapshot);
-  if (snapshot.progress.phase !== "reveal" || !question) return null;
+  const { config, progress, now } = snapshot;
+  if (progress.phase !== "reveal" || !config || !question) return null;
+  // この項目より前に読み込んだ設定には無い
+  const delayMs = (config.revealDelaySeconds ?? 3) * 1000;
   return {
     answer: question.answer,
     note: question.note,
     counts: choiceCounts(snapshot, question),
+    highlightInMs: Math.max(0, (progress.revealedAt ?? 0) + REVEAL_BARS_MS + delayMs - now),
   };
 }
 
@@ -141,6 +150,7 @@ export function buildState(
   const base = {
     phase: progress.phase,
     configured: config !== null,
+    ...(snapshot.ended ? { ended: true } : {}),
     title: config?.title ?? "",
     mode: config?.mode ?? "individual",
     participantCount: snapshot.participants.size,
@@ -151,7 +161,8 @@ export function buildState(
   } as const;
 
   if (role === "player") {
-    return { ...base, role, me: playerSelf(snapshot, participantId) } satisfies PlayerState;
+    const me = playerSelf(snapshot, participantId);
+    return { ...base, role, me, teams: me ? [] : (config?.teams ?? []) } satisfies PlayerState;
   }
 
   if (role === "screen") {
