@@ -157,7 +157,8 @@ export function createScreen(
       participants.textContent = String(next.participantCount);
     };
     if (!state.configured) {
-      return [h("div", "center", h("p", "lead", "準備中です"))];
+      const message = state.ended ? "この大会は終了しました" : "準備中です";
+      return [h("div", "center", h("p", "lead", message))];
     }
 
     const counter = count("参加者", participants, "人");
@@ -401,7 +402,14 @@ export function createScreen(
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
-        return JSON.stringify(["idle", state.configured, state.title, state.mode, state.teams]);
+        return JSON.stringify([
+          "idle",
+          state.configured,
+          state.ended,
+          state.title,
+          state.mode,
+          state.teams,
+        ]);
       case "ranking":
         return JSON.stringify(["ranking", state.ranking]);
       default:

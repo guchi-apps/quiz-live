@@ -1,0 +1,530 @@
+/** 司会用画面。進行の操作・回答状況の表示・大会の管理。 */
+import type {
+  AdminCommand,
+  AdminState,
+  ApiResult,
+  ExportKind,
+  Phase,
+} from "../../shared/protocol.js";
+import { choiceSymbols } from "../common/choices.js";
+import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
+import {
+  adminStore,
+  confirmationFor,
+  isAvailable,
+  mainAction,
+  nextNumber,
+  remaining,
+  STILL_MS,
+  type Confirmation,
+} from "./model.js";
+
+const PHASE_LABELS: Record<Phase, string> = {
+  idle: "待機中",
+  question: "出題中",
+  closed: "締め切り",
+  reveal: "正解発表",
+  ranking: "ランキング表示中",
+};
+
+const element = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+
+/** 参加者が入力した名前を扱うので、`innerHTML`は使わない */
+function node<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = "",
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const created = document.createElement(tag);
+  if (className) created.className = className;
+  created.append(...children);
+  return created;
+}
+
+function localStore(): KeyValueStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const store = adminStore(localStore());
+
+let eventId = "";
+let connection: Connection | null = null;
+let state: AdminState | null = null;
+let receivedAt = 0;
+let sending = false;
+/** 画面が切り替わった直後は、同じ場所の次のボタンを続けて押せないようにする */
+let lockedUntil = 0;
+let shownList = "";
+let shownRanking = "";
+
+const apiUrl = (path: string) => `/api/events/${eventId}/${path}`;
+
+async function api(path: string, init: RequestInit = {}): Promise<Response> {
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 15_000);
+  try {
+    const response = await fetch(apiUrl(path), {
+      ...init,
+      headers: { Authorization: `Bearer ${store.key() ?? ""}` },
+      signal: abort.signal,
+    });
+    if (response.status === 401) showLogin("管理キーが違います");
+    return response;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// ---- 通知と確認 ----
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+function toast(message: string, failed = false) {
+  const box = element("toast");
+  box.textContent = message;
+  box.classList.toggle("failed", failed);
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (box.hidden = true), failed ? 8000 : 3000);
+}
+
+/** 確認ダイアログ。`type`を渡すと、その文字を入力するまで実行できない。 */
+function ask({ title, body, ok }: Confirmation, type?: string): Promise<boolean> {
+  const dialog = element<HTMLDialogElement>("dialog");
+  if (dialog.open) return Promise.resolve(false);
+  const input = element<HTMLInputElement>("dialog-input");
+  const button = element<HTMLButtonElement>("dialog-ok");
+  element("dialog-title").textContent = title;
+  element("dialog-body").textContent = body;
+  button.textContent = ok;
+  element("dialog-input-field").hidden = type === undefined;
+  element("dialog-input-label").textContent = `確認のため大会ID「${type}」を入力`;
+  input.value = "";
+  input.oninput = () => (button.disabled = input.value !== type);
+  button.disabled = type !== undefined;
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
+}
+
+// ---- 操作 ----
+
+async function send(command: AdminCommand) {
+  if (!state || sending) return;
+  const left = state.question ? remaining(state.question, Date.now() - receivedAt).limitMs : 0;
+  const confirmation = confirmationFor(command, state, left);
+  const target = eventId;
+  if (confirmation && !(await ask(confirmation))) return;
+  if (target !== eventId) return;
+
+  sending = true;
+  render();
+  try {
+    const response = await api("commands", { method: "POST", body: JSON.stringify(command) });
+    const result = (await response.json()) as ApiResult;
+    if (!result.ok) toast(result.error, true);
+    connection?.refresh();
+  } catch {
+    toast("通信できませんでした。画面の状態を確かめてから、もう一度押してください", true);
+    connection?.refresh();
+  } finally {
+    sending = false;
+    render();
+  }
+}
+
+async function loadConfig(file: File) {
+  try {
+    const response = await api("config", { method: "PUT", body: await file.text() });
+    const result = (await response.json()) as ApiResult;
+    if (result.ok) toast("設定を読み込みました");
+    else {
+      await ask({
+        title: "設定を読み込めませんでした",
+        body: [result.error, ...(result.details ?? [])].join("\n"),
+        ok: "閉じる",
+      });
+    }
+    connection?.refresh();
+  } catch {
+    toast("通信できませんでした", true);
+  }
+}
+
+async function download(kind: ExportKind) {
+  try {
+    const response = await api(`export?kind=${kind}`);
+    if (!response.ok) {
+      toast(((await response.json()) as { error: string }).error, true);
+      return;
+    }
+    // text()はBOMを取り除くので、バイト列のまま保存する
+    const url = URL.createObjectURL(await response.blob());
+    const link = node("a");
+    link.href = url;
+    link.download = `${eventId}-${kind}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch {
+    toast("通信できませんでした", true);
+  }
+}
+
+async function deleteEvent() {
+  const target = eventId;
+  const confirmed = await ask(
+    {
+      title: "大会のデータを削除",
+      body: "設定・参加者・回答・順位をすべて消します。元に戻せません。先にCSVを保存してください。",
+      ok: "削除する",
+    },
+    target,
+  );
+  if (!confirmed || target !== eventId) return;
+  try {
+    const response = await api("data", { method: "DELETE" });
+    if (response.ok) toast("大会のデータを削除しました");
+    else toast("削除できませんでした", true);
+    connection?.refresh();
+  } catch {
+    toast("通信できませんでした。削除できたかを画面で確かめてください", true);
+  }
+}
+
+// ---- 表示 ----
+
+function renderTimers() {
+  const question = state?.question;
+  const elapsed = Date.now() - receivedAt;
+
+  if (question && state?.phase === "question") {
+    const { limitMs, graceMs } = remaining(question, elapsed);
+    element("time-label").textContent = limitMs > 0 ? "残り時間" : "猶予時間の残り";
+    element("time").textContent = `${Math.ceil((limitMs > 0 ? limitMs : graceMs) / 1000)}秒`;
+  } else {
+    element("time-label").textContent = "残り時間";
+    element("time").textContent = question ? "0秒" : "—";
+  }
+
+  const ago = question && state?.lastAnswerAgoMs != null ? state.lastAnswerAgoMs + elapsed : null;
+  const still = ago !== null && ago >= STILL_MS;
+  element("ago-box").classList.toggle("still", still);
+  element("ago-label").textContent = still ? "最後の回答から（増えていません）" : "最後の回答から";
+  element("ago").textContent = ago === null ? "—" : `${Math.floor(ago / 1000)}秒`;
+}
+
+function renderLive(current: AdminState) {
+  const { question } = current;
+  const next = nextNumber(current);
+  const upcoming = !question && current.configured && next ? current.questions[next - 1]! : null;
+  const shown = question
+    ? { text: question.text, choices: question.choices }
+    : upcoming
+      ? { text: upcoming.text, choices: upcoming.choices }
+      : null;
+
+  const tag = element("phase");
+  tag.textContent = current.ended ? "削除済み" : PHASE_LABELS[current.phase];
+  tag.className = `tag ${current.phase}`;
+  element("number").textContent = question
+    ? `第${question.number}問 / ${question.total}問・${question.points}点`
+    : upcoming
+      ? `次は第${upcoming.number}問 / ${current.questions.length}問・${upcoming.points}点`
+      : "";
+  element("question").textContent = current.ended
+    ? "この大会のデータは削除されました。設定ファイルを読み込むと、同じ大会IDで使い直せます。"
+    : !current.configured
+      ? "「大会の管理」から、設定ファイルを読み込んでください。"
+      : (shown?.text ?? "全問を出題しました。");
+  element("stats").hidden = !question;
+  element("answered").textContent = `${current.answeredCount} / ${current.participantCount}`;
+
+  const list = element("choices");
+  list.replaceChildren();
+  if (shown) {
+    const { symbols, marksOnly } = choiceSymbols(shown.choices);
+    const answer = question ? current.current?.answer : upcoming?.answer;
+    const counts = question ? (current.current?.counts ?? []) : null;
+    const max = Math.max(1, ...(counts ?? []));
+    shown.choices.forEach((choice, index) => {
+      const bar = node("div", "bar");
+      if (counts) {
+        const fill = node("i", `k${index + 1}`);
+        fill.style.width = `${((counts[index] ?? 0) / max) * 100}%`;
+        bar.append(fill);
+      }
+      bar.append(node("span", "", marksOnly ? "" : choice));
+      if (answer === index + 1) bar.append(node("span", "", node("b", "", "✓ 正解")));
+      list.append(
+        node(
+          "li",
+          answer === index + 1 ? "correct" : "",
+          node("span", `mark k${index + 1}`, symbols[index]!),
+          bar,
+          node("span", "count", counts ? `${counts[index] ?? 0}人` : ""),
+        ),
+      );
+    });
+  }
+  const note = question ? current.questions[question.number - 1]?.note : upcoming?.note;
+  element("note").textContent = note ? `解説: ${note}` : "";
+  renderTimers();
+}
+
+function renderOps(current: AdminState) {
+  const action = mainAction(current);
+  const main = element<HTMLButtonElement>("main-action");
+  const locked = sending || Date.now() < lockedUntil;
+  main.querySelector("span")!.textContent = action?.label ?? "—";
+  main.querySelector("small")!.textContent =
+    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を読み込んでください");
+  main.disabled = locked || !action;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
+    const type = button.dataset.command as AdminCommand["type"];
+    button.disabled = locked || !isAvailable(type, current);
+  }
+}
+
+function renderQuestions(current: AdminState) {
+  const canOpen = isAvailable("open", current);
+  const number = current.question?.number;
+  // 中身が変わったときだけ作り直す（押している途中のボタンが差し替わらないように）
+  const key = JSON.stringify([current.questions, canOpen, number]);
+  if (key === shownList) return;
+  shownList = key;
+
+  element("questions").replaceChildren(
+    ...current.questions.map((question) => {
+      const { symbols } = choiceSymbols(question.choices);
+      const button = node("button", "mini", question.asked ? "出し直し" : "出題");
+      button.type = "button";
+      button.disabled = !canOpen;
+      button.addEventListener("click", () => void send({ type: "open", number: question.number }));
+      return node(
+        "tr",
+        question.number === number ? "current" : "",
+        node("td", "", String(question.number)),
+        node("td", "grow", question.text),
+        node("td", "", symbols[question.answer - 1]!),
+        node("td", "wide-only", String(question.points)),
+        node("td", "", question.asked ? String(question.answeredCount) : "—"),
+        node("td", "", question.revealed ? "済" : "未"),
+        node("td", "", button),
+      );
+    }),
+  );
+}
+
+function renderRanking(current: AdminState) {
+  const { entries, teams, final } = current.ranking;
+  const key = JSON.stringify(current.ranking);
+  if (key === shownRanking) return;
+  shownRanking = key;
+
+  const kind = final ? "最終" : "途中経過";
+  element("team-ranking").hidden = !teams?.length;
+  element("team-heading").textContent = `チームの順位（${kind}）`;
+  element("teams").replaceChildren(
+    ...(teams ?? []).map((team) => {
+      const dot = node("span", "dot");
+      dot.style.background = team.color;
+      return node(
+        "tr",
+        "",
+        node("td", "", String(team.rank)),
+        node("td", "grow", dot, `${team.name}（${team.members}人）`),
+        // 平均点は割り切れないことがある
+        node("td", "", `${Math.round(team.score * 100) / 100}点`),
+      );
+    }),
+  );
+  element("rank-heading").textContent = `個人の上位（${kind}）`;
+  element("rank-empty").hidden = entries.length > 0;
+  element("individuals").replaceChildren(
+    ...entries.map((entry) =>
+      node(
+        "tr",
+        "",
+        node("td", "", String(entry.rank)),
+        node("td", "grow", entry.nickname),
+        node("td", "", entry.teamName ?? ""),
+        node("td", "", `${entry.score}点`),
+      ),
+    ),
+  );
+}
+
+function render() {
+  if (!state) return;
+  element("title").textContent = state.configured ? state.title : "（未設定の大会）";
+  const { player, screen, admin } = state.connections;
+  element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
+  element("participants").textContent = `参加者 ${state.participantCount}人`;
+  element("export-teams").hidden = state.mode !== "team";
+  renderLive(state);
+  renderOps(state);
+  renderQuestions(state);
+  renderRanking(state);
+}
+
+// ---- 開く・ログイン ----
+
+function showLogin(message = "") {
+  connection?.close();
+  connection = null;
+  if (message) store.clearKey();
+  element("app-view").hidden = true;
+  element("login-view").hidden = false;
+  element("login-error").textContent = message;
+  const dialog = element<HTMLDialogElement>("dialog");
+  if (dialog.open) dialog.close();
+
+  const form = element<HTMLFormElement>("login-form");
+  const input = form.elements.namedItem("event") as HTMLInputElement;
+  input.value = eventId || (store.recent()[0] ?? "");
+  const saved = store.key() !== null;
+  element("key-field").hidden = saved;
+  element("forget").hidden = !saved;
+  element("recent").replaceChildren(
+    ...store.recent().map((id) => {
+      const button = node("button", "chip", id);
+      button.type = "button";
+      button.addEventListener("click", () => (input.value = id));
+      return button;
+    }),
+  );
+}
+
+function open(id: string) {
+  connection?.close();
+  eventId = id;
+  state = null;
+  shownList = "";
+  shownRanking = "";
+  store.remember(id);
+  history.replaceState(null, "", `?event=${id}`);
+
+  element("login-view").hidden = true;
+  element("app-view").hidden = false;
+  element("title").textContent = "接続中…";
+  element("switch").textContent = `大会ID: ${id} ▾`;
+  element<HTMLAnchorElement>("screen-link").href = `/screen/?event=${id}`;
+  for (const link of ["poster-link", "poster-button"]) {
+    element<HTMLAnchorElement>(link).href = `/admin/poster?event=${id}`;
+  }
+  // 届くまでは、前の大会の内容と操作を残さない
+  for (const button of document.querySelectorAll<HTMLButtonElement>("main button[data-command], #main-action")) {
+    button.disabled = true;
+  }
+  for (const part of ["question", "number", "phase", "note", "connections", "participants"]) {
+    element(part).textContent = "";
+  }
+  for (const part of ["choices", "questions", "teams", "individuals"]) {
+    element(part).replaceChildren();
+  }
+  element("stats").hidden = true;
+
+  connection = connect({
+    eventId: id,
+    role: "admin",
+    baseUrl: location.origin,
+    // 同じブラウザで参加者として答え残した回答を、司会の接続から送らないようにする
+    storage: null,
+    adminKey: () => store.key(),
+    onUnauthorized: () => showLogin("管理キーが違います"),
+    onStatus: (status) => {
+      const chip = element("status");
+      chip.textContent = status === "open" ? "● 接続中" : "再接続中…";
+      chip.className = `chip ${status === "open" ? "ok" : "warn"}`;
+    },
+    onState: (next) => {
+      const previous = state;
+      state = next as AdminState;
+      receivedAt = Date.now();
+      if (previous && (previous.phase !== state.phase || previous.question?.round !== state.question?.round)) {
+        lockedUntil = Date.now() + 700;
+        setTimeout(render, 720);
+      }
+      render();
+    },
+  });
+}
+
+element<HTMLFormElement>("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget as HTMLFormElement);
+  const id = String(data.get("event")).trim();
+  const key = store.key() ?? String(data.get("key"));
+  const error = element("login-error");
+  error.textContent = "";
+  try {
+    const response = await fetch(`/api/events/${id}/state?role=admin`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (response.status === 401) {
+      showLogin("管理キーが違います");
+      return;
+    }
+    if (!response.ok) {
+      error.textContent = "開けませんでした。大会IDを確かめてください";
+      return;
+    }
+    store.saveKey(key);
+    (event.target as HTMLFormElement).reset();
+    open(id);
+  } catch {
+    // 管理キーに半角で表せない文字があると、送る前に失敗する
+    error.textContent = "開けませんでした。通信と管理キーを確かめてください";
+  }
+});
+
+element("forget").addEventListener("click", () => {
+  store.clearKey();
+  showLogin();
+});
+element("switch").addEventListener("click", () => showLogin());
+element("main-action").addEventListener("click", () => {
+  const action = state && mainAction(state);
+  if (action) void send(action.command);
+});
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
+  button.addEventListener("click", () =>
+    void send({ type: button.dataset.command } as AdminCommand),
+  );
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-export]")) {
+  button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
+}
+element("delete").addEventListener("click", () => void deleteEvent());
+element("load-config").addEventListener("click", () => element("config-file").click());
+element<HTMLInputElement>("config-file").addEventListener("change", (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file) void loadConfig(file);
+  // 同じファイルを直して選び直せるようにする
+  input.value = "";
+});
+
+setInterval(() => {
+  if (state) renderTimers();
+}, 250);
+addEventListener("online", () => connection?.wake());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") connection?.wake();
+});
+
+const requested = new URLSearchParams(location.search).get("event");
+if (requested && /^[a-z0-9-]{1,32}$/.test(requested) && store.key() !== null) open(requested);
+else {
+  eventId = requested ?? "";
+  showLogin();
+}

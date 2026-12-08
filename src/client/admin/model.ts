@@ -1,0 +1,208 @@
+/** 司会用画面の判定。テストできるようにDOMに触れない。 */
+import type { AdminCommand, AdminState, QuestionView } from "../../shared/protocol.js";
+import type { KeyValueStore } from "../common/connection.js";
+
+/** 回答がこの時間増えなければ、締め切ってよい目安として強調する */
+export const STILL_MS = 3000;
+
+/** サーバーが次に出す問題の番号。残りが無ければ`null`（番号の決め方はサーバーの`open`と同じ） */
+export function nextNumber(state: AdminState): number | null {
+  const next = Math.max(0, ...state.questions.filter((q) => q.asked).map((q) => q.number)) + 1;
+  return next <= state.questions.length ? next : null;
+}
+
+export interface MainAction {
+  command: AdminCommand;
+  label: string;
+  sub: string;
+}
+
+/** 今押すべきボタン。無ければ`null`。 */
+export function mainAction(state: AdminState): MainAction | null {
+  if (!state.configured) return null;
+  const next = nextNumber(state);
+  // 番号は指定しない。古い画面から押しても、出題済みの問題を出し直して回答を消さないように
+  const open: MainAction | null =
+    next === null
+      ? null
+      : { command: { type: "open" }, label: "次の問題を出す", sub: `第${next}問` };
+
+  switch (state.phase) {
+    case "question":
+      return {
+        command: { type: "close" },
+        label: "締め切る",
+        sub: "猶予時間が終わると自動で締め切ります",
+      };
+    case "closed":
+      return { command: { type: "reveal" }, label: "正解発表", sub: "スクリーンと参加者に正解が出ます" };
+    case "idle":
+    case "reveal":
+      return (
+        open ?? {
+          command: { type: "ranking" },
+          label: "最終ランキングを出す",
+          sub: "全問を出題しました",
+        }
+      );
+    case "ranking":
+      return open;
+  }
+}
+
+/** その状態で使える操作か（サーバーが断る操作は押せないようにする） */
+export function isAvailable(type: AdminCommand["type"], state: AdminState): boolean {
+  switch (type) {
+    case "open":
+      return state.configured && state.phase !== "question";
+    case "close":
+      return state.phase === "question";
+    case "reveal":
+      return state.phase === "closed";
+    case "ranking":
+      return state.configured && state.phase !== "question" && state.phase !== "ranking";
+    case "idle":
+      return state.phase !== "idle";
+    case "resetAnswers":
+    case "resetAll":
+      return true;
+  }
+}
+
+export interface Confirmation {
+  title: string;
+  body: string;
+  ok: string;
+}
+
+/** 押し間違えると困る操作の確認文。確認が要らなければ`null`。 */
+export function confirmationFor(
+  command: AdminCommand,
+  state: AdminState,
+  remainingMs: number,
+): Confirmation | null {
+  switch (command.type) {
+    case "close":
+      return remainingMs > 0
+        ? {
+            title: "制限時間の前に締め切る",
+            body: `制限時間があと${Math.ceil(remainingMs / 1000)}秒残っています。`,
+            ok: "締め切る",
+          }
+        : null;
+    case "open": {
+      const question = command.number === undefined ? null : state.questions[command.number - 1];
+      if (!question?.asked) return null;
+      return {
+        title: `第${question.number}問を出し直す`,
+        body: `この問題の回答 ${question.answeredCount}件を消して、もう一度出題します。`,
+        ok: "出し直す",
+      };
+    }
+    case "idle":
+      return state.phase === "question"
+        ? { title: "出題を中止する", body: "出題中の問題を止めて、待機に戻します。", ok: "待機に戻す" }
+        : null;
+    case "resetAnswers":
+      return {
+        title: "回答のリセット",
+        body: "全問の回答を消して待機に戻します。参加者は残ります。元に戻せません。",
+        ok: "回答を消す",
+      };
+    case "resetAll":
+      return {
+        title: "全体のリセット",
+        body: `参加者${state.participantCount}人と全問の回答を消します。参加者は登録し直しになります。元に戻せません。`,
+        ok: "すべて消す",
+      };
+    default:
+      return null;
+  }
+}
+
+/** 状態を受け取ってから`elapsedMs`経った時点の、制限時間と猶予時間の残り */
+export function remaining(question: QuestionView, elapsedMs: number) {
+  const over = Math.max(0, elapsedMs - question.remainingMs);
+  return {
+    limitMs: Math.max(0, question.remainingMs - elapsedMs),
+    graceMs: Math.max(0, question.graceRemainingMs - over),
+  };
+}
+
+const KEY = "quiz-live:admin-key";
+const RECENT = "quiz-live:admin-events";
+const MAX_RECENT = 5;
+
+/** 管理キーと、最近使った大会ID。保存できない端末ではこのページの間だけ覚える。 */
+export function adminStore(storage: KeyValueStore | null) {
+  const memory = new Map<string, string>();
+  const read = (key: string): string | null => {
+    try {
+      return storage?.getItem(key) ?? memory.get(key) ?? null;
+    } catch {
+      return memory.get(key) ?? null;
+    }
+  };
+  const write = (key: string, value: string | null) => {
+    if (value === null) memory.delete(key);
+    else memory.set(key, value);
+    try {
+      if (value === null) storage?.removeItem(key);
+      else storage?.setItem(key, value);
+    } catch {
+      // メモリには残っている
+    }
+  };
+  const recent = (): string[] => {
+    try {
+      const value: unknown = JSON.parse(read(RECENT) ?? "[]");
+      return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+
+  return {
+    key: () => read(KEY),
+    saveKey: (key: string) => write(KEY, key),
+    clearKey: () => write(KEY, null),
+    recent,
+    remember(eventId: string) {
+      const list = [eventId, ...recent().filter((item) => item !== eventId)];
+      write(RECENT, JSON.stringify(list.slice(0, MAX_RECENT)));
+    },
+  };
+}
+
+/** チームの色の上に置く文字の色。明るい色の上では黒にする */
+export function textColorOn(color: string): "#000000" | "#ffffff" {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = parseInt(color.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#000000" : "#ffffff";
+}
+
+export interface PosterPage {
+  /** 帯の大きな文字（チーム名か大会名） */
+  heading: string;
+  /** 帯の小さな文字 */
+  kicker: string;
+  color: string;
+  url: string;
+}
+
+/** QRポスターの中身。チーム戦はチームごとに1枚、個人戦は1枚。 */
+export function posterPages(state: AdminState, origin: string, eventId: string): PosterPage[] {
+  if (!state.configured) return [];
+  const url = `${origin}/e/${eventId}`;
+  if (state.mode !== "team") {
+    return [{ heading: state.title, kicker: "全員参加クイズ", color: "#1c2447", url }];
+  }
+  return state.teams.map((team) => ({
+    heading: team.name,
+    kicker: state.title,
+    color: team.color,
+    url: `${url}/t/${team.code}`,
+  }));
+}

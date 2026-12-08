@@ -13,5 +13,10 @@
   },
   "include": ["worker-configuration.d.ts", "src/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
   // 画面の入り口と描画はDOMを使う。型チェックは tsconfig.client.json で行う
-  "exclude": ["src/client/*/main.ts", "src/client/*/view.ts", "src/client/*/sample.ts"]
+  "exclude": [
+    "src/client/*/main.ts",
+    "src/client/*/view.ts",
+    "src/client/*/sample.ts",
+    "src/client/admin/poster.ts"
+  ]
 }
