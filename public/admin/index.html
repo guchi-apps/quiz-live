@@ -13,7 +13,7 @@
         <h1>司会用画面</h1>
         <label>
           大会ID
-          <input name="event" required maxlength="32" pattern="[a-z0-9\-]{1,32}" autocapitalize="none" autocomplete="off" />
+          <input name="event" required maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" autocapitalize="none" autocomplete="off" />
         </label>
         <p id="recent" class="recent"></p>
         <label id="key-field">
@@ -66,6 +66,7 @@
         </section>
         </div>
 
+        <div class="control">
         <section class="card ops" aria-label="進行の操作">
           <h2>進行の操作</h2>
           <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
@@ -76,6 +77,12 @@
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
         </section>
+
+        <details id="preview" class="card preview" open>
+          <summary>スクリーンの映像（プレビュー）</summary>
+          <div id="preview-frame" class="frame"></div>
+        </details>
+        </div>
 
         <section class="card rank">
           <div id="team-ranking" hidden>

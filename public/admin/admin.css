@@ -35,7 +35,7 @@ button.chip { cursor: pointer; }
 .chip.warn { border-color: #f5b82e; color: #ffd978; }
 .spacer { flex: 1; }
 
-main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "live ops" "list rank" "list manage"; grid-template-rows: auto auto 1fr; }
+main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "live ops" "list rank" "list manage"; grid-template-rows: auto auto 1fr; }
 .card { background: #17213f; border: 1px solid #2b3760; border-radius: 12px; padding: 14px 16px; min-width: 0; scroll-margin-top: 8px; }
 .live { grid-area: live; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tie.urgent { order: -1; border: 2px solid #ffd23f; }
@@ -49,13 +49,18 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 #tie-note:empty { display: none; }
 .mini.gold:not(:disabled) { background: #ffd23f; border-color: #ffd23f; color: #1b1500; font-weight: 800; }
 #guesses-table { margin-top: 12px; }
-.ops { grid-area: ops; }
+.control { grid-area: ops; display: grid; gap: 14px; min-width: 0; }
 .rank { grid-area: rank; }
 .list { grid-area: list; }
 .manage { grid-area: manage; }
 @media (min-width: 1300px) {
-  main { grid-template-columns: minmax(0, 1fr) 300px 320px; grid-template-areas: "live ops rank" "list manage rank"; grid-template-rows: auto 1fr; }
+  main { grid-template-columns: minmax(0, 1fr) 360px 320px; grid-template-areas: "live ops rank" "list manage rank"; grid-template-rows: auto 1fr; }
 }
+
+.preview summary { cursor: pointer; font-size: 0.85rem; font-weight: bold; color: #9aa5cc; }
+.preview .frame { aspect-ratio: 16 / 9; margin-top: 8px; border: 1px solid #46548a; border-radius: 8px; overflow: hidden; }
+/* 見るだけの小窓。中へ操作や入力の先が移らないようにする */
+.preview iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 
 .phase { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .tag { font-weight: 800; border-radius: 8px; padding: 3px 12px; background: #46548a; }
@@ -110,6 +115,8 @@ dialog .btn:not(.red) { background: #e9ebf0; border-color: #c3c8d4; color: #1c21
   .wide-only { display: none; }
   header { padding: 8px 12px; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px; }
+  .control { display: contents; }
+  .preview { order: -1; }
   /* 操作ボタンは画面の下に固定し、その高さだけ下を空ける */
   body { padding-bottom: 190px; }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 0; border-width: 1px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }

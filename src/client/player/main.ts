@@ -140,6 +140,7 @@ function start({ eventId, teamCode }: JoinUrl) {
       receipt = null;
       if (identity) {
         state = null;
+        clearInterval(ticker);
         connection.close();
         open();
       }
@@ -202,6 +203,8 @@ function start({ eventId, teamCode }: JoinUrl) {
       storage?.removeItem(requestKey);
       showingCode = action === "participants";
       state = null;
+      // 出題中なら残り時間の更新が動いている。新しい状態が届くまで止める
+      clearInterval(ticker);
       receipt = null;
       form.reset();
       connection.close();

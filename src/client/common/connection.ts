@@ -73,6 +73,8 @@ const DEFAULT_TIMING: Timing = {
 export interface ConnectionOptions {
   eventId: string;
   role: Role;
+  /** スクリーンのみ。司会画面の小窓として接続する（接続中のスクリーンに数えない） */
+  preview?: boolean;
   /** `location.origin` */
   baseUrl: string;
   onState: (state: EventState) => void;
@@ -277,7 +279,7 @@ export function connect(options: ConnectionOptions): Connection {
 
   function openSocket() {
     clearTimeout(reconnectTimer);
-    const url = `${apiUrl.replace(/^http/, "ws")}/ws?role=${role}`;
+    const url = `${apiUrl.replace(/^http/, "ws")}/ws?role=${role}${options.preview ? "&preview=1" : ""}`;
     let created: SocketLike;
     try {
       created = createSocket(url);

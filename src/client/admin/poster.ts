@@ -80,7 +80,7 @@ async function start() {
   const message = document.getElementById("message")!;
   const eventId = new URLSearchParams(location.search).get("event") ?? "";
   const key = adminStore(localStore()).key();
-  if (!/^[a-z0-9-]{1,32}$/.test(eventId) || key === null) {
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || key === null) {
     message.textContent = "司会用画面でログインしてから、「QRポスター」を開いてください。";
     return;
   }

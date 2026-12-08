@@ -487,9 +487,30 @@ function render() {
 
 // ---- 開く・ログイン ----
 
+/**
+ * スクリーンの小窓。大会を開いていて、折りたたんでいない間だけ読み込む。
+ * `src`の差し替えは「戻る」の履歴を増やすので、iframeごと入れ替える。
+ */
+function showPreview() {
+  const box = element("preview-frame");
+  const url =
+    connection && element<HTMLDetailsElement>("preview").open
+      ? `/screen/?event=${eventId}&preview=1`
+      : null;
+  if ((box.querySelector("iframe")?.getAttribute("src") ?? null) === url) return;
+  box.replaceChildren();
+  if (!url) return;
+  const frame = node("iframe");
+  frame.src = url;
+  frame.title = "スクリーンのプレビュー";
+  frame.tabIndex = -1;
+  box.append(frame);
+}
+
 function showLogin(message = "") {
   connection?.close();
   connection = null;
+  showPreview();
   if (message) store.clearKey();
   element("app-view").hidden = true;
   element("login-view").hidden = false;
@@ -569,6 +590,7 @@ function open(id: string) {
       render();
     },
   });
+  showPreview();
 }
 
 element<HTMLFormElement>("login-form").addEventListener("submit", async (event) => {
@@ -604,6 +626,7 @@ element("forget").addEventListener("click", () => {
   showLogin();
 });
 element("switch").addEventListener("click", () => showLogin());
+element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);
   if (action) void send(action.command);
@@ -635,7 +658,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const requested = new URLSearchParams(location.search).get("event");
-if (requested && /^[a-z0-9-]{1,32}$/.test(requested) && store.key() !== null) open(requested);
+if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.key() !== null) open(requested);
 else {
   eventId = requested ?? "";
   showLogin();
