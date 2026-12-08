@@ -99,6 +99,21 @@ describe("アクセスキー", () => {
     expect((await open("ak-limit", ADMIN_KEY, "10.0.0.1")).status).toBe(200);
   });
 
+  it("全体のリセットとデータの削除で、失敗の記録も消す", async () => {
+    await upload("ak-wipe", config());
+    await setKey("ak-wipe", KEY);
+    const wipes = [
+      () => send("ak-wipe/commands", ADMIN_KEY, { method: "POST", body: { type: "resetAll" } }),
+      () => send("ak-wipe/data", ADMIN_KEY, { method: "DELETE" }),
+    ];
+    for (const wipe of wipes) {
+      for (let i = 0; i < 10; i++) await open("ak-wipe", "wrong-key-00", "10.0.2.1");
+      expect((await open("ak-wipe", KEY, "10.0.2.1")).status).toBe(429);
+      expect((await wipe()).status).toBe(200);
+      expect((await open("ak-wipe", KEY, "10.0.2.1")).status).toBe(200);
+    }
+  });
+
   it("入れた画面の通行証は、同じIPの他人が間違え続けても通り、キーを変えると使えない", async () => {
     await upload("ak-pass", config());
     await setKey("ak-pass", KEY);

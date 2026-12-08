@@ -5,7 +5,7 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
-import type { EventConfig, EventMode, Team, TiebreakQuestion } from "./config.js";
+import type { EventConfig, EventMode, Team, TeamJoin, TiebreakQuestion } from "./config.js";
 
 export type Role = "player" | "screen" | "admin";
 
@@ -122,6 +122,10 @@ interface BaseState {
   ended?: boolean;
   title: string;
   mode: EventMode;
+  /** チーム戦の参加方法（個人戦では`url`） */
+  teamJoin: TeamJoin;
+  /** 待機中のスクリーンに参加用のQRコードを出すか */
+  screenQr: boolean;
   participantCount: number;
   question: QuestionView | null;
   /** `phase`が`reveal`のときだけ */
@@ -155,6 +159,8 @@ export interface ScreenState extends BaseState {
   role: "screen";
   /** 参加用のQRコードに使う */
   teams: Team[];
+  /** チームごとの参加人数（`teams`と同じ順）。チーム戦の待機中だけ入り、それ以外は空 */
+  teamCounts: number[];
   /** 今の問題の回答数 */
   answeredCount: number;
 }
@@ -177,6 +183,8 @@ export interface AdminTiebreakQuestion extends TiebreakQuestion {
   asked: boolean;
   /** 結果が順位に反映されている */
   revealed: boolean;
+  /** 順位に反映した順（0始まり。反映していなければ-1）。出し直すと、これより後の結果も取り消す */
+  resultOrder: number;
 }
 
 export interface AdminState extends BaseState {

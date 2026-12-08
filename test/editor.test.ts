@@ -45,6 +45,20 @@ describe("入力ページの下書き", () => {
     expect(parsed(toInput(draft)).questions.map((question) => question.seconds)).toEqual([30, 20]);
   });
 
+  it("前の版で保存した設定は、無い項目を初期値にする", () => {
+    const saved = parsed(config());
+    const old = structuredClone(saved) as unknown as {
+      revealDelaySeconds?: number;
+      tiebreakQuestions: { seconds?: number }[];
+    };
+    delete old.revealDelaySeconds;
+    for (const question of old.tiebreakQuestions) delete question.seconds;
+    const draft = fromConfig(old as unknown as EventConfig);
+    expect(draft.revealDelaySeconds).toBe("3");
+    expect(draft.tiebreakQuestions[0]?.seconds).toBe("");
+    expect(parsed(toInput(draft))).toEqual(saved);
+  });
+
   it("何も入力していない欄の誤りを、項目の名前で示す", () => {
     const draft = emptyDraft();
     draft.tiebreakQuestions.push({ q: "高さは？", answer: "", unit: "", seconds: "abc" });
@@ -74,6 +88,15 @@ describe("入力ページの下書き", () => {
     expect(toInput({ ...emptyDraft(), teams: [first] }).teams).toEqual([]);
   });
 
+  it("チーム名は、使っていない最小の番号で入る", () => {
+    const first = newTeam([]);
+    const second = newTeam([first]);
+    expect([first.name, second.name]).toEqual(["チーム1", "チーム2"]);
+    expect(newTeam([second]).name).toBe("チーム1");
+    expect(newTeam([{ ...first, name: "赤組" }, second]).name).toBe("チーム1");
+    expect(newTeam([first, { ...second, name: "" }]).name).toBe("チーム2");
+  });
+
   it("画面に無い項目は、そのまま残して送る", () => {
     const saved = { ...parsed(config()), later: 1 } as EventConfig;
     (saved.questions[0] as unknown as Record<string, unknown>).image = "a.png";
@@ -91,6 +114,15 @@ describe("入力ページの下書き", () => {
     expect(draftStatus(stored, parsed(config({ title: "別の端末で保存" })))).toBe("conflict");
     expect(draftStatus(stored, null)).toBe("conflict");
     expect(draftStatus({ base: "null", draft: fromConfig(saved) }, saved)).toBe("none");
+  });
+
+  it("前の版で端末に残した下書きは、項目の順や無い項目で競合にしない", () => {
+    const saved = parsed(config());
+    const { teamJoin, screenQr, ...old } = saved;
+    const storage = memory();
+    const draft = { ...fromConfig(saved), title: "直しかけ" };
+    writeDraft(storage, "abc", { base: JSON.stringify(old), draft });
+    expect(draftStatus(readDraft(storage, "abc"), saved)).toBe("restore");
   });
 
   it("端末に残して読み戻せる。壊れた内容は使わない", () => {
@@ -114,6 +146,11 @@ describe("保存済みの設定の取得", () => {
     expect(await body("get-config")).toEqual({ ok: true, config: null, blocked: null });
     await upload("get-config", config());
     expect((await body("get-config")).config).toEqual(parsed(config()));
+  });
+
+  it("保存した後に取得した設定は、画面が持つ保存済みの内容と一致する", async () => {
+    await upload("get-config-same", config());
+    expect(savedText((await body("get-config-same")).config)).toBe(savedText(parsed(config())));
   });
 
   it("キーが無い・違う場合は返さず、アクセスキーでは返す", async () => {

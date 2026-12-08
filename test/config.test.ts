@@ -17,6 +17,8 @@ describe("大会の設定形式", () => {
       config: {
         mode: "individual",
         teamScoring: "average",
+        teamJoin: "url",
+        screenQr: true,
         defaultSeconds: 15,
         graceSeconds: 10,
         allowChange: false,
@@ -26,6 +28,29 @@ describe("大会の設定形式", () => {
         questions: [{ points: 1, seconds: 15, note: null }],
         tiebreakQuestions: [],
       },
+    });
+  });
+
+  it("参加方法とスクリーンのQRコード", () => {
+    const base = {
+      title: "チーム戦",
+      mode: "team",
+      teams: [
+        { code: "red", name: "赤", color: "#ff0000" },
+        { code: "blue", name: "青", color: "#0000ff" },
+      ],
+      questions: [{ q: "問題", choices: ["〇", "×"], answer: 1 }],
+    };
+    expect(parseConfig({ ...base, teamJoin: "select", screenQr: false })).toMatchObject({
+      ok: true,
+      config: { teamJoin: "select", screenQr: false },
+    });
+    expect(parseConfig({ ...base, teamJoin: "free" }).ok).toBe(false);
+    expect(parseConfig({ ...base, screenQr: "no" }).ok).toBe(false);
+    // 個人戦では選ぶチームが無い
+    expect(parseConfig({ ...base, mode: "individual", teamJoin: "select" })).toMatchObject({
+      ok: true,
+      config: { teamJoin: "url" },
     });
   });
 

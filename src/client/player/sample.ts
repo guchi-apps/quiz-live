@@ -26,6 +26,8 @@ const base: PlayerState = {
   configured: true,
   title: "サンプルクイズ大会",
   mode: "team",
+  teamJoin: "url",
+  screenQr: true,
   participantCount: 187,
   question: null,
   reveal: null,
@@ -101,6 +103,24 @@ const unregistered: Partial<Model> = {
 
 const SAMPLES: [string, string, Partial<Model>][] = [
   ["register", "未登録（チーム戦）", unregistered],
+  [
+    "register-select",
+    "未登録（共通のQRでチームを選ぶ）",
+    {
+      ...unregistered,
+      state: {
+        ...base,
+        me: null,
+        teamJoin: "select",
+        teams: [
+          team,
+          { code: "blue", name: "青チーム", color: "#1b6ca8" },
+          { code: "yellow", name: "黄チーム", color: "#f2b705" },
+        ],
+      },
+      teamCode: null,
+    },
+  ],
   ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
   ["code", "復帰コードの確認", { showingCode: true }],
   ["idle", "待機", {}],

@@ -63,7 +63,10 @@ export function newTeam(teams: Team[]): Team {
   const color =
     TEAM_COLORS.find((value) => !teams.some((team) => team.color === value)) ??
     TEAM_COLORS[teams.length % TEAM_COLORS.length]!;
-  return { code, name: "", color };
+  // 名前は使っていない最小の番号にする。直した名前や残っているチームは付け替えない
+  let number = 1;
+  while (teams.some((team) => team.name === `チーム${number}`)) number += 1;
+  return { code, name: `チーム${number}`, color };
 }
 
 export const emptyDraft = (): Draft => ({
@@ -71,6 +74,8 @@ export const emptyDraft = (): Draft => ({
   mode: "individual",
   teams: [],
   teamScoring: "average",
+  teamJoin: "url",
+  screenQr: true,
   defaultSeconds: "15",
   graceSeconds: "10",
   allowChange: false,
@@ -85,10 +90,14 @@ export function fromConfig(config: EventConfig): Draft {
   const { tiebreak, ...rest } = structuredClone(config);
   return {
     ...rest,
+    // 前の版で保存した設定には無い
+    teamJoin: config.teamJoin ?? "url",
+    screenQr: config.screenQr ?? true,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
-    revealDelaySeconds: String(config.revealDelaySeconds),
+    // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
+    revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
     questions: rest.questions.map((question) => ({
       ...question,
@@ -101,7 +110,7 @@ export function fromConfig(config: EventConfig): Draft {
       ...question,
       answer: String(question.answer),
       unit: question.unit ?? "",
-      seconds: question.seconds === TIEBREAK_SECONDS ? "" : String(question.seconds),
+      seconds: (question.seconds ?? TIEBREAK_SECONDS) === TIEBREAK_SECONDS ? "" : String(question.seconds),
     })),
   };
 }
@@ -177,7 +186,7 @@ function label(path: string): string {
   if (!item) return LABELS[path] ?? path;
   const [, list, number, key, choice] = item;
   const head =
-    list === "questions" ? `第${number}問` : list === "teams" ? `チーム${number}` : `同点決勝${number}`;
+    list === "questions" ? `第${number}問` : list === "teams" ? `${number}行目のチーム` : `同点決勝${number}`;
   return `${head}${key ? (ITEM_LABELS[key] ?? `の${key}`) : ""}${choice ?? ""}`;
 }
 
@@ -221,8 +230,16 @@ export interface StoredDraft {
   draft: Draft;
 }
 
+/** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
+const comparable = (value: object | null) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
 /** 保存済みの設定が変わったかを比べるための文字列 */
-export const savedText = (config: EventConfig | null) => JSON.stringify(config);
+export const savedText = (config: EventConfig | null) => comparable(config);
 
 export const draftOf = (config: EventConfig | null) => (config ? fromConfig(config) : emptyDraft());
 
@@ -234,7 +251,8 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
       Array.isArray(draft?.questions) &&
       Array.isArray(draft.teams) &&
       Array.isArray(draft.tiebreakQuestions)
-      ? value
+      ? // 前の版で残した`base`も、今の形にそろえて比べる
+        { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) }
       : null;
   } catch {
     return null;
@@ -264,7 +282,6 @@ export function draftStatus(
   saved: EventConfig | null,
 ): "none" | "restore" | "conflict" {
   if (!stored) return "none";
-  const input = JSON.stringify(toInput(stored.draft));
-  if (input === JSON.stringify(toInput(draftOf(saved)))) return "none";
+  if (comparable(toInput(stored.draft)) === comparable(toInput(draftOf(saved)))) return "none";
   return stored.base === savedText(saved) ? "restore" : "conflict";
 }
