@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import packageJson from "../package.json";
 import { isValidEventId } from "../src/event-id";
 import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
 import { ADMIN_KEY, create, request, setup, socket, run } from "./helpers";
@@ -12,7 +13,11 @@ describe("大会のWebSocket", () => {
     const b = await socket("event-b", "screen");
 
     expect(await a.nextState()).toMatchObject({ configured: true, participantCount: 1 });
-    expect(await b.nextState()).toMatchObject({ configured: false, participantCount: 0 });
+    expect(await b.nextState()).toMatchObject({
+      configured: false,
+      participantCount: 0,
+      version: packageJson.version,
+    });
     a.close();
     b.close();
   });

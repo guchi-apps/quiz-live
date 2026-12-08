@@ -12,6 +12,8 @@ const base: ScreenState = {
   teamJoin: "url",
   screenQr: true,
   participantCount: 187,
+  sharedAnswer: false,
+  answerTargets: 187,
   question: null,
   reveal: null,
   ranking: null,

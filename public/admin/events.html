@@ -16,12 +16,12 @@
       <form id="login-form" class="panel">
         <h1>大会の一覧</h1>
         <label>
-          管理キー
+          アクセスキー
           <input name="admin" type="password" required autocomplete="off" />
         </label>
         <p id="login-error" class="error" role="alert"></p>
         <button type="submit" class="btn blue">開く</button>
-        <p class="hint">この画面は管理キーでだけ開けます。司会用画面で保存した管理キーがあれば、入力せずに一覧を出します。</p>
+        <p class="hint">この画面は管理者のキーでだけ開けます。司会用画面で管理者のキーを入れたことがあれば、入力せずに一覧を出します。</p>
       </form>
     </section>
 
@@ -35,6 +35,17 @@
       </header>
 
       <div class="events-wrap">
+        <section class="card">
+          <h2>大会を作るためのキー</h2>
+          <p id="create-key-status" class="hint"></p>
+          <form id="create-key-form" class="key-row">
+            <input name="createKey" required minlength="4" maxlength="64" pattern="[!-~]+" placeholder="例: 4桁の数字" aria-label="大会を作るためのキー" autocapitalize="none" autocomplete="off" />
+            <button type="submit" id="create-key-save" class="btn blue">決める</button>
+            <button type="button" id="create-key-stop" class="btn" hidden>止める</button>
+          </form>
+          <p class="hint">このキーを渡した人は、司会用画面の最初の画面で大会を作れます（この一覧や、ほかの人の大会は開けません）。決めたキーは後から表示できないので控えておいてください。変えると前のキーは使えなくなります。</p>
+        </section>
+
         <section class="card">
           <h2 class="wide-only">大会の件数</h2>
           <div class="event-counts" role="group" aria-label="状態で絞り込む">

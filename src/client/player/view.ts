@@ -4,6 +4,7 @@
  */
 import type {
   AnswerInput,
+  PlayerSelf,
   PlayerState,
   QuestionView,
   TiebreakView,
@@ -91,9 +92,20 @@ const STATUS_TEXT = {
   sent: "送信済み ✓",
 };
 
-function answerStatusText(view: AnswerView, closed: boolean): string {
+function answerStatusText(
+  view: AnswerView,
+  closed: boolean,
+  team: PlayerSelf["teamAnswer"],
+  symbols: string[],
+): string {
   if (view.delivery === "late") {
     return view.choice === null ? "時間内に届きませんでした" : "変更は間に合いませんでした";
+  }
+  // 1チーム1回答。チームの誰かが答えていれば、その回答と押した人を出す
+  if (view.delivery === "sent" && team) {
+    return team.mine
+      ? "送信済み ✓（チームの回答）"
+      : `チームの回答：${symbols[team.choice - 1] ?? ""}（${team.nickname}さん）`;
   }
   if (view.delivery !== "none") return STATUS_TEXT[view.delivery];
   return closed ? "未回答" : "答えを1つ選んでください";
@@ -143,7 +155,7 @@ function renderQuestion(
                 node("span", "caption", ...parts),
               ]
             : parts),
-          node("span", "mine", "✓ あなたの回答"),
+          node("span", "mine", state.sharedAnswer ? "✓ チームの回答" : "✓ あなたの回答"),
         ) as HTMLButtonElement;
         button.type = "button";
         return button;
@@ -163,7 +175,7 @@ function renderQuestion(
 
   const status = element("answer-status");
   status.className = view.delivery;
-  status.textContent = answerStatusText(view, closed);
+  status.textContent = answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols);
 }
 
 const VERDICTS = { correct: "⭕ 正解", wrong: "❌ 不正解", unanswered: "未回答" };
@@ -211,9 +223,9 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
           node(
             "span",
             "label",
-            `${label(index)}${right ? " ⭕" : ""}${mine === index + 1 ? "（あなた）" : ""}`,
+            `${label(index)}${right ? " ⭕" : ""}${mine === index + 1 ? (state.sharedAnswer ? "（チーム）" : "（あなた）") : ""}`,
           ),
-          node("b", "", `${count}人`),
+          node("b", "", `${count}${state.sharedAnswer ? "チーム" : "人"}`),
         ),
         node("div", "meter", bar),
       );
@@ -229,17 +241,43 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
 const scoreText = ({ correct, score }: { correct: number; score: number }) =>
   score === correct ? `${correct}問` : `${correct}問・${score}点`;
 
-function rankingRow(rank: number, name: string, value: string, mine: boolean) {
+function rankingRow(rank: number, name: string, value: string, mine: boolean, suffix = "（あなた）") {
   return node(
     "li",
     mine ? "me" : "",
     node("b", "", `${rank}`),
-    node("span", "label", mine ? `${name}（あなた）` : name),
+    node("span", "label", mine ? `${name}${suffix}` : name),
     node("span", "value", value),
   );
 }
 
+/** 1チーム1回答の順位。個人の順位は無く、自分のチームの順位とチームの一覧を出す */
+function renderTeamRanking(state: PlayerState) {
+  const me = state.me!;
+  const { standing } = me;
+  const teams = state.ranking?.teams ?? [];
+  element("ranking-title").textContent = state.ranking?.final ? "最終結果" : "途中経過";
+  element("ranking-empty").hidden = teams.length > 0 || standing !== null;
+  element("standing").hidden = standing === null;
+  element("team-standing").hidden = true;
+  if (standing) {
+    element("standing-total").textContent = `${me.team?.name ?? "チーム"}の順位（${standing.total}チーム中）`;
+    element("standing-rank").textContent = `${standing.rank}位`;
+    element("standing-score").textContent = `正解 ${scoreText(standing)}`;
+  }
+  const isMine = (name: string) => name === me.team?.name;
+  element("top").replaceChildren(
+    ...teams.map((team) =>
+      rankingRow(team.rank, team.name, `${formatPoints(team.score)}点`, isMine(team.name), "（あなたのチーム）"),
+    ),
+  );
+}
+
+const formatPoints = (score: number) =>
+  score.toLocaleString("ja-JP", { maximumFractionDigits: 1 });
+
 function renderRanking(state: PlayerState) {
+  if (state.sharedAnswer) return renderTeamRanking(state);
   const me = state.me!;
   const { standing } = me;
   const entries = state.ranking?.entries ?? [];

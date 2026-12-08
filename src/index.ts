@@ -17,6 +17,7 @@ import {
   MAX_IMAGE_BYTES,
   type ApiResult,
   type CreateEventResult,
+  type CreateKeyStatus,
   type EventListResult,
 } from "./shared/protocol";
 
@@ -106,29 +107,74 @@ async function imageResponse(env: Env, eventId: string, imageId: string): Promis
   });
 }
 
-/** `/api/events`。POSTは大会の作成、GETは大会の一覧。どちらも管理キーだけ */
+/**
+ * `/api/events`。POSTは大会の作成で、管理キーか作成用のキーで通す。
+ * GETは大会の一覧で、管理キーだけ
+ */
 async function handleEvents(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST" && request.method !== "GET") {
     return failure(405, "method not allowed");
   }
-  if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+  const admin = await isAdminRequest(request, env);
   if (request.method === "GET") {
+    if (!admin) return failure(401, "管理キーが違います");
     const events = await registryOf(env).list();
     return json({ ok: true, events } satisfies EventListResult);
   }
-  return createEvent(env);
+  if (!admin) {
+    const key = bearer(request);
+    const result = key ? await registryOf(env).checkCreateKey(key, clientIp(request)) : "denied";
+    if (result === "limited") {
+      return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
+    }
+    if (result === "denied") return failure(401, "アクセスキーが違います");
+  }
+  const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+  const accessKey = body?.accessKey;
+  // 作成用のキーで作った人は、後から大会のアクセスキーを決められないので、ここで決めてもらう
+  if (accessKey === undefined && admin) return createEvent(env, admin);
+  if (!isValidAccessKey(accessKey)) {
+    return failure(400, "この大会のアクセスキーを、半角の英数字・記号で4〜64文字で決めてください");
+  }
+  return createEvent(env, admin, accessKey);
 }
 
 /** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
-async function createEvent(env: Env): Promise<Response> {
+async function createEvent(env: Env, admin: boolean, accessKey?: string): Promise<Response> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const eventId = newEventId();
-    if (await eventOf(env, eventId).create()) {
+    const event = eventOf(env, eventId);
+    if (await event.create()) {
+      if (accessKey !== undefined) await event.setAccessKey(accessKey);
       await syncRegistry(env, eventId);
-      return json({ ok: true, eventId } satisfies CreateEventResult, 201);
+      return json({ ok: true, eventId, admin } satisfies CreateEventResult, 201);
     }
   }
   return failure(503, "大会を作れませんでした。もう一度お試しください");
+}
+
+/** `/api/create-key`。大会を作るためだけのキーを、管理キーで見る・決める・止める */
+async function handleCreateKey(request: Request, env: Env): Promise<Response> {
+  if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+  const registry = registryOf(env);
+  switch (request.method) {
+    case "GET":
+      return json({ ok: true, enabled: await registry.hasCreateKey() } satisfies CreateKeyStatus);
+    case "PUT": {
+      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+      const key = body?.createKey;
+      if (!isValidAccessKey(key)) {
+        return failure(400, "キーは半角の英数字・記号で4〜64文字にしてください");
+      }
+      await registry.setCreateKey(key);
+      return json({ ok: true });
+    }
+    case "DELETE":
+      await registry.setCreateKey(null);
+      return json({ ok: true });
+    default:
+      return failure(405, "method not allowed");
+  }
 }
 
 /**
@@ -321,6 +367,7 @@ export default {
     }
 
     if (pathname === "/api/events") return handleEvents(request, env);
+    if (pathname === "/api/create-key") return handleCreateKey(request, env);
 
     const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
     if (imageEventId !== undefined && imageId !== undefined) {

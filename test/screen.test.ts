@@ -12,7 +12,7 @@ import {
   timerView,
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
-import type { RevealView, ScreenState } from "../src/shared/protocol";
+import type { PlayerState, RevealView, ScreenState } from "../src/shared/protocol";
 import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
 
 describe("スクリーン画面の計算", () => {
@@ -96,7 +96,6 @@ describe("司会の操作で正解を強調する大会", () => {
     await setup("manual", { revealHighlight: "manual", revealDelaySeconds: 10 });
     await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await highlight("manual")).toBeNull();
-    expect((await state("manual", "player")).reveal?.highlightInMs).toBeNull();
 
     await run("manual", { type: "highlight" });
     // 設定の間（10秒）は使わない。人数を読む時間の残りだけ
@@ -107,6 +106,40 @@ describe("司会の操作で正解を強調する大会", () => {
     // 次の発表では、また押されるまで待つ
     await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await highlight("manual")).toBeNull();
+  });
+
+  it("押されるまで、参加者へは正解と順位を送らない", async () => {
+    const id = await setup("manual-hidden", { revealHighlight: "manual" });
+    const player = () => state<PlayerState>("manual-hidden", "player", id);
+    await run("manual-hidden", { type: "open" }, { type: "close" }, { type: "reveal" });
+    const held = await player();
+    expect(held).toMatchObject({ phase: "reveal", reveal: null, me: { standing: null } });
+    expect(JSON.stringify(held)).not.toContain("ヒミツの解説");
+
+    await run("manual-hidden", { type: "highlight" });
+    expect(await player()).toMatchObject({
+      reveal: { answer: 3, note: "ヒミツの解説" },
+      me: { standing: { rank: 1 } },
+    });
+  });
+
+  it("同点決勝も、押されるまで参加者へは結果と順位を送らない", async () => {
+    const id = await setup("manual-tiebreak", { revealHighlight: "manual" });
+    await stubOf("manual-tiebreak").addParticipant({ nickname: "はなこ", teamCode: null, recoveryHash: "hash2" });
+    const player = () => state<PlayerState>("manual-tiebreak", "player", id);
+    await run("manual-tiebreak", { type: "open" }, { type: "close" }, { type: "reveal" });
+    await run("manual-tiebreak", { type: "openTiebreak" }, { type: "close" }, { type: "reveal" });
+    const held = await player();
+    expect(held.tiebreak).toMatchObject({ result: null });
+    expect(held.me?.standing).toBeNull();
+    // スクリーンには、強調を待つ形で届く
+    const screen = await state<ScreenState>("manual-tiebreak", "screen");
+    expect(screen.tiebreak?.result).toMatchObject({ answer: 333, highlightInMs: null });
+
+    await run("manual-tiebreak", { type: "highlight" });
+    const shown = await player();
+    expect(shown.tiebreak?.result?.answer).toBe(333);
+    expect(shown.me?.standing).not.toBeNull();
   });
 
   it("正解発表の間しか使えず、自動の大会では何もしない", async () => {

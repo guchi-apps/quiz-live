@@ -391,11 +391,12 @@ export function createScreen(
     const footer = h("footer", "progress", "回答", answered, total, h("div", "track", bar));
 
     let counted = false;
+    const unit = state.sharedAnswer ? "チーム" : "人";
     const showCounts = (counts: number[]) => {
       if (counted) return;
       counted = true;
       rows.forEach((row, index) =>
-        row.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), "人")),
+        row.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
       );
       // 人数の分だけ選択肢の文字の枠が狭くなる
       fitText(choices);
@@ -417,8 +418,8 @@ export function createScreen(
     update = (next) => {
       timer.sync(next.question?.remainingMs ?? 0);
       answered.textContent = String(next.answeredCount);
-      total.textContent = `／ ${next.participantCount}人`;
-      const ratio = next.answeredCount / Math.max(1, next.participantCount);
+      total.textContent = `／ ${next.answerTargets}${next.sharedAnswer ? "チーム" : "人"}`;
+      const ratio = next.answeredCount / Math.max(1, next.answerTargets);
       bar.style.width = `${Math.min(100, ratio * 100)}%`;
       if (next.reveal) {
         answer = { choice: next.reveal.answer, note: next.reveal.note };
@@ -444,7 +445,8 @@ export function createScreen(
       "ランキング",
       h("span", view.final ? "tag final" : "tag", view.final ? "最終結果" : "途中経過"),
     );
-    if (view.entries.length === 0) {
+    // 1チーム1回答は個人の順位が無く、チームだけを出す
+    if (view.entries.length === 0 && !(state.sharedAnswer && view.teams?.length)) {
       return [heading, h("div", "center", h("p", "lead", "集計中です"))];
     }
 
@@ -474,7 +476,14 @@ export function createScreen(
       h("section", "board", title ? h("h2", "", title) : null, h("ol", "", ...rows));
 
     /** 列ごとのページ。多いほうに合わせて切り替え、少ないほうは繰り返す */
-    const columns = teams
+    const columns = state.sharedAnswer && teams
+      ? [0, 1].map((side) => ({
+          title: null,
+          pages: paginate(teams, RANKING_ROWS * 2).map((page) =>
+            page.slice(side * RANKING_ROWS, (side + 1) * RANKING_ROWS),
+          ),
+        }))
+      : teams
       ? [
           { title: "チーム", pages: paginate(teams, RANKING_ROWS) },
           { title: "個人", pages: paginate(people, RANKING_ROWS) },
