@@ -234,6 +234,46 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor summary { cursor: pointer; font-weight: bold; color: #9aa5cc; font-size: 0.85rem; }
 .editor details[open] summary { margin-bottom: 10px; }
 
+/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
+.progress summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; list-style: none; color: inherit; font-size: inherit; font-weight: normal; }
+.progress summary::-webkit-details-marker { display: none; }
+.progress summary::before { content: "▶"; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #46548a; border-radius: 8px; font-size: 0.75rem; color: #c3cbe8; }
+.progress details[open] summary::before { content: "▼"; }
+.progress summary h2 { margin: 0; }
+.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.8rem; color: #c3cbe8; }
+.progress summary .chips span { background: #0e1630; border: 1px solid #2b3760; border-radius: 999px; padding: 1px 9px; }
+.progress summary:focus-visible { outline: 2px solid #ffd23f; outline-offset: 4px; border-radius: 6px; }
+.progress-body { border-top: 1px solid #2b3760; padding-top: 12px; }
+.progress .group + .group { border-top: 1px solid #2b3760; padding-top: 12px; }
+.progress .group h3 { margin: 0 0 8px; font-size: 0.8rem; color: #ffd23f; letter-spacing: 0.05em; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.editor .lab { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 4px; padding: 0; }
+.editor .lab label { display: inline; }
+.unit { display: flex; align-items: center; gap: 6px; }
+.unit input { width: 96px; }
+.unit span { color: #c3cbe8; }
+.sub-field { margin-left: 14px !important; padding-left: 12px !important; border-left: 2px solid #2b3760 !important; }
+.sub-field.off { opacity: 0.45; }
+.help { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #6b7bb5; background: none; color: #c3cbe8; font: bold 0.8rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
+.help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.help:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.explain { background: #0e1630; border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: #dbe2f7; }
+.explain p { margin: 0 0 4px; }
+.explain p:last-child { margin: 0; }
+
+/* チームの戦い方 */
+.options { display: grid; gap: 8px; }
+.option { position: relative; display: block; cursor: pointer; }
+.option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.option > span { display: block; border: 1px solid #46548a; border-radius: 10px; padding: 10px 12px 10px 40px; position: relative; }
+.option > span::before { content: ""; position: absolute; left: 12px; top: 12px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6b7bb5; box-sizing: border-box; }
+.option input:checked + span { border-color: #2563eb; background: #1b2a5a; }
+.option input:checked + span::before { border: 5px solid #2563eb; background: #fff; }
+.option input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.option b { display: block; }
+.option small { color: #9aa5cc; }
+.team-scoring { margin-top: 12px !important; }
+
 .banner { border-radius: 10px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
 .banner.failed { border-color: #ff7a7f; background: #3a1c2c; }
 .banner ul { margin: 4px 0 0; padding-left: 20px; }
@@ -257,4 +297,5 @@ header:has(+ .menu) { border-bottom: 0; }
   .save-bar { padding-left: 12px; padding-right: 12px; }
   .choice-row { gap: 6px; }
   .correct-toggle span { min-width: 56px; }
+  .grid2 { grid-template-columns: 1fr; }
 }

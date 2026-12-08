@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { TIEBREAK_SECONDS, type EventConfig, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
+import { TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 
@@ -26,6 +26,7 @@ export type Draft = Omit<
   | "graceSeconds"
   | "rankingSize"
   | "revealDelaySeconds"
+  | "revealHighlight"
   | "tiebreak"
   | "questions"
   | "tiebreakQuestions"
@@ -34,6 +35,7 @@ export type Draft = Omit<
   graceSeconds: string;
   rankingSize: string;
   revealDelaySeconds: string;
+  revealHighlight: RevealHighlight;
   /** 同点決勝を行う順位。"0"は行わない */
   tiebreakRank: string;
   questions: DraftQuestion[];
@@ -76,6 +78,7 @@ export const emptyDraft = (): Draft => ({
   allowChange: false,
   rankingSize: "10",
   revealDelaySeconds: "3",
+  revealHighlight: "auto",
   tiebreakRank: "3",
   questions: [newQuestion()],
   tiebreakQuestions: [],
@@ -90,6 +93,7 @@ export function fromConfig(config: EventConfig): Draft {
     rankingSize: String(config.rankingSize),
     // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
     revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
+    revealHighlight: config.revealHighlight ?? "auto",
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
     questions: rest.questions.map((question) => ({
       ...question,
@@ -124,6 +128,8 @@ export function toInput(draft: Draft): Record<string, unknown> {
     graceSeconds: numeric(draft.graceSeconds),
     rankingSize: numeric(draft.rankingSize),
     revealDelaySeconds: numeric(draft.revealDelaySeconds),
+    // 自動（既定）は送らない。前の版の設定と同じ形に保つ
+    revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
     tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
     questions: draft.questions.map((question) => ({
       ...question,
@@ -155,6 +161,8 @@ const LABELS: Record<string, string> = {
   graceSeconds: "締め切りの猶予時間",
   rankingSize: "ランキングの表示人数",
   revealDelaySeconds: "正解を強調するまでの間",
+  revealHighlight: "正解の強調",
+  teamScoring: "チームの戦い方",
   "tiebreak.upToRank": "同点決勝を行う順位",
   questions: "問題",
   tiebreakQuestions: "同点決勝の問題",
@@ -189,10 +197,29 @@ function message(path: string, original: string): string {
   return original.replace("文字の文字列にしてください", "文字で入力してください");
 }
 
-/** 画面の上からの順番（基本・チーム・問題・同点決勝・詳しい設定） */
+/** 「進行の設定」の欄にある項目（`parseConfig`の場所） */
+export const PROGRESS_PATHS = [
+  "defaultSeconds",
+  "graceSeconds",
+  "allowChange",
+  "revealHighlight",
+  "revealDelaySeconds",
+  "rankingSize",
+  "tiebreak",
+  "tiebreak.type",
+  "tiebreak.upToRank",
+];
+
+/** 画面の上からの順番（基本・進行の設定・チーム・問題・同点決勝） */
 function position(path: string): number {
-  const order = [/^title/, /^teams/, /^questions/, /^tiebreakQuestions/];
-  const at = order.findIndex((pattern) => pattern.test(path));
+  const order: ((path: string) => boolean)[] = [
+    (at) => /^(title|mode)$/.test(at),
+    (at) => PROGRESS_PATHS.includes(at),
+    (at) => /^(teams|teamScoring)/.test(at),
+    (at) => /^questions/.test(at),
+    (at) => /^tiebreakQuestions/.test(at),
+  ];
+  const at = order.findIndex((matches) => matches(path));
   return at < 0 ? order.length : at;
 }
 
@@ -231,12 +258,17 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
   try {
     const value = JSON.parse(storage?.getItem(draftKey(eventId)) ?? "null") as StoredDraft | null;
     const draft = value?.draft;
-    return typeof value?.base === "string" &&
-      Array.isArray(draft?.questions) &&
-      Array.isArray(draft.teams) &&
-      Array.isArray(draft.tiebreakQuestions)
-      ? value
-      : null;
+    if (
+      typeof value?.base !== "string" ||
+      !Array.isArray(draft?.questions) ||
+      !Array.isArray(draft.teams) ||
+      !Array.isArray(draft.tiebreakQuestions)
+    ) {
+      return null;
+    }
+    // 前の版で残した下書きには無い
+    draft.revealHighlight ??= "auto";
+    return value;
   } catch {
     return null;
   }

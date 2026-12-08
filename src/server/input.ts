@@ -40,6 +40,7 @@ export function parseCommand(value: unknown): AdminCommand | null {
       return Number.isInteger(number) ? { type, number: number as number } : null;
     case "close":
     case "reveal":
+    case "highlight":
     case "ranking":
     case "idle":
     case "resetAnswers":

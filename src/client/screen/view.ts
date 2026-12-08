@@ -154,6 +154,26 @@ export function createScreen(
     );
   }
 
+  /**
+   * 正解を強調する。`null`（司会の操作待ち）の間は、届いた状態で残りが決まるまで待つ。
+   * 画面は組み直さない（棒グラフの演出をやり直さないように）
+   */
+  function whenHighlighted(
+    first: number | null,
+    remaining: (next: ScreenState) => number | null,
+    apply: () => void,
+  ) {
+    let scheduled = false;
+    const schedule = (ms: number | null) => {
+      if (scheduled || ms === null) return;
+      scheduled = true;
+      if (ms > 0) timers.push(setTimeout(apply, ms));
+      else apply();
+    };
+    schedule(first);
+    update = (next) => schedule(remaining(next));
+  }
+
   function idle(state: ScreenState) {
     const participants = h("b");
     update = (next) => {
@@ -334,14 +354,13 @@ export function createScreen(
       note ? fitted("note", `解説　${note}`, 28) : h("div", "note empty"),
     );
 
-    update = () => {};
     // 開き直した・つなぎ直したときは、残りの分だけ演出する
-    if (highlightInMs > 0) {
-      root.classList.add("grow");
-      timers.push(setTimeout(() => root.classList.add("answered"), highlightInMs));
-    } else {
-      root.classList.add("answered");
-    }
+    if (highlightInMs !== 0) root.classList.add("grow");
+    whenHighlighted(
+      highlightInMs,
+      (next) => next.reveal?.highlightInMs ?? null,
+      () => root.classList.add("answered"),
+    );
     return [header(state), root];
   }
 
@@ -506,10 +525,8 @@ export function createScreen(
         );
       }
     };
-    update = () => {};
     // 開き直した・つなぎ直したときは、残りの分だけ待つ
-    if (highlightInMs > 0) timers.push(setTimeout(open, highlightInMs));
-    else open();
+    whenHighlighted(highlightInMs, (next) => next.tiebreak?.result?.highlightInMs ?? null, open);
     return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups), state), root];
   }
 

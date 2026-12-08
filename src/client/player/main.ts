@@ -129,10 +129,15 @@ function start({ eventId, teamCode }: JoinUrl) {
     receipt = receiptFromState(next, receipt);
     limitAt = performance.now() + (asking(next)?.remainingMs ?? 0);
     // スクリーンが正解を強調するまで、締め切りの画面のまま待つ
-    const holdMs = next.reveal?.highlightInMs ?? next.tiebreak?.result?.highlightInMs ?? 0;
-    revealAt = performance.now() + holdMs;
+    // `null`は司会の操作待ち。押されると状態が届き直す
+    const holdMs = next.reveal
+      ? next.reveal.highlightInMs
+      : next.tiebreak?.result
+        ? next.tiebreak.result.highlightInMs
+        : 0;
+    revealAt = holdMs === null ? Infinity : performance.now() + holdMs;
     clearTimeout(revealTimer);
-    if (holdMs > 0) revealTimer = setTimeout(render, holdMs);
+    if (holdMs !== null && holdMs > 0) revealTimer = setTimeout(render, holdMs);
 
     // 大会がリセットされて参加者IDが無効になったら、登録画面に戻す。
     // 別のタブで登録し直していれば、その参加者に切り替える

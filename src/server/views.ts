@@ -35,6 +35,8 @@ export interface Progress {
   lastAnswerAt: number | null;
   /** 正解発表を始めた時刻。この項目より前に保存した進行には無い */
   revealedAt?: number;
+  /** 司会が正解の強調を押した時刻（`revealHighlight`が`manual`の大会）。発表のたびに消す */
+  highlightedAt?: number | null;
   asked: number[];
   revealed: number[];
   // 以下は同点決勝の分。この項目より前に保存した進行には無い
@@ -104,34 +106,43 @@ function choiceCounts(snapshot: Snapshot, question: Question): number[] {
   return counts;
 }
 
+/**
+ * 正解を強調するまでの残り。`barsMs`は棒グラフが伸びきるまで。
+ * 司会の操作で強調する大会は、押されるまで`null`。押されても棒グラフが伸びきるまでは待つ
+ */
+function highlightIn({ config, progress, now }: Snapshot, barsMs: number): number | null {
+  const shown = (progress.revealedAt ?? 0) + barsMs;
+  // `revealHighlight`・`revealDelaySeconds`は、この項目より前に読み込んだ設定には無い
+  if (config?.revealHighlight === "manual") {
+    const at = progress.highlightedAt ?? null;
+    return at === null ? null : Math.max(0, Math.max(shown, at) - now);
+  }
+  return Math.max(0, shown + (config?.revealDelaySeconds ?? 3) * 1000 - now);
+}
+
 function revealView(snapshot: Snapshot): RevealView | null {
   const question = currentQuestion(snapshot);
-  const { config, progress, now } = snapshot;
+  const { config, progress } = snapshot;
   if (progress.phase !== "reveal" || !config || !question) return null;
-  // この項目より前に読み込んだ設定には無い
-  const delayMs = (config.revealDelaySeconds ?? 3) * 1000;
   return {
     answer: question.answer,
     note: question.note,
     counts: choiceCounts(snapshot, question),
-    highlightInMs: Math.max(0, (progress.revealedAt ?? 0) + REVEAL_BARS_MS + delayMs - now),
+    highlightInMs: highlightIn(snapshot, REVEAL_BARS_MS),
   };
 }
 
 /** 同点決勝の結果。`size`は組ごとに載せる人数 */
 function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null {
-  const { config, progress, standings, participants, now } = snapshot;
+  const { config, progress, standings, participants } = snapshot;
   if (!config || !progress.tiebreak || progress.phase !== "reveal") return null;
   const { number } = progress.tiebreak;
   const index = (progress.tiebreakResults ?? []).findIndex((item) => item.number === number);
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return {
     answer: config.tiebreakQuestions[number - 1]!.answer,
-    // 棒グラフは無いので、`revealDelaySeconds`の間だけを置く
-    highlightInMs: Math.max(
-      0,
-      (progress.revealedAt ?? 0) + (config.revealDelaySeconds ?? 3) * 1000 - now,
-    ),
+    // 棒グラフは無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
+    highlightInMs: highlightIn(snapshot, 0),
     groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
       rank,
       count: entries.length,

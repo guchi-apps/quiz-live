@@ -12,6 +12,7 @@ import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import {
   adminStore,
+  awaitingHighlight,
   confirmationFor,
   isAvailable,
   liveAlert,
@@ -674,7 +675,13 @@ function open(id: string) {
       // 無いIDが「最近使った大会ID」に残らないように、開けてから覚える
       if (!previous) store.remember(id);
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
-      if (previous && (previous.phase !== state.phase || asking(previous)?.round !== asking(state)?.round)) {
+      if (
+        previous &&
+        (previous.phase !== state.phase ||
+          asking(previous)?.round !== asking(state)?.round ||
+          // 「正解を出す」の後も、同じボタンが「次の問題を出す」に替わる
+          awaitingHighlight(previous) !== awaitingHighlight(state))
+      ) {
         lockedUntil = Date.now() + 700;
         setTimeout(render, 720);
       }
