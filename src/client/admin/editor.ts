@@ -15,9 +15,11 @@ import { imageUrl, picture } from "../common/picture.js";
 import { compressImage } from "./compress.js";
 import {
   addChoice,
+  clearImages,
   draftOf,
   draftStatus,
   fieldErrors,
+  hasImages,
   newQuestion,
   newTeam,
   newTiebreakQuestion,
@@ -85,6 +87,11 @@ const helpsOpen = new Set<string>();
 let detailsOpen = false;
 /** 画像を送っている選択肢の番号（0始まり）。問題は並べ替えられるので、中身そのもので覚える */
 const uploading = new Map<DraftQuestion, Set<number>>();
+/** 「選択肢の画像」を「付ける」にした問題。画像が入っている問題・送っている問題は、ここに無くても付ける */
+const withImages = new Set<DraftQuestion>();
+
+const showsImages = (question: DraftQuestion) =>
+  withImages.has(question) || hasImages(question) || uploading.has(question);
 
 const dirty = () => JSON.stringify(draft) !== clean;
 
@@ -508,10 +515,13 @@ function refreshImages(question: DraftQuestion) {
   const card = element(`question-${index}`);
   if (index < 0 || !card) return;
   const { symbols } = choiceSymbols(question.choices, question.images);
+  // 送っている間は「付けない」にできない（送り終えた画像が付く先が無くなる）
+  const off = element<HTMLInputElement>(`q-${index}-images-no`);
+  if (off) off.disabled = uploading.has(question);
   card.querySelectorAll(".choice-row").forEach((row, at) => {
     row.querySelector(".mark")!.textContent = symbols[at] ?? String(at + 1);
-    row.querySelector("[data-slot]")!.replaceWith(imageSlot(question, index, at));
-    row.querySelector("[data-actions]")!.replaceWith(imageActions(question, index, at));
+    row.querySelector("[data-slot]")?.replaceWith(imageSlot(question, index, at));
+    row.querySelector("[data-actions]")?.replaceWith(imageActions(question, index, at));
     // 送っている間に選択肢を詰めると、画像が別の選択肢に付く
     row.querySelector<HTMLButtonElement>(".remove")!.disabled =
       question.choices.length <= 2 || uploading.has(question);
@@ -521,6 +531,7 @@ function refreshImages(question: DraftQuestion) {
 function choiceRows(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
   const { symbols } = choiceSymbols(question.choices, question.images);
+  const images = showsImages(question);
   const rows = question.choices.map((choice, at) => {
     const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), "", 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
@@ -541,10 +552,10 @@ function choiceRows(question: DraftQuestion, index: number) {
     remove.setAttribute("aria-label", `選択肢${at + 1}を削除`);
     const row = node(
       "div",
-      "choice-row",
+      images ? "choice-row" : "choice-row no-image",
       node("span", `mark k${at + 1}`, symbols[at] ?? String(at + 1)),
-      imageSlot(question, index, at),
-      node("div", "choice-input", input, imageActions(question, index, at)),
+      ...(images ? [imageSlot(question, index, at)] : []),
+      node("div", "choice-input", input, ...(images ? [imageActions(question, index, at)] : [])),
       node("div", "choice-acts", node("label", "correct-toggle", radio, node("span", "", "正解")), remove),
     );
     row.dataset.path = `${path}.choices[${at + 1}]`;
@@ -555,10 +566,35 @@ function choiceRows(question: DraftQuestion, index: number) {
     restructured(`q-${index}-choice-${question.choices.length - 1}`);
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
-  const hint = node("p", "hint image-hint", "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add, hint);
+  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add);
   box.dataset.path = `${path}.answer`;
   return box;
+}
+
+/** 「選択肢の画像」の切り替え。画像が入っていれば、外してよいかを確かめてから「付けない」にする */
+function imageToggle(question: DraftQuestion, index: number) {
+  const name = `q-${index}-images`;
+  const box = segment<"no" | "yes">(name, "選択肢の画像", [["no", "付けない"], ["yes", "付ける"]], showsImages(question) ? "yes" : "no", (value) => {
+    if (value === "yes") {
+      withImages.add(question);
+      return;
+    }
+    if (!hasImages(question)) {
+      withImages.delete(question);
+      return;
+    }
+    // 確かめている間は「付ける」のまま描き直す
+    void (async () => {
+      if (!(await ask("選択肢の画像を外す", "この問題の選択肢に付けた画像をすべて外します。", "画像を外す"))) return;
+      clearImages(question);
+      withImages.delete(question);
+      restructured(`q-${draft.questions.indexOf(question)}-images-no`);
+    })();
+  });
+  box.dataset.path = `questions[${index + 1}].images`;
+  box.querySelector<HTMLInputElement>(`#${name}-no`)!.disabled = uploading.has(question);
+  if (!showsImages(question)) return box;
+  return withHint(box, "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
 }
 
 function questionCard(question: DraftQuestion, index: number) {
@@ -588,6 +624,7 @@ function questionCard(question: DraftQuestion, index: number) {
       "div",
       "qbody",
       field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value))),
+      imageToggle(question, index),
       choiceRows(question, index),
       node(
         "div",
@@ -693,8 +730,8 @@ const HELPS: Record<string, string[]> = {
     "「できる」にすると、締め切りまで何度でも押し直せて、最後に押したものが回答になります。「できない」は最初に押したものだけが有効です。",
   ],
   revealHighlight: [
-    "自動：正解発表を押すと選択肢ごとの人数の棒グラフが伸び、下の秒数の後に正解が光ります。",
-    "司会の操作：棒グラフが出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
+    "自動：正解発表を押すと選択肢ごとの人数が出て、下の秒数の後に正解が光ります。",
+    "司会の操作：人数が出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
   ],
   rankingSize: [
     "スクリーンと参加者のスマホのランキングに出す人数です。チーム戦のチームの順位は、この人数にかかわらず全チームを出します。",
@@ -798,7 +835,7 @@ function progressSection() {
   rank.disabled = noTiebreak;
 
   const group = (heading: string, ...children: Node[]) => node("div", "group", node("h3", "", heading), ...children);
-  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（棒グラフが伸びた後）", delay, "秒");
+  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（人数が出た後）", delay, "秒");
   delayField.classList.add("sub-field");
   delayField.classList.toggle("off", manual);
   const rankField = unitField("tiebreak.upToRank", "tiebreakRank", "対象にする順位", rank, "位まで");
@@ -1141,6 +1178,7 @@ function showMenu() {
   setupMenu();
   const urls: Record<string, string> = {
     live: adminUrl,
+    players: `${adminUrl}#players`,
     settings: `${adminUrl}#settings`,
     results: `${adminUrl}#results`,
   };
@@ -1154,6 +1192,7 @@ function showMenu() {
 function show(next: Draft) {
   draft = next;
   opened.clear();
+  withImages.clear();
   if (draft.questions.length === 1) opened.add(draft.questions[0]!);
   element("save-bar").hidden = false;
   element("outline-box").hidden = false;
