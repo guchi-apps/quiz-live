@@ -29,9 +29,10 @@ describe("スクリーン画面の計算", () => {
   it("残り時間から数字と点いている区切りの数を決める", () => {
     expect(timerView(15000, 15)).toEqual({ number: 15, lit: 15, low: false });
     expect(timerView(5000, 15)).toEqual({ number: 5, lit: 5, low: true });
-    // 割り切れない秒数は、最初の区切りが1秒で消える
+    // 割り切れない秒数は、最初に消える区切りが余りの秒数だけになる
     expect(timerView(45000, 45)).toEqual({ number: 45, lit: 23, low: false });
     expect(timerView(44000, 45)).toEqual({ number: 44, lit: 22, low: false });
+    expect(timerView(60000, 61)).toEqual({ number: 60, lit: 12, low: false });
     expect(timerView(-100, 15)).toEqual({ number: 0, lit: 0, low: true });
   });
 
