@@ -150,16 +150,16 @@ describe("同点決勝", () => {
 
 describe("チームの集計", () => {
   const teams = ["r", "b", "g"].map((code) => ({ code, name: `${code}組`, color: "#000000" }));
-  const team = (teamScoring: "average" | "sum") =>
+  const team = (teamScoring: "average" | "sum" | "shared") =>
     configOf({ mode: "team", teams, teamScoring });
   // r: 4点と0点（途中参加で1問目は出ていない）。r3 は登録だけ。b: 2点が1人。g: 誰もいない
   const sheet = { r1: "ooo", r2: "-xx", r3: "---", b1: "--o" };
 
   it("平均は、1問でも回答した人で割る", () => {
     expect(score(sheet, { config: team("average") }).teams).toEqual([
-      { rank: 1, name: "r組", color: "#000000", score: 2, members: 2 },
-      { rank: 1, name: "b組", color: "#000000", score: 2, members: 1 },
-      { rank: 3, name: "g組", color: "#000000", score: 0, members: 0 },
+      { code: "r", rank: 1, name: "r組", color: "#000000", score: 2, members: 2, correct: 0 },
+      { code: "b", rank: 1, name: "b組", color: "#000000", score: 2, members: 1, correct: 0 },
+      { code: "g", rank: 3, name: "g組", color: "#000000", score: 0, members: 0, correct: 0 },
     ]);
   });
 
@@ -171,5 +171,18 @@ describe("チームの集計", () => {
       ["b組", 2, 2],
       ["g組", 3, 0],
     ]);
+  });
+
+  it("1チーム1回答は、チームの回答（押した人の行）で採点し、個人の順位と同点決勝を出さない", () => {
+    // 受付で1問1チーム1行になっている。r: 1問目をr1、2・3問目をr2が答えた。b: 3問目だけ
+    const shared = { r1: "o--", r2: "-xo", r3: "---", b1: "--o", b2: "---" };
+    const standings = score(shared, { config: team("shared") });
+    expect(standings.teams).toEqual([
+      { code: "r", rank: 1, name: "r組", color: "#000000", score: 3, members: 3, correct: 2 },
+      { code: "b", rank: 2, name: "b組", color: "#000000", score: 2, members: 2, correct: 1 },
+      { code: "g", rank: 3, name: "g組", color: "#000000", score: 0, members: 0, correct: 0 },
+    ]);
+    expect(standings.individuals).toEqual([]);
+    expect(standings.ties).toEqual([]);
   });
 });

@@ -68,7 +68,7 @@ export interface TiebreakView {
   graceRemainingMs: number;
   /** 決着させる順位と人数 */
   groups: { rank: number; count: number }[];
-  /** `phase`が`reveal`のときだけ */
+  /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   result: TiebreakResult | null;
 }
 
@@ -112,6 +112,7 @@ export interface TeamRankingEntry {
 }
 
 export interface RankingView {
+  /** 個人の順位。1チーム1回答の大会では空（チームの順位だけ） */
   entries: RankingEntry[];
   /** 個人戦では`null` */
   teams: TeamRankingEntry[] | null;
@@ -134,8 +135,12 @@ interface BaseState {
   /** 待機中のスクリーンに参加用のQRコードを出すか */
   screenQr: boolean;
   participantCount: number;
+  /** 1チーム1回答の大会。回答・正解発表の内訳・順位はチーム単位で数える */
+  sharedAnswer: boolean;
+  /** 回答できる数。回答数の分母に使う（参加者数。1チーム1回答では参加者のいるチームの数） */
+  answerTargets: number;
   question: QuestionView | null;
-  /** `phase`が`reveal`のときだけ */
+  /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   reveal: RevealView | null;
   /** 参加者・スクリーンでは`phase`が`ranking`のときだけ */
   ranking: RankingView | null;
@@ -146,11 +151,16 @@ interface BaseState {
 export interface PlayerSelf {
   nickname: string;
   team: TeamInfo | null;
-  /** 今の問題に記録されている回答 */
+  /** 今の問題に記録されている回答（1チーム1回答ではチームの回答） */
   answer: number | null;
+  /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
+  teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
   /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
   tiebreak: { value: number | null } | null;
-  /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る */
+  /**
+   * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
+   * 1チーム1回答ではチームの順位（`total`はチームの数）
+   */
   standing: { rank: number; total: number; score: number; correct: number } | null;
 }
 
@@ -210,6 +220,8 @@ export interface AdminState extends BaseState {
   /** つながっている画面の数 */
   connections: Record<Role, number>;
   answeredCount: number;
+  /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
+  resumable: boolean;
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
   /** 現在の順位（状態によらず送る） */
@@ -278,8 +290,34 @@ export const CLOSE_UNAUTHORIZED = 4401;
 /** 作成されていない大会につないだときにサーバーがソケットを閉じるコード */
 export const CLOSE_NOT_FOUND = 4404;
 
-/** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
-export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
+/**
+ * `POST /api/events`の本文。管理キーか、作成用のキー（`PUT /api/create-key`で管理者が決める）で作る。
+ * 作成用のキーで作るときは`accessKey`が必要（作った人は後からキーを決められないため）
+ */
+export interface CreateEventRequest {
+  /** その大会のアクセスキー。空白を除く半角の英数字・記号で4〜64文字 */
+  accessKey?: string;
+}
+
+/**
+ * `POST /api/events`の応答。大会IDはサーバーが決める。
+ * `admin`は管理キーで作ったか（画面は管理キーなら覚え、作成用のキーなら覚えない）
+ */
+export type CreateEventResult =
+  | { ok: true; eventId: string; admin: boolean }
+  | { ok: false; error: string };
+
+/** `GET /api/create-key`（管理キーのみ）。作成用のキーが決まっているか */
+export interface CreateKeyStatus {
+  ok: true;
+  enabled: boolean;
+}
+
+/** `PUT /api/create-key`（管理キーのみ）。`DELETE`で止める */
+export interface CreateKeyRequest {
+  /** 空白を除く半角の英数字・記号で4〜64文字（4桁の数字でもよい） */
+  createKey: string;
+}
 
 /**
  * 大会の台帳に残す、大会ごとの要約。値は最後に司会が操作した時点のもの。
@@ -333,6 +371,8 @@ export type AdminCommand =
   | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
+  /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
+  | { type: "resume" }
   | { type: "resetAnswers" }
   | { type: "resetAll" };
 

@@ -21,6 +21,8 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
     title: "テスト大会",
     mode: "individual",
     participantCount: 1,
+    sharedAnswer: false,
+    answerTargets: 1,
     question: {
       round: 5,
       number: 1,
@@ -36,7 +38,7 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
     reveal: null,
     ranking: null,
     tiebreak: null,
-    me: { nickname: "たろう", team: null, answer, tiebreak: null, standing: null },
+    me: { nickname: "たろう", team: null, answer, teamAnswer: null, tiebreak: null, standing: null },
     teams: [],
     teamJoin: "url",
     screenQr: true,
@@ -222,7 +224,7 @@ describe("同点決勝", () => {
     playerState({
       question: null,
       tiebreak,
-      me: { nickname: "たろう", team: null, answer: null, tiebreak: me, standing: null },
+      me: { nickname: "たろう", team: null, answer: null, teamAnswer: null, tiebreak: me, standing: null },
     });
 
   it("対象者だけが入力でき、送った後は押せない", () => {

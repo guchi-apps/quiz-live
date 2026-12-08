@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   adminPageUrl,
   adminStore,
+  browsingNumber,
   confirmationFor,
   correctRate,
+  homeNumber,
   isAvailable,
   liveAlert,
   mainAction,
   posterPages,
   remaining,
+  screenChoice,
+  stepBrowsing,
   textColorOn,
   viewOf,
 } from "../src/client/admin/model";
@@ -20,6 +24,7 @@ import {
   create,
   ADMIN_KEY,
   answer,
+  command,
   config,
   countRows,
   request,
@@ -145,7 +150,7 @@ describe("司会用画面の判定", () => {
     await setup("adm-flow");
     const label = async () => mainAction(await adminState("adm-flow"))?.label ?? null;
 
-    expect(await label()).toBe("次の問題を出す");
+    expect(await label()).toBe("次の問題を開始");
     await run("adm-flow", { type: "open" });
     expect(await label()).toBe("締め切る");
     await run("adm-flow", { type: "close" });
@@ -156,6 +161,54 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBeNull();
   });
 
+  it("次の問題を開始するボタンだけ色を分ける", async () => {
+    await setup("adm-go");
+    expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, sub: "第1問" });
+    await run("adm-go", { type: "open" });
+    expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
+  });
+
+  it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {
+    await setup("adm-resume", { revealHighlight: "manual" });
+    const current = () => adminState("adm-resume");
+    expect(screenChoice(await current())).toBe("idle");
+    expect(isAvailable("resume", await current())).toBe(false);
+
+    await run("adm-resume", { type: "open" }, { type: "close" }, { type: "reveal" }, { type: "highlight" });
+    expect(screenChoice(await current())).toBe("resume");
+    // ランキング↔待機を行き来しても、戻す先は失わない
+    await run("adm-resume", { type: "ranking" }, { type: "idle" }, { type: "ranking" });
+    expect(screenChoice(await current())).toBe("ranking");
+    expect(isAvailable("resume", await current())).toBe(true);
+
+    await run("adm-resume", { type: "resume" });
+    const back = await current();
+    expect(back).toMatchObject({ phase: "reveal", resumable: false });
+    expect(back.question?.number).toBe(1);
+    // 強調は押し直さなくてよい
+    expect(mainAction(back)?.label).toBe("次の問題を開始");
+    expect((await state("adm-resume", "screen")).phase).toBe("reveal");
+  });
+
+  it("出題・設定の保存・出題中の中止の後は戻せない", async () => {
+    await setup("adm-noresume");
+    const resumable = async () => (await adminState("adm-noresume")).resumable;
+    await run("adm-noresume", { type: "open" }, { type: "close" }, { type: "idle" });
+    expect(await resumable()).toBe(true);
+    await run("adm-noresume", { type: "open" });
+    expect(await resumable()).toBe(false);
+    await run("adm-noresume", { type: "idle" });
+    expect(await resumable()).toBe(false);
+    expect((await command("adm-noresume", { type: "resume" })).status).toBe(409);
+    expect((await adminState("adm-noresume")).phase).toBe("idle");
+
+    // 回答0件の待機中は設定を変えられる。変えた後は古い番号へ戻さない
+    await run("adm-noresume", { type: "open", number: 1 }, { type: "close" }, { type: "idle" });
+    expect(await resumable()).toBe(true);
+    expect((await upload("adm-noresume", config())).status).toBe(200);
+    expect(await resumable()).toBe(false);
+  });
+
   it("司会の操作で強調する大会は、正解発表の後に「正解を出す」を押す", async () => {
     await setup("adm-manual", { revealHighlight: "manual" });
     const label = async () => mainAction(await adminState("adm-manual"))?.label ?? null;
@@ -163,7 +216,7 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBe("正解を出す");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(true);
     await run("adm-manual", { type: "highlight" });
-    expect(await label()).toBe("次の問題を出す");
+    expect(await label()).toBe("次の問題を開始");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(false);
   });
 
@@ -268,6 +321,47 @@ describe("司会用画面の判定", () => {
 
     expect(textColorOn("#ffee00")).toBe("#000000");
     expect(textColorOn("#1b6ca8")).toBe("#ffffff");
+  });
+});
+
+describe("問題のカードの下見", () => {
+  /** 判定に使う項目だけを持つ状態。`asked`は問題ごとの出題済み */
+  const of = (asked: boolean[], question: number | null = null, tiebreak = false) =>
+    ({
+      questions: asked.map((value, index) => ({ number: index + 1, asked: value })),
+      question: question === null ? null : { number: question },
+      tiebreak: tiebreak ? {} : null,
+    }) as unknown as AdminState;
+
+  it("今の問題から前後へ移り、戻ると普段の表示になる", () => {
+    const now = of([true, true, false], 2);
+    expect(homeNumber(now)).toBe(2);
+    expect(stepBrowsing(now, null, 1)).toBe(3);
+    expect(stepBrowsing(now, 3, -1)).toBeNull();
+    expect(stepBrowsing(now, 3, 1)).toBeUndefined();
+    expect(stepBrowsing(now, null, -1)).toBe(1);
+    expect(stepBrowsing(now, 1, -1)).toBeUndefined();
+  });
+
+  it("問題が出ていないときは、次に出る問題を基準にする", () => {
+    const waiting = of([true, false, false]);
+    expect(homeNumber(waiting)).toBe(2);
+    expect(stepBrowsing(waiting, null, -1)).toBe(1);
+  });
+
+  it("全問の出題後と同点決勝中は、最後の問題の次を普段の表示にする", () => {
+    for (const done of [of([true, true]), of([true, true], null, true)]) {
+      expect(homeNumber(done)).toBeNull();
+      expect(stepBrowsing(done, null, -1)).toBe(2);
+      expect(stepBrowsing(done, 2, 1)).toBeNull();
+      expect(stepBrowsing(done, null, 1)).toBeUndefined();
+    }
+  });
+
+  it("見ていた問題が今の問題になるか無くなると、普段の表示に戻る", () => {
+    expect(browsingNumber(of([true, true, false], 2), 2)).toBeNull();
+    expect(browsingNumber(of([true, false], 1), 3)).toBeNull();
+    expect(browsingNumber(of([true, false, false], 1), 3)).toBe(3);
   });
 });
 
