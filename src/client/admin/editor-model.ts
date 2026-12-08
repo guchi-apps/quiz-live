@@ -63,7 +63,10 @@ export function newTeam(teams: Team[]): Team {
   const color =
     TEAM_COLORS.find((value) => !teams.some((team) => team.color === value)) ??
     TEAM_COLORS[teams.length % TEAM_COLORS.length]!;
-  return { code, name: "", color };
+  // 名前は使っていない最小の番号にする。直した名前や残っているチームは付け替えない
+  let number = 1;
+  while (teams.some((team) => team.name === `チーム${number}`)) number += 1;
+  return { code, name: `チーム${number}`, color };
 }
 
 export const emptyDraft = (): Draft => ({
@@ -88,7 +91,8 @@ export function fromConfig(config: EventConfig): Draft {
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
-    revealDelaySeconds: String(config.revealDelaySeconds),
+    // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
+    revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
     questions: rest.questions.map((question) => ({
       ...question,
@@ -101,7 +105,7 @@ export function fromConfig(config: EventConfig): Draft {
       ...question,
       answer: String(question.answer),
       unit: question.unit ?? "",
-      seconds: question.seconds === TIEBREAK_SECONDS ? "" : String(question.seconds),
+      seconds: (question.seconds ?? TIEBREAK_SECONDS) === TIEBREAK_SECONDS ? "" : String(question.seconds),
     })),
   };
 }
@@ -177,7 +181,7 @@ function label(path: string): string {
   if (!item) return LABELS[path] ?? path;
   const [, list, number, key, choice] = item;
   const head =
-    list === "questions" ? `第${number}問` : list === "teams" ? `チーム${number}` : `同点決勝${number}`;
+    list === "questions" ? `第${number}問` : list === "teams" ? `${number}行目のチーム` : `同点決勝${number}`;
   return `${head}${key ? (ITEM_LABELS[key] ?? `の${key}`) : ""}${choice ?? ""}`;
 }
 

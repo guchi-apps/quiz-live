@@ -9,6 +9,27 @@
 いまは進行の仕組み・回答の受付と、参加者の画面（登録・復帰・回答・正解発表・ランキング）、
 スクリーン画面、司会用の画面とQRポスター、順位の集計と同点決勝まで。
 
+## アイコンとホーム画面への追加
+
+原本は `public/icons/icon.svg`（丸く切り抜く端末向けは `icon-maskable.svg`）。直したらPNGと
+`favicon.ico` を作り直す（`librsvg2-bin` と ImageMagick を使う）。
+
+```bash
+cd public/icons
+rsvg-convert -w 192 -h 192 icon.svg -o icon-192.png
+rsvg-convert -w 512 -h 512 icon.svg -o icon-512.png
+rsvg-convert -w 180 -h 180 -b '#10142b' icon.svg -o apple-touch-icon.png
+rsvg-convert -w 512 -h 512 icon-maskable.svg -o icon-maskable-512.png
+convert -background none icon-192.png -define icon:auto-resize=32,16 ../favicon.ico
+```
+
+- manifestは参加者用（`public/player.webmanifest`）と司会用（`public/admin.webmanifest`）の2つ。
+  **参加者用に `start_url` を書かない**（開いていた大会のURLで起動させるため。固定すると大会IDが失われる）
+- そのためChromeは参加者画面をインストール可能と判定しない（`start-url-not-valid`。headlessの
+  Chromiumで確認）。Androidではショートカットになり、全画面で開かない場合がある。司会用は判定を満たす
+- iPhoneはホーム画面から開くとSafariの登録が引き継がれないことがある（復帰コードで戻る）
+- Service Workerは置かない（常時接続が前提で、古い画面がキャッシュに残るのを避ける）
+
 ## 手元で動かす
 
 Node.js 22.12 以上（CIは24）。Cloudflareのアカウントやログインは要らない。
@@ -50,7 +71,8 @@ URLは公開URLに続けて書く。
 1. 司会用画面 `/admin/` に管理キーを入れて「新しい大会を作る」を押し、アクセスキーを決める。
    続けて開く入力ページで大会名と問題を入力して「保存する」（設定ファイルを読み込んでもよい）。
    後から直すときは「問題・設定」→「設定を入力・修正する」（スマホはメニュー☰から）。別の端末や司会を手伝う人は、大会IDと
-   アクセスキーを入力して開く（忘れたときは管理キーで開き、「問題・設定」で決め直す）
+   アクセスキーを入力して開く（忘れたときは「アクセスキー」欄に管理キーを入れて開き、「問題・設定」で決め直す。
+   「管理キー」欄は新しい大会を作るときに使う）
 2. 「問題・設定」の「QRポスター」を開いて印刷し（A4縦・余白なし・背景の色を印刷）、会場に貼る
 3. 本番は黄色の大きなボタンを順に押す（出題 → 締め切り → 正解発表 → …）
 4. 全問の発表後に「同点決勝が必要です」と出たら、その枠から数値予想問題を出し、締め切り → 正解発表
@@ -59,6 +81,9 @@ URLは公開URLに続けて書く。
 
 削除した後も、Cloudflareのポイントインタイムリカバリの保持期間（30日）は内部に復元可能な状態が残る。
 
+別の端末や司会を手伝う人が司会画面を開くには、「問題・設定」でコピーした司会画面のURLも使える
+（大会IDが入力済みになる。アクセスキーはURLに含まれないので別に伝える）。
+
 ## 検証
 
 ```bash
@@ -66,6 +91,34 @@ npm run typecheck   # wrangler types で型を生成してから tsc（サーバ
 npm test            # vitest（workerd上で実行。固定ポートを使わない）
 npm run build:ci    # wrangler deploy --dry-run
 ```
+
+## 負荷試験
+
+200人分の端末を再現して、取りこぼし・二重送信・状態が届くまでの時間・使用量を確かめる
+（`scripts/load-test.mjs`）。端末の再接続と回答の送り直しは、参加者画面と同じコードを使う。
+実機で見る項目は [docs/test-checklist.md](docs/test-checklist.md)。
+
+手元の開発サーバー（`npm run dev` を起動した状態で、別の端末から）:
+
+```bash
+npm run build:client
+QUIZ_ADMIN_KEY=<.dev.vars の管理キー> node scripts/load-test.mjs --url http://localhost:8787
+```
+
+PRのプレビュー（URLはPRのコメントにある）:
+
+```bash
+npm run build:client
+QUIZ_ADMIN_KEY="$(op read op://apps/quiz-live/preview-admin-key)" \
+  node scripts/load-test.mjs --url <プレビューのURL>
+```
+
+- 200台×20問で6〜7分。毎回新しい大会を作り、終わると大会のデータを削除する（残すときは `--keep`）
+- 各問で20%の端末の回線を切る。10%は二重送信する（同じ回答を2回／違う選択肢を押し直し）
+- `--players`・`--questions`・`--seconds`・`--grace`・`--drop`・`--duplicate` で変えられる
+- 取りこぼしがあると終了コード1になる
+- **本番のURLには向けない。** 本番のデータと無料枠を使ってしまう。無料枠はアカウント全体で数えるため、
+  プレビューでの試験も本番の当日には行わない（1回で約2千リクエスト）
 
 ## 構成
 

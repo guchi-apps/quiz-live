@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>クイズの司会</title>
+    <meta name="theme-color" content="#17213f" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/admin.webmanifest" />
     <link rel="stylesheet" href="/admin/admin.css" />
   </head>
   <body>
@@ -65,9 +70,11 @@
           <p id="question" class="qtext"></p>
           <a id="ended-link" class="btn" href="#settings" hidden>問題・設定へ進む</a>
           <div id="setup" hidden>
-            <div class="id-box">
-              <small>大会ID（別の端末で開くときに入力します）</small>
-              <strong id="setup-id"></strong>
+            <div class="url-box url-share">
+              <small>司会画面のURL</small>
+              <p class="admin-url"></p>
+              <button type="button" class="btn copy-url">URLをコピー</button>
+              <small>別の端末や司会を手伝う人は、このURLを開いてアクセスキーを入れます。参加者には配らないでください。</small>
             </div>
             <form id="access-form">
               <p class="qtext">1. アクセスキーを決めてください</p>
@@ -75,7 +82,7 @@
                 <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" placeholder="半角4〜64文字" aria-label="アクセスキー" autocapitalize="none" autocomplete="off" />
                 <button type="submit" class="btn blue">決める</button>
               </div>
-              <p class="hint">司会画面に入るときに、大会IDと一緒に入力します。</p>
+              <p class="hint">司会画面のURLを開いたときに入力します。</p>
             </form>
             <p id="access-done" class="hint">アクセスキーは決めました ✓</p>
             <p id="load-label" class="qtext"></p>
@@ -151,6 +158,12 @@
           <p class="hint">大会名・個人戦とチーム戦・問題・同点決勝の問題を入力します。</p>
         </section>
         <div class="stack">
+          <section class="card url-share">
+            <h2>司会画面のURL</h2>
+            <p class="admin-url"></p>
+            <button type="button" class="btn copy-url">URLをコピー</button>
+            <p class="hint">別の端末や司会を手伝う人は、このURLを開いてアクセスキーを入れます。参加者には配らないでください。</p>
+          </section>
           <section class="card">
             <h2>設定ファイル</h2>
             <button type="button" id="load-config" class="btn">設定ファイルを読み込む</button>

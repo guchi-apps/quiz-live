@@ -291,6 +291,7 @@ export function buildState(
       number: index + 1,
       asked: progress.tiebreakAsked?.includes(index + 1) ?? false,
       revealed: progress.tiebreakResults?.some((result) => result.number === index + 1) ?? false,
+      resultOrder: progress.tiebreakResults?.findIndex((result) => result.number === index + 1) ?? -1,
     })),
     ties: snapshot.standings.ties.map(({ rank, participantIds }) => ({
       rank,

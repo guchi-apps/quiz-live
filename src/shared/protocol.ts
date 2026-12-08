@@ -177,6 +177,8 @@ export interface AdminTiebreakQuestion extends TiebreakQuestion {
   asked: boolean;
   /** 結果が順位に反映されている */
   revealed: boolean;
+  /** 順位に反映した順（0始まり。反映していなければ-1）。出し直すと、これより後の結果も取り消す */
+  resultOrder: number;
 }
 
 export interface AdminState extends BaseState {
@@ -294,7 +296,7 @@ export type ExportKind = "ranking" | "teams" | "answers";
 
 /** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
 export interface AccessKeyRequest {
-  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  /** 空白を除く半角の英数字・記号で4〜64文字 */
   accessKey: string;
 }
 

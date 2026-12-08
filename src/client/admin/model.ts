@@ -160,7 +160,7 @@ export function confirmationFor(
         title: `数値予想問題${question.number}を出し直す`,
         body: `この問題の予想と順位への反映を消して、もう一度出題します。${
           question.revealed &&
-          state.tiebreakQuestions.some((item) => item.revealed && item.number !== question.number)
+          state.tiebreakQuestions.some((item) => item.resultOrder > question.resultOrder)
             ? "この問題より後に反映した同点決勝の結果も取り消します。"
             : ""
         }`,
@@ -216,6 +216,11 @@ export function liveAlert(state: AdminState): string | null {
   const total =
     tiebreak?.groups.reduce((sum, group) => sum + group.count, 0) ?? state.participantCount;
   return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
+}
+
+/** 別の端末で司会画面を開くURL。大会IDが入力済みになる。キーは含めない */
+export function adminPageUrl(origin: string, eventId: string): string {
+  return `${origin}/admin/?event=${eventId}`;
 }
 
 const KEY = "quiz-live:admin-key";
