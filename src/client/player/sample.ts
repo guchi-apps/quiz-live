@@ -36,6 +36,7 @@ const base: PlayerState = {
   reveal: null,
   ranking: null,
   tiebreak: null,
+  intro: null,
   me: { nickname: "たろう", team, answer: null, teamAnswer: null, tiebreak: null, standing: null },
   teams: [],
 };
@@ -81,16 +82,21 @@ const tiebreak: TiebreakView = {
   groups: [{ rank: 1, count: 2 }],
   result: null,
 };
-const guessing = (value: number | null): PlayerState => ({
+// チーム戦なので、同点決勝はチームの同点を分ける（予想はチームで1つ）
+const guessing = (
+  value: number | null,
+  by: { nickname: string; mine: boolean } | null = value === null ? null : { nickname: "たろう", mine: true },
+): PlayerState => ({
   ...base,
   phase: "question",
   tiebreak,
-  me: { ...base.me!, tiebreak: { value } },
+  me: { ...base.me!, tiebreak: { value, by } },
 });
-const guessEntry = (rank: number, nickname: string, value: number | null) => ({
+const guessEntry = (rank: number, name: string, color: string, value: number | null, by: string | null) => ({
   rank,
-  nickname,
-  teamName: team.name,
+  nickname: name,
+  color,
+  by,
   value,
 });
 
@@ -135,6 +141,16 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
   ["code", "復帰コードの確認", { showingCode: true }],
   ["idle", "待機", {}],
+  [
+    "intro",
+    "操作説明（チーム戦・平均点）",
+    { state: { ...base, intro: { allowChange: false, scoring: "average", next: 1 } } },
+  ],
+  [
+    "intro-change",
+    "操作説明（個人戦・押し直し可）",
+    { state: { ...base, mode: "individual", intro: { allowChange: true, scoring: "individual", next: 1 } } },
+  ],
   ["question", "出題中（4択）", { state: asking }],
   [
     "marks",
@@ -193,6 +209,11 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
   ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
   [
+    "tiebreak-teammate",
+    "同点決勝：チームの別の人が送信済み",
+    { state: guessing(330, { nickname: "はなこ", mine: false }) },
+  ],
+  [
     "tiebreak-spectator",
     "同点決勝：対象外",
     { state: { ...guessing(null), me: me(null) } },
@@ -206,7 +227,7 @@ const SAMPLES: [string, string, Partial<Model>][] = [
         phase: "reveal",
         me: {
           ...base.me!,
-          tiebreak: { value: 330 },
+          tiebreak: { value: 330, by: { nickname: "はなこ", mine: false } },
           standing: { rank: 1, total: 187, score: 18, correct: 17 },
         },
         tiebreak: {
@@ -218,7 +239,10 @@ const SAMPLES: [string, string, Partial<Model>][] = [
               {
                 rank: 1,
                 count: 2,
-                entries: [guessEntry(1, "たろう", 330), guessEntry(2, "はなこ", 350)],
+                entries: [
+                  guessEntry(1, team.name, team.color, 330, "はなこ"),
+                  guessEntry(2, "青チーム", "#1b6ef3", 350, "けんじ"),
+                ],
               },
             ],
           },

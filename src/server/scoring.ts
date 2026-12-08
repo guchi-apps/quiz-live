@@ -3,6 +3,7 @@
  *
  * 順位は正解した問題の点数の合計だけで決め、回答の受付時刻は使わない。
  * 同点は数値予想問題（同点決勝）の正解との差で分け、差も同じなら同じ順位のまま。
+ * チーム戦ではチームの同点だけを分け（予想はチームで1つ）、個人の順位の同点は分けない。
  */
 import { isSharedAnswer, type EventConfig, type Question } from "../shared/config";
 import type { RankingEntry, TeamRankingEntry } from "../shared/protocol";
@@ -20,24 +21,28 @@ export interface ScoringInput {
 }
 
 export interface TiebreakRound {
-  /** 出題した相手の参加者ID */
+  /** 出題した相手（`RankGroup.ids`と同じ。個人戦は参加者ID、チーム戦はチームコード） */
   targets: readonly string[];
   answer: number;
-  /** 参加者ID → 予想値 */
+  /** 参加者ID → 予想値。チーム戦はチームに1件（送った人の行） */
   guesses: ReadonlyMap<string, number>;
 }
 
+/** 同点の組。`ids`は個人戦では参加者ID、チーム戦ではチームコード */
 export interface RankGroup {
   rank: number;
-  participantIds: string[];
+  ids: string[];
 }
 
 /** 同点決勝1問で順位を分けた、1つの組 */
 export interface TiebreakOutcome {
   /** 分ける前の順位 */
   rank: number;
-  /** 正解に近い順。`rank`はこの問題で決まった順位 */
-  entries: { participantId: string; rank: number; value: number | null }[];
+  /**
+   * 正解に近い順。`id`は`RankGroup.ids`と同じ、`rank`はこの問題で決まった順位。
+   * `by`は予想を送った参加者ID（チーム戦。未回答・個人戦は`null`）
+   */
+  entries: { id: string; rank: number; value: number | null; by: string | null }[];
 }
 
 export interface TeamStanding extends TeamRankingEntry {
@@ -47,11 +52,11 @@ export interface TeamStanding extends TeamRankingEntry {
 }
 
 export interface Standings {
-  /** 順位の順に全員分 */
+  /** 順位の順に全員分。チーム戦では同点決勝を反映しない（同点決勝はチームの順位を分ける） */
   individuals: (RankingEntry & { participantId: string })[];
   /** 順位の順。個人戦では空。`code`・`correct`はサーバーの中だけで使う */
   teams: TeamStanding[];
-  /** 同点決勝が必要な組（`upToRank`位まで。`tiebreak`が`none`なら空） */
+  /** 同点決勝が必要な組（`upToRank`位まで。`tiebreak`が`none`なら空）。チーム戦ではチームの組 */
   ties: RankGroup[];
   /** `ScoringInput.tiebreaks`と同じ順 */
   tiebreaks: TiebreakOutcome[][];
@@ -85,6 +90,54 @@ function groupBy<T>(items: T[], key: (item: T) => number): T[][] {
 const distance = (guess: number | undefined, answer: number) =>
   guess === undefined ? Number.POSITIVE_INFINITY : Math.round(Math.abs(guess - answer) * 1e6);
 
+/** 予想値と、それを送った参加者 */
+type Guess = { value: number; by: string | null };
+
+/**
+ * 同点決勝を発表の順に適用して、組を分ける。
+ * 全員がその問題を出された組だけを分ける（出されていない人・チームとは比べられない）
+ */
+function applyTiebreaks(
+  initial: string[][],
+  tiebreaks: readonly TiebreakRound[],
+  guessOf: (round: TiebreakRound, id: string) => Guess | undefined,
+): { groups: string[][]; outcomes: TiebreakOutcome[][] } {
+  let groups = initial;
+  const outcomes = tiebreaks.map((round) => {
+    const asked = new Set(round.targets);
+    const outcome: TiebreakOutcome[] = [];
+    groups = withRanks(groups).flatMap(({ rank, items }) => {
+      if (items.length < 2 || !items.every((id) => asked.has(id))) return [items];
+      const split = groupBy(items, (id) => distance(guessOf(round, id)?.value, round.answer));
+      outcome.push({
+        rank,
+        entries: withRanks(split).flatMap((part) =>
+          part.items.map((id) => {
+            const guess = guessOf(round, id);
+            return { id, rank: rank + part.rank - 1, value: guess?.value ?? null, by: guess?.by ?? null };
+          }),
+        ),
+      });
+      return split;
+    });
+    return outcome;
+  });
+  return { groups, outcomes };
+}
+
+/** `upToRank`位までの同点の組。`canAnswer`で外したものは組に入れない（順位は同じまま） */
+function tiesOf(
+  config: EventConfig,
+  groups: string[][],
+  canAnswer: (id: string) => boolean = () => true,
+): RankGroup[] {
+  const { tiebreak } = config;
+  if (tiebreak.type !== "numeric") return [];
+  return withRanks(groups)
+    .map(({ rank, items }) => ({ rank, ids: items.filter(canAnswer) }))
+    .filter(({ rank, ids }) => ids.length > 1 && rank <= tiebreak.upToRank);
+}
+
 export function computeStandings(input: ScoringInput): Standings {
   const { config, questions, participants, answers, tiebreaks = [] } = input;
   const revealed = new Set(input.revealed);
@@ -104,40 +157,40 @@ export function computeStandings(input: ScoringInput): Standings {
     }
   }
 
-  let groups = groupBy(
+  const individualGroups = groupBy(
     participants.map(({ id }) => id),
     (id) => -totals.get(id)!.score,
   );
 
-  const outcomes = tiebreaks.map(({ targets, answer, guesses }) => {
-    const asked = new Set(targets);
-    const outcome: TiebreakOutcome[] = [];
-    groups = withRanks(groups).flatMap(({ rank, items }) => {
-      // 全員がこの問題を出された組だけを分ける（出されていない人とは比べられない）
-      if (items.length < 2 || !items.every((id) => asked.has(id))) return [items];
-      const split = groupBy(items, (id) => distance(guesses.get(id), answer));
-      outcome.push({
-        rank,
-        entries: withRanks(split).flatMap((part) =>
-          part.items.map((participantId) => ({
-            participantId,
-            rank: rank + part.rank - 1,
-            value: guesses.get(participantId) ?? null,
-          })),
-        ),
-      });
-      return split;
-    });
-    return outcome;
+  if (config.mode === "team") {
+    // チーム戦では、同点決勝はチームの同点だけを分ける（個人の順位の同点は同じ順位のまま）
+    const { teams, ties, outcomes } = teamStandings(config, participants, totals, answered, tiebreaks);
+    // 1チーム1回答では、押した人に点が偏るだけなので個人の順位を出さない
+    const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, individualGroups);
+    return { individuals, teams, ties, tiebreaks: outcomes };
+  }
+
+  const { groups, outcomes } = applyTiebreaks(individualGroups, tiebreaks, ({ guesses }, id) => {
+    const value = guesses.get(id);
+    return value === undefined ? undefined : { value, by: null };
   });
+  return {
+    individuals: individualEntries(config, participants, totals, groups),
+    teams: [],
+    ties: tiesOf(config, groups),
+    tiebreaks: outcomes,
+  };
+}
 
-  const teams = config.mode === "team" ? teamStandings(config, participants, totals, answered) : [];
-  // 1チーム1回答では、押した人に点が偏るだけなので個人の順位と同点決勝を出さない
-  if (isSharedAnswer(config)) return { individuals: [], teams, ties: [], tiebreaks: [] };
-
+function individualEntries(
+  config: EventConfig,
+  participants: ScoringInput["participants"],
+  totals: Map<string, { score: number; correct: number }>,
+  groups: string[][],
+): Standings["individuals"] {
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   const byId = new Map(participants.map((participant) => [participant.id, participant]));
-  const individuals = withRanks(groups).flatMap(({ rank, items }) =>
+  return withRanks(groups).flatMap(({ rank, items }) =>
     items.map((id) => {
       const { nickname, teamCode } = byId.get(id)!;
       return {
@@ -149,21 +202,6 @@ export function computeStandings(input: ScoringInput): Standings {
       };
     }),
   );
-
-  const { tiebreak } = config;
-  const ties =
-    tiebreak.type === "numeric"
-      ? withRanks(groups)
-          .filter(({ rank, items }) => items.length > 1 && rank <= tiebreak.upToRank)
-          .map(({ rank, items }) => ({ rank, participantIds: items }))
-      : [];
-
-  return {
-    individuals,
-    teams,
-    ties,
-    tiebreaks: outcomes,
-  };
 }
 
 function teamStandings(
@@ -171,25 +209,52 @@ function teamStandings(
   participants: ScoringInput["participants"],
   totals: Map<string, { score: number; correct: number }>,
   answered: Set<string>,
-): TeamStanding[] {
+  tiebreaks: readonly TiebreakRound[],
+): { teams: TeamStanding[]; ties: RankGroup[]; outcomes: TiebreakOutcome[][] } {
   const shared = isSharedAnswer(config);
-  const teams = config.teams.map((team) => {
-    const registered = participants.filter(({ teamCode }) => teamCode === team.code);
-    // 1チーム1回答では、回答はチームに1つだけ残る（押した人の行）。人数は登録した人
-    if (shared) {
-      const of = (key: "score" | "correct") =>
-        registered.reduce((total, { id }) => total + totals.get(id)![key], 0);
+  const teams = new Map(
+    config.teams.map((team) => {
+      const registered = participants.filter(({ teamCode }) => teamCode === team.code);
       const { code, name, color } = team;
-      return { code, name, color, score: of("score"), members: registered.length, correct: of("correct") };
-    }
-    // 発表済みの問題に1問も回答していない人（登録だけの人・二重登録）は数えない
-    const members = registered.filter(({ id }) => answered.has(id));
-    const sum = members.reduce((total, { id }) => total + totals.get(id)!.score, 0);
-    const score =
-      config.teamScoring === "sum" ? sum : members.length > 0 ? sum / members.length : 0;
-    return { code: team.code, name: team.name, color: team.color, score, members: members.length, correct: 0 };
-  });
-  return withRanks(groupBy(teams, (team) => -team.score)).flatMap(({ rank, items }) =>
-    items.map((team) => ({ rank, ...team })),
+      // 1チーム1回答では、回答はチームに1つだけ残る（押した人の行）。人数は登録した人
+      if (shared) {
+        const of = (key: "score" | "correct") =>
+          registered.reduce((total, { id }) => total + totals.get(id)![key], 0);
+        return [code, { code, name, color, score: of("score"), members: registered.length, correct: of("correct") }];
+      }
+      // 発表済みの問題に1問も回答していない人（登録だけの人・二重登録）は数えない
+      const members = registered.filter(({ id }) => answered.has(id));
+      const sum = members.reduce((total, { id }) => total + totals.get(id)!.score, 0);
+      const score =
+        config.teamScoring === "sum" ? sum : members.length > 0 ? sum / members.length : 0;
+      return [code, { code, name, color, score, members: members.length, correct: 0 }];
+    }),
   );
+
+  // チームの予想は、チームの誰かの行として1件だけ残る（送ると同じチームの他の人の行を消す）
+  const teamOf = new Map(participants.map(({ id, teamCode }) => [id, teamCode]));
+  const present = new Set(teamOf.values());
+  const teamGuesses = new Map(
+    tiebreaks.map((round) => {
+      const byTeam = new Map<string, Guess>();
+      for (const [id, value] of round.guesses) {
+        const code = teamOf.get(id);
+        if (code && !byTeam.has(code)) byTeam.set(code, { value, by: id });
+      }
+      return [round, byTeam];
+    }),
+  );
+
+  const initial = groupBy([...teams.keys()], (code) => -teams.get(code)!.score);
+  const { groups, outcomes } = applyTiebreaks(initial, tiebreaks, (round, code) =>
+    teamGuesses.get(round)!.get(code),
+  );
+  return {
+    teams: withRanks(groups).flatMap(({ rank, items }) =>
+      items.map((code) => ({ rank, ...teams.get(code)! })),
+    ),
+    // 参加者のいないチームは予想を送れないので、同点決勝の対象にしない
+    ties: tiesOf(config, groups, (code) => present.has(code)),
+    outcomes,
+  };
 }

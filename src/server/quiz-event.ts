@@ -34,11 +34,12 @@ import {
   type JoinResponse,
   type RegisterInput,
 } from "./participants";
-import { computeStandings, EMPTY_STANDINGS, type Standings } from "./scoring";
+import { computeStandings, EMPTY_STANDINGS, type RankGroup, type Standings } from "./scoring";
 import { Throttle } from "./throttle";
 import {
   buildPlayers,
   buildState,
+  inTiebreak,
   type Participant,
   type Paused,
   type Progress,
@@ -66,6 +67,31 @@ function pausedOf(progress: Progress): Paused | null {
     return { phase: progress.phase, number: progress.number, tiebreak: progress.tiebreak ?? null };
   }
   return progress.paused ?? null;
+}
+
+type SavedTiebreak = { number: number; groups: (RankGroup | { rank: number; participantIds: string[] })[] };
+
+/**
+ * 同点の組の`ids`は、以前の版では`participantIds`という名前で保存していた（#82で改名）。
+ * 同点決勝の最中に版を上げても下げても読めるように、読むときは両方を受け、書くときは両方を書く
+ */
+function readTiebreak(saved: SavedTiebreak | null | undefined): { number: number; groups: RankGroup[] } | null {
+  if (!saved) return null;
+  return {
+    number: saved.number,
+    groups: saved.groups.map((group) => ({
+      rank: group.rank,
+      ids: "ids" in group ? group.ids : group.participantIds,
+    })),
+  };
+}
+
+function writeTiebreak(tiebreak: Progress["tiebreak"]): SavedTiebreak | null | undefined {
+  if (!tiebreak) return tiebreak;
+  return {
+    number: tiebreak.number,
+    groups: tiebreak.groups.map((group) => ({ ...group, participantIds: group.ids })),
+  };
 }
 
 export type AccessResult = "ok" | "denied" | "limited" | "not_found";
@@ -628,11 +654,23 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   private progress(): Progress {
-    return this.ctx.storage.kv.get<Progress>("progress") ?? INITIAL_PROGRESS;
+    const saved = this.ctx.storage.kv.get<Progress>("progress");
+    if (!saved) return INITIAL_PROGRESS;
+    return {
+      ...saved,
+      tiebreak: readTiebreak(saved.tiebreak),
+      ...(saved.paused ? { paused: { ...saved.paused, tiebreak: readTiebreak(saved.paused.tiebreak) } } : {}),
+    };
   }
 
   private saveProgress(progress: Progress): void {
-    this.ctx.storage.kv.put("progress", progress);
+    this.ctx.storage.kv.put("progress", {
+      ...progress,
+      tiebreak: writeTiebreak(progress.tiebreak),
+      ...(progress.paused
+        ? { paused: { ...progress.paused, tiebreak: writeTiebreak(progress.paused.tiebreak) } }
+        : {}),
+    });
   }
 
   private data(): Data {
@@ -671,7 +709,8 @@ export class QuizEvent extends DurableObject<Env> {
 
   private async apply(command: AdminCommand): Promise<ApiResult> {
     const config = this.config();
-    const progress = this.progress();
+    // 操作説明の印は、どの操作でも外す（説明を映し続けるのは`intro`だけ）
+    const { intro: _intro, ...progress } = this.progress();
     const { sql } = this.ctx.storage;
 
     switch (command.type) {
@@ -770,7 +809,7 @@ export class QuizEvent extends DurableObject<Env> {
         if (progress.phase !== "closed") return fail("締め切ってから正解発表してください");
         if (progress.tiebreak) {
           const { number, groups } = progress.tiebreak;
-          const targets = groups.flatMap((group) => group.participantIds);
+          const targets = groups.flatMap((group) => group.ids);
           this.saveProgress({
             ...progress,
             phase: "reveal",
@@ -821,6 +860,20 @@ export class QuizEvent extends DurableObject<Env> {
         await this.ctx.storage.deleteAlarm();
         return { ok: true };
 
+      case "intro":
+        if (!config) return fail("大会の設定が読み込まれていません");
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+        // 待機と同じく、締め切り・正解発表から移ったときは`resume`で戻せるようにする
+        this.saveProgress({
+          ...progress,
+          phase: "idle",
+          number: null,
+          tiebreak: null,
+          paused: pausedOf(progress),
+          intro: true,
+        });
+        return { ok: true };
+
       case "resume": {
         const paused = progress.paused;
         if (progress.phase !== "ranking" && progress.phase !== "idle") {
@@ -862,10 +915,12 @@ export class QuizEvent extends DurableObject<Env> {
     const config = this.config();
     const number = guess ? (progress.tiebreak?.number ?? null) : progress.number;
     const byQuestion = guess ? data.guesses : data.answers;
-    // 1チーム1回答では、チームの誰かの行がチームの回答（上書きで他の人の行は消える）
-    const teamCode = data.participants.get(participantId)!.teamCode;
+    // 1チーム1回答と、チーム戦の同点決勝（予想はチームで1つ）では、チームの誰かの行がチームの回答。
+    // 上書きで他の人の行は消える。記録済みかどうか・送り直しへの返事もチームの行で決める
+    const me = data.participants.get(participantId)!;
+    const teamCode = me.teamCode;
     const teammates =
-      !guess && isSharedAnswer(config)
+      (guess ? config?.mode === "team" : isSharedAnswer(config))
         ? [...data.participants.values()]
             .filter((participant) => participant.teamCode === teamCode)
             .map(({ id }) => id)
@@ -895,10 +950,7 @@ export class QuizEvent extends DurableObject<Env> {
     // 今の出題と種類の違う回答（選択の問題に数値、など）
     if (number === null) return null;
     if (guess) {
-      const target = progress.tiebreak!.groups.some((group) =>
-        group.participantIds.includes(participantId),
-      );
-      if (!target) return reply("ineligible", null);
+      if (!inTiebreak(config, me, progress.tiebreak!.groups)) return reply("ineligible", null);
     } else if (input.choice! > config.questions[number - 1]!.choices.length) {
       return null;
     }

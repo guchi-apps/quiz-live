@@ -13,6 +13,7 @@
     <link rel="modulepreload" href="/build/client/player/view.js" />
     <link rel="modulepreload" href="/build/client/player/model.js" />
     <link rel="modulepreload" href="/build/client/common/choices.js" />
+    <link rel="modulepreload" href="/build/client/common/intro.js" />
     <link rel="modulepreload" href="/build/client/common/picture.js" />
     <link rel="modulepreload" href="/build/client/common/color.js" />
     <link rel="modulepreload" href="/build/client/common/connection.js" />
@@ -130,6 +131,16 @@
       #top .label, #tb-groups .label { flex: 1; min-width: 0; }
       #top .value, #tb-groups .value { white-space: nowrap; }
 
+      [data-screen="intro"] { gap: 12px; }
+      [data-screen="intro"] .badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--bg); font-weight: 900; }
+      #intro-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; text-align: left; }
+      #intro-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px; background: var(--panel); }
+      #intro-steps .intro-no { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 900; }
+      #intro-steps b { display: block; font-size: 1.0625rem; }
+      #intro-steps small { color: var(--sub); font-size: 0.875rem; }
+      .intro-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+      .intro-buttons span { display: grid; place-items: center; height: 36px; border-radius: 8px; font-size: 1.2rem; font-weight: 900; }
+      #intro-next { margin-top: auto; padding: 14px; border: 2px dashed var(--accent); border-radius: 14px; color: var(--accent); font-size: 1.0625rem; font-weight: 800; }
       #tb-badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--bg); font-weight: 900; }
       #tb-bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
       #tb-seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
@@ -140,6 +151,7 @@
       #guess-error:empty { display: none; }
       #guess-error { color: var(--ng); font-weight: bold; }
       #tb-value { color: var(--accent); font-size: 3rem; font-weight: 900; }
+      #tb-by:empty { display: none; }
       #tb-status { margin-top: 16px; color: var(--sub); font-size: 1.0625rem; font-weight: 800; }
       #tb-status.sending, #tb-status.late { color: var(--warn); }
       #tb-status.sent { color: var(--ok); }
@@ -213,6 +225,14 @@
         <p>参加者 <b id="count"></b> 人</p>
       </section>
 
+      <section data-screen="intro" hidden>
+        <span class="badge">遊び方</span>
+        <h2>まもなく<br />クイズが始まります</h2>
+        <ol id="intro-steps"></ol>
+        <p id="intro-next"></p>
+        <p class="sub">画面を開いたままお待ちください</p>
+      </section>
+
       <section data-screen="question" hidden>
         <div class="meta"><span id="number"></span><span id="points" hidden></span></div>
         <div id="timer">
@@ -244,11 +264,12 @@
             <b id="guess-unit"></b>
           </div>
           <p id="guess-error" role="alert"></p>
-          <button class="primary" type="submit">この数値で回答する</button>
+          <button id="guess-submit" class="primary" type="submit">この数値で回答する</button>
         </form>
         <div id="tb-mine">
-          <p class="sub">あなたの予想</p>
+          <p id="tb-mine-label" class="sub">あなたの予想</p>
           <p id="tb-value"></p>
+          <p id="tb-by" class="sub"></p>
         </div>
         <p id="tb-status" role="status"></p>
         <p id="tb-spectator"></p>

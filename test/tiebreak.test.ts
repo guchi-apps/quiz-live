@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmationFor, isAvailable, tiePanel } from "../src/client/admin/model";
+import { confirmationFor, isAvailable, mainAction, tiePanel } from "../src/client/admin/model";
 import type { AdminState, AnswerResult, PlayerState, ScreenState } from "../src/shared/protocol";
 import {
   answer,
@@ -54,6 +54,9 @@ async function tied(eventId: string, overrides: Record<string, unknown> = {}) {
   return ids as [string, string, string, string];
 }
 
+/** 個人戦の「いまの同点」の並び（色は無い） */
+const names = (...list: string[]) => list.map((name) => ({ name, color: null }));
+
 const admin = (eventId: string) => state<AdminState>(eventId, "admin");
 const rankOf = async (eventId: string) =>
   (await admin(eventId)).ranking.entries.map((entry) => [entry.nickname, entry.rank]);
@@ -62,7 +65,7 @@ describe("同点決勝の進行", () => {
   it("対象者だけが入力でき、締め切り後に近い順で順位が決まる", async () => {
     const [a, b, c, outsider] = await tied("tb-flow");
     expect((await admin("tb-flow")).ties).toEqual([
-      { rank: 1, nicknames: ["はなこ", "たろう", "さくら"] },
+      { rank: 1, members: names("はなこ", "たろう", "さくら") },
     ]);
 
     await run("tb-flow", { type: "openTiebreak" });
@@ -73,7 +76,7 @@ describe("同点決勝の進行", () => {
       tiebreak: { text: "高さは？", unit: "m", seconds: 30, groups: [{ rank: 1, count: 3 }] },
     });
     const { round } = screen.tiebreak!;
-    expect((await state<PlayerState>("tb-flow", "player", a)).me?.tiebreak).toEqual({ value: null });
+    expect((await state<PlayerState>("tb-flow", "player", a)).me?.tiebreak).toEqual({ value: null, by: null });
     expect((await state<PlayerState>("tb-flow", "player", outsider)).me?.tiebreak).toBeNull();
 
     expect((await guess("tb-flow", outsider, 333, round, "outsider")).body.status).toBe("ineligible");
@@ -102,6 +105,8 @@ describe("同点決勝の進行", () => {
     await elapse("tb-flow", 60_000);
     expect((await guess("tb-flow", c, 333, round, "late")).body.status).toBe("closed");
     expect((await state("tb-flow", "screen")).phase).toBe("closed");
+    // 同点決勝は選択肢ごとの人数が無いので「正解発表」のまま
+    expect(mainAction(await admin("tb-flow"))?.label).toBe("正解発表");
 
     await run("tb-flow", { type: "reveal" });
     const result = (await state<ScreenState>("tb-flow", "screen")).tiebreak!.result!;
@@ -131,7 +136,7 @@ describe("同点決勝の進行", () => {
     await guess("tb-same", b, 334, round, "b");
     await guess("tb-same", c, 1, round, "c");
     await run("tb-same", { type: "close" }, { type: "reveal" });
-    expect((await admin("tb-same")).ties).toEqual([{ rank: 1, nicknames: ["はなこ", "たろう"] }]);
+    expect((await admin("tb-same")).ties).toEqual([{ rank: 1, members: names("はなこ", "たろう") }]);
 
     await run("tb-same", { type: "openTiebreak" });
     const current = await admin("tb-same");
@@ -161,7 +166,7 @@ describe("同点決勝の進行", () => {
     await decide();
     await run("tb-discard", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" });
     expect((await admin("tb-discard")).tiebreakQuestions[0]?.revealed).toBe(false);
-    expect((await admin("tb-discard")).ties[0]?.nicknames).toHaveLength(3);
+    expect((await admin("tb-discard")).ties[0]?.members).toHaveLength(3);
 
     // 発表済みの問題の出し直しでも取り消す
     await decide();
@@ -194,7 +199,7 @@ describe("同点決勝の進行", () => {
     // 問題1を出し直すとb・cが残る。問題2は反映から外れる
     await play(1, [[a, 333], [b, 300], [c, 366]]);
     expect(await reflected()).toEqual([true, false]);
-    expect((await admin("tb-redo")).ties).toEqual([{ rank: 2, nicknames: ["たろう", "さくら"] }]);
+    expect((await admin("tb-redo")).ties).toEqual([{ rank: 2, members: names("たろう", "さくら") }]);
 
     // 問題2を出し直せば、残った同点を分けられる
     await play(2, [[c, 10]]);

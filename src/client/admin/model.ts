@@ -81,7 +81,7 @@ export function mainAction(state: AdminState): MainAction | null {
         sub: "猶予時間が終わると自動で締め切ります",
       };
     case "closed":
-      return { command: { type: "reveal" }, label: "正解発表", sub: "スクリーンと参加者に正解が出ます" };
+      return revealAction(state);
     case "reveal":
       if (awaitingHighlight(state)) {
         return {
@@ -92,10 +92,51 @@ export function mainAction(state: AdminState): MainAction | null {
       }
       return open ?? lastAction(state);
     case "idle":
+      // まだ1問も出していなければ、先に遊び方を映す（説明中は「次の問題を開始」）
+      if (!state.intro && open && !state.questions.some((question) => question.asked)) {
+        return {
+          command: { type: "intro" },
+          label: "操作説明を映す",
+          sub: "スクリーンと参加者のスマホに遊び方が出ます",
+        };
+      }
       return open ?? lastAction(state);
     case "ranking":
       return open;
   }
+}
+
+/**
+ * 大きなボタンを「次の問題を確認」にするときの、確認する問題の番号。今の操作のままなら`null`。
+ * 次の問題を開始する前に、その問題がこの画面のカードに出ていなければ確認を挟む
+ */
+export function nextCheck(state: AdminState, browsing: number | null): number | null {
+  const next = nextNumber(state);
+  if (!mainAction(state)?.go || (browsing ?? homeNumber(state)) === next) return null;
+  return next;
+}
+
+/**
+ * 締め切り後のボタン。押すとまず選択肢ごとの人数が出るので、その名前にする
+ * （同点決勝は数値の予想で、人数の画面が無い）
+ */
+function revealAction(state: AdminState): MainAction {
+  const command: AdminCommand = { type: "reveal" };
+  const manual = state.revealHighlight === "manual";
+  if (state.tiebreak) {
+    return {
+      command,
+      label: "正解発表",
+      sub: manual ? "結果の画面に進みます（正解はまだ出ません）" : "スクリーンと参加者に正解が出ます",
+    };
+  }
+  return {
+    command,
+    label: "回答人数を確認",
+    sub: manual
+      ? "スクリーンに人数が出ます（正解はまだ出ません）"
+      : "スクリーンに人数が出て、続けて正解が光ります",
+  };
 }
 
 function lastAction(state: AdminState): MainAction {
@@ -140,7 +181,8 @@ export function tiePanel(state: AdminState): TiePanel | null {
   const urgent = state.ranking.final;
   return {
     urgent,
-    title: urgent ? "同点決勝が必要です" : "いまの同点",
+    // チーム戦はチームの同点だけを分ける（個人の順位の同点は分けない）
+    title: `${urgent ? "同点決勝が必要です" : "いまの同点"}${state.mode === "team" ? "（チーム）" : ""}`,
     note:
       state.tiebreakQuestions.length === 0
         ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"
@@ -171,7 +213,9 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
     case "ranking":
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":
-      return state.phase !== "idle";
+      return state.phase !== "idle" || state.intro !== null;
+    case "intro":
+      return state.configured && state.phase !== "question" && state.intro === null;
     case "resume":
       return state.resumable && (state.phase === "ranking" || state.phase === "idle");
     case "resetAnswers":
@@ -180,11 +224,12 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
   }
 }
 
-/** スクリーンの表示の3択。出題・締め切り・正解発表は「進行中」 */
-export type ScreenChoice = "resume" | "ranking" | "idle";
+/** スクリーンの表示の4択。出題・締め切り・正解発表は「進行中」、操作説明は待機中の「説明」 */
+export type ScreenChoice = "resume" | "intro" | "ranking" | "idle";
 
-/** スクリーンの表示の3択で、今選ばれているもの */
+/** スクリーンの表示の4択で、今選ばれているもの */
 export function screenChoice(state: AdminState): ScreenChoice {
+  if (state.intro) return "intro";
   if (state.phase === "ranking" || state.phase === "idle") return state.phase;
   return "resume";
 }

@@ -9,6 +9,7 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
+  nextCheck,
   posterPages,
   remaining,
   screenChoice,
@@ -150,11 +151,15 @@ describe("司会用画面の判定", () => {
     await setup("adm-flow");
     const label = async () => mainAction(await adminState("adm-flow"))?.label ?? null;
 
+    // 1問目の前は遊び方を映し、映したら出題
+    expect(await label()).toBe("操作説明を映す");
+    await run("adm-flow", { type: "intro" });
     expect(await label()).toBe("次の問題を開始");
     await run("adm-flow", { type: "open" });
     expect(await label()).toBe("締め切る");
     await run("adm-flow", { type: "close" });
-    expect(await label()).toBe("正解発表");
+    expect(await label()).toBe("回答人数を確認");
+    expect(mainAction(await adminState("adm-flow"))?.sub).toBe("スクリーンに人数が出て、続けて正解が光ります");
     await run("adm-flow", { type: "reveal" }, { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await label()).toBe("最終ランキングを出す");
     await run("adm-flow", { type: "ranking" });
@@ -163,9 +168,51 @@ describe("司会用画面の判定", () => {
 
   it("次の問題を開始するボタンだけ色を分ける", async () => {
     await setup("adm-go");
+    expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
+    await run("adm-go", { type: "intro" });
     expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, sub: "第1問" });
     await run("adm-go", { type: "open" });
     expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
+  });
+
+  it("次の問題がカードに出ていなければ、開始の前に確認を挟む", async () => {
+    await setup("adm-check");
+    const current = () => adminState("adm-check");
+    // 第1問の前は、カードに第1問が出ている
+    expect(nextCheck(await current(), null)).toBeNull();
+    // 開始の操作が無い間は挟まない
+    await run("adm-check", { type: "open" });
+    expect(nextCheck(await current(), null)).toBeNull();
+    await run("adm-check", { type: "close" });
+    expect(nextCheck(await current(), null)).toBeNull();
+
+    await run("adm-check", { type: "reveal" });
+    const revealed = await current();
+    expect(nextCheck(revealed, null)).toBe(2);
+    expect(nextCheck(revealed, 2)).toBeNull();
+    // 他の問題を下見している間は、次の問題の確認に戻る
+    expect(nextCheck(revealed, 1)).toBe(2);
+
+    // ランキング・待機は、カードに次の問題が出ている
+    for (const type of ["ranking", "idle"] as const) {
+      await run("adm-check", { type });
+      expect(nextCheck(await current(), null)).toBeNull();
+    }
+  });
+
+  it("操作説明はスクリーンの表示の「説明」で、待機へ戻すと消える", async () => {
+    await setup("adm-intro");
+    const current = () => adminState("adm-intro");
+    expect(isAvailable("intro", await current())).toBe(true);
+    await run("adm-intro", { type: "intro" });
+    expect(screenChoice(await current())).toBe("intro");
+    expect(isAvailable("intro", await current())).toBe(false);
+    expect(isAvailable("idle", await current())).toBe(true);
+    await run("adm-intro", { type: "idle" });
+    expect(screenChoice(await current())).toBe("idle");
+    // 1問出した後の待機では、大きなボタンは次の問題
+    await run("adm-intro", { type: "open" }, { type: "close" }, { type: "idle" });
+    expect(mainAction(await current())?.label).toBe("次の問題を開始");
   });
 
   it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {
@@ -212,7 +259,12 @@ describe("司会用画面の判定", () => {
   it("司会の操作で強調する大会は、正解発表の後に「正解を出す」を押す", async () => {
     await setup("adm-manual", { revealHighlight: "manual" });
     const label = async () => mainAction(await adminState("adm-manual"))?.label ?? null;
-    await run("adm-manual", { type: "open" }, { type: "close" }, { type: "reveal" });
+    await run("adm-manual", { type: "open" }, { type: "close" });
+    expect(mainAction(await adminState("adm-manual"))).toMatchObject({
+      label: "回答人数を確認",
+      sub: "スクリーンに人数が出ます（正解はまだ出ません）",
+    });
+    await run("adm-manual", { type: "reveal" });
     expect(await label()).toBe("正解を出す");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(true);
     await run("adm-manual", { type: "highlight" });

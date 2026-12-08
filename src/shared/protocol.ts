@@ -5,7 +5,14 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
-import type { EventConfig, EventMode, Team, TeamJoin, TiebreakQuestion } from "./config.js";
+import type {
+  EventConfig,
+  EventMode,
+  Team,
+  TeamJoin,
+  TeamScoring,
+  TiebreakQuestion,
+} from "./config.js";
 
 export type Role = "player" | "screen" | "admin";
 
@@ -66,7 +73,7 @@ export interface TiebreakView {
   allowChange: boolean;
   remainingMs: number;
   graceRemainingMs: number;
-  /** 決着させる順位と人数 */
+  /** 決着させる順位と人数（チーム戦ではチームの数。対象はチーム） */
   groups: { rank: number; count: number }[];
   /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   result: TiebreakResult | null;
@@ -88,8 +95,12 @@ export interface TiebreakResult {
 export interface TiebreakEntry {
   /** この問題で決まった順位 */
   rank: number;
+  /** 個人戦はニックネーム、チーム戦はチーム名 */
   nickname: string;
-  teamName: string | null;
+  /** チーム戦のチームの色。個人戦では`null` */
+  color: string | null;
+  /** チーム戦で予想を送った人のニックネーム。個人戦・未回答は`null` */
+  by: string | null;
   /** 未回答は`null` */
   value: number | null;
 }
@@ -120,6 +131,19 @@ export interface RankingView {
   final: boolean;
 }
 
+/**
+ * 操作説明（遊び方）。待機中に司会が`intro`を送ると、スクリーンと参加者の画面に出す。
+ * 文面は大会の設定で出し分ける（`src/client/common/intro.ts`）
+ */
+export interface IntroView {
+  /** 締め切りまで回答を変更できるか */
+  allowChange: boolean;
+  /** 順位の決め方。個人戦は`individual` */
+  scoring: "individual" | TeamScoring;
+  /** 次に出す問題の番号。出せる問題が残っていなければ`null` */
+  next: number | null;
+}
+
 interface BaseState {
   /** 配っているアプリの版（`package.json`）。開いたままの画面が古くなったことに気付くためのもの */
   version?: string;
@@ -146,6 +170,11 @@ interface BaseState {
   ranking: RankingView | null;
   /** 同点決勝の問題を出している間だけ */
   tiebreak: TiebreakView | null;
+  /**
+   * 操作説明を映している間だけ（`phase`は`idle`のまま）。前の版へ戻しても
+   * 待機として読めるように、段階は足さずに待機中の印にしている
+   */
+  intro: IntroView | null;
 }
 
 export interface PlayerSelf {
@@ -155,8 +184,11 @@ export interface PlayerSelf {
   answer: number | null;
   /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
   teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
-  /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
-  tiebreak: { value: number | null } | null;
+  /**
+   * 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null`。
+   * チーム戦ではチームの予想（チームで1つ）と、送った人（`mine`は自分が送った）
+   */
+  tiebreak: { value: number | null; by: { nickname: string; mine: boolean } | null } | null;
   /**
    * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
    * 1チーム1回答ではチームの順位（`total`はチームの数）
@@ -222,16 +254,20 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
   resumable: boolean;
+  /** 設定の「正解の強調」。締め切り後のボタンの説明を出し分ける */
+  revealHighlight: "auto" | "manual";
   /** 今の問題の正解と、選択肢ごとの回答数 */
   current: { answer: number; counts: number[] } | null;
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];
   tiebreakQuestions: AdminTiebreakQuestion[];
-  /** 同点決勝が必要な順位と、その順位の人 */
-  ties: { rank: number; nicknames: string[] }[];
-  /** 出題中の同点決勝の対象者と予想値。`rank`は出題前の順位 */
-  tiebreakGuesses: { rank: number; nickname: string; value: number | null }[] | null;
+  /** 同点決勝が必要な順位と、その順位の人（チーム戦ではチーム。`color`はチームの色） */
+  ties: { rank: number; members: { name: string; color: string | null }[] }[];
+  /** 出題中の同点決勝の対象と予想値。`rank`は出題前の順位。項目は`TiebreakEntry`と同じ */
+  tiebreakGuesses:
+    | { rank: number; nickname: string; color: string | null; by: string | null; value: number | null }[]
+    | null;
 }
 
 export type EventState = PlayerState | ScreenState | AdminState;
@@ -371,6 +407,8 @@ export type AdminCommand =
   | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
+  /** 操作説明（遊び方）を映す。出題中以外で使え、状態は待機になる */
+  | { type: "intro" }
   /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
   | { type: "resume" }
   | { type: "resetAnswers" }
@@ -434,3 +472,36 @@ export interface RecoverRequest {
 export type JoinResult =
   | { ok: true; participantId: string; nickname: string; recoveryCode: string }
   | { ok: false; error: string };
+
+/** AIで作る問題の難しさ */
+export type AiDifficulty = "easy" | "normal" | "hard";
+/** AIで作る問題の形式。`choice4`は4択、`marks`は〇×、`mixed`は両方 */
+export type AiStyle = "choice4" | "marks" | "mixed";
+
+/** `POST /api/events/<大会ID>/ai-questions`（管理キーだけ） */
+export interface AiQuestionsRequest {
+  /** 1〜100文字 */
+  theme: string;
+  /** 1〜10問 */
+  count: number;
+  difficulty: AiDifficulty;
+  style: AiStyle;
+  /** 重ならないように伝える、下書きにある問題文 */
+  avoid?: string[];
+}
+
+/** AIが作った問題の候補。選択肢の番号は1始まり */
+export interface AiQuestion {
+  q: string;
+  choices: string[];
+  answer: number;
+  note: string | null;
+}
+
+export type AiQuestionsResult = { ok: true; questions: AiQuestion[] } | { ok: false; error: string };
+
+/** `GET /api/events/<大会ID>/ai-questions`。管理キーなら200。`configured`はAIのキーが登録済みか */
+export interface AiStatusResult {
+  ok: true;
+  configured: boolean;
+}

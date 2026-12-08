@@ -75,8 +75,8 @@ describe("個人の集計", () => {
   it("同点決勝が必要な組は`upToRank`位まで", () => {
     const sheet = { a: "ooo", b: "ooo", c: "oox", d: "oox", e: "oox", f: "xxx", g: "xxx" };
     expect(score(sheet).ties).toEqual([
-      { rank: 1, participantIds: ["a", "b"] },
-      { rank: 3, participantIds: ["c", "d", "e"] },
+      { rank: 1, ids: ["a", "b"] },
+      { rank: 3, ids: ["c", "d", "e"] },
     ]);
     const first = configOf({ tiebreak: { type: "numeric", upToRank: 2 } });
     expect(score(sheet, { config: first }).ties.map((tie) => tie.rank)).toEqual([1]);
@@ -111,7 +111,7 @@ describe("同点決勝", () => {
       ["d", 3],
       ["e", 5],
     ]);
-    expect(standings.ties).toEqual([{ rank: 3, participantIds: ["c", "d"] }]);
+    expect(standings.ties).toEqual([{ rank: 3, ids: ["c", "d"] }]);
     expect(standings.tiebreaks[0]!.map((group) => [group.rank, group.entries.length])).toEqual([
       [1, 2],
       [3, 3],
@@ -173,7 +173,7 @@ describe("チームの集計", () => {
     ]);
   });
 
-  it("1チーム1回答は、チームの回答（押した人の行）で採点し、個人の順位と同点決勝を出さない", () => {
+  it("1チーム1回答は、チームの回答（押した人の行）で採点し、個人の順位を出さない", () => {
     // 受付で1問1チーム1行になっている。r: 1問目をr1、2・3問目をr2が答えた。b: 3問目だけ
     const shared = { r1: "o--", r2: "-xo", r3: "---", b1: "--o", b2: "---" };
     const standings = score(shared, { config: team("shared") });
@@ -184,5 +184,73 @@ describe("チームの集計", () => {
     ]);
     expect(standings.individuals).toEqual([]);
     expect(standings.ties).toEqual([]);
+  });
+});
+
+describe("チームの同点決勝", () => {
+  const teams = ["r", "b", "g"].map((code) => ({ code, name: `${code}組`, color: "#000000" }));
+  const team = (teamScoring: "average" | "sum" | "shared") =>
+    configOf({ mode: "team", teams, teamScoring });
+  // r・b が平均2点で1位に並ぶ。個人も r1・b1 などが同点
+  const sheet = { r1: "oox", r2: "oox", b1: "oox", g1: "xxx" };
+
+  it("チームの同点だけを組にし、個人の同点は分けない", () => {
+    const standings = score(sheet, { config: team("average") });
+    expect(standings.ties).toEqual([{ rank: 1, ids: ["r", "b"] }]);
+    expect(standings.individuals.map((e) => e.rank)).toEqual([1, 1, 1, 4]);
+  });
+
+  it("予想はチームで1つ。近いチームが上になり、送った人を結果に残す", () => {
+    const split = score(sheet, {
+      config: team("average"),
+      tiebreaks: [{ targets: ["r", "b"], answer: 333, guesses: new Map([["r2", 350], ["b1", 330]]) }],
+    });
+    expect(split.teams.map((t) => [t.code, t.rank])).toEqual([["b", 1], ["r", 2], ["g", 3]]);
+    expect(split.ties).toEqual([]);
+    expect(split.tiebreaks[0]).toEqual([
+      {
+        rank: 1,
+        entries: [
+          { id: "b", rank: 1, value: 330, by: "b1" },
+          { id: "r", rank: 2, value: 350, by: "r2" },
+        ],
+      },
+    ]);
+    // 個人の順位には反映しない
+    expect(split.individuals.map((e) => e.rank)).toEqual([1, 1, 1, 4]);
+  });
+
+  it("未回答のチームは回答したチームの下。出されていないチームがいる組は分けない", () => {
+    const unanswered = score(sheet, {
+      config: team("average"),
+      tiebreaks: [{ targets: ["r", "b"], answer: 10, guesses: new Map([["b1", 100]]) }],
+    });
+    expect(unanswered.teams.map((t) => [t.code, t.rank])).toEqual([["b", 1], ["r", 2], ["g", 3]]);
+
+    const notAsked = score(sheet, {
+      config: team("average"),
+      tiebreaks: [{ targets: ["r"], answer: 10, guesses: new Map([["r1", 10]]) }],
+    });
+    expect(notAsked.teams.map((t) => t.rank)).toEqual([1, 1, 3]);
+    expect(notAsked.tiebreaks[0]).toEqual([]);
+  });
+
+  it("1チーム1回答でも、チームの同点を分ける", () => {
+    // r と b がどちらも1問目だけ正解（1チーム1行）
+    const shared = { r1: "o--", b1: "o--", g1: "x--" };
+    const ties = score(shared, { config: team("shared") });
+    expect(ties.ties).toEqual([{ rank: 1, ids: ["r", "b"] }]);
+    expect(ties.individuals).toEqual([]);
+    const split = score(shared, {
+      config: team("shared"),
+      tiebreaks: [{ targets: ["r", "b"], answer: 5, guesses: new Map([["r1", 5], ["b1", 4]]) }],
+    });
+    expect(split.teams.map((t) => [t.code, t.rank])).toEqual([["r", 1], ["b", 2], ["g", 3]]);
+  });
+
+  it("`upToRank`位より下の同点は組にしない", () => {
+    const low = { r1: "ooo", b1: "xxx", g1: "xxx" };
+    expect(score(low, { config: configOf({ mode: "team", teams, tiebreak: { type: "numeric", upToRank: 1 } }) }).ties).toEqual([]);
+    expect(score(low, { config: team("average") }).ties).toEqual([{ rank: 2, ids: ["b", "g"] }]);
   });
 });

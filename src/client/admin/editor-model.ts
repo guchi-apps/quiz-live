@@ -2,6 +2,7 @@
 import { TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
+import type { AiQuestion } from "../../shared/protocol.js";
 
 // 入力欄の値は、打ちかけ（空欄や「-」）も残せるように文字列で持つ。
 // 型にない項目は元の設定のまま引き継ぐので、組み立て直すときは必ず展開（...）する。
@@ -12,6 +13,8 @@ export type DraftQuestion = Omit<Question, "points" | "seconds" | "note"> & {
   points: string;
   seconds: string;
   note: string;
+  /** AIが作った問題の印。見出しに出すだけで、保存する設定には含めない */
+  ai?: true;
 };
 
 export type DraftTiebreak = Omit<TiebreakQuestion, "answer" | "unit" | "seconds"> & {
@@ -41,6 +44,9 @@ export type Draft = Omit<
   questions: DraftQuestion[];
   tiebreakQuestions: DraftTiebreak[];
 };
+
+/** 設定に入れられる問題の数（`src/shared/config.ts`の上限） */
+export const MAX_QUESTIONS = 200;
 
 export const newQuestion = (choices: string[] = ["", ""]): DraftQuestion => ({
   q: "",
@@ -90,6 +96,33 @@ export function fitSize(width: number, height: number, max: number) {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),
   };
+}
+
+/** AIが作った候補を下書きの問題にする。点数と制限時間は大会の初期値のまま */
+export const fromAi = (question: AiQuestion): DraftQuestion => ({
+  q: question.q,
+  choices: [...question.choices],
+  answer: question.answer,
+  points: "1",
+  seconds: "",
+  note: question.note ?? "",
+  ai: true,
+});
+
+const untouched = JSON.stringify(newQuestion());
+
+/**
+ * AIの問題を下書きの末尾へ足す。新しい大会に最初からある空の第1問は、
+ * 残すと保存の誤りになるだけなので置き換える。足した問題を返す。
+ */
+export function appendAi(draft: Draft, questions: AiQuestion[]): DraftQuestion[] {
+  if (draft.questions.length === 1 && JSON.stringify(draft.questions[0]) === untouched) {
+    draft.questions = [];
+  }
+  const room = Math.max(0, MAX_QUESTIONS - draft.questions.length);
+  const added = questions.slice(0, room).map(fromAi);
+  draft.questions.push(...added);
+  return added;
 }
 
 export const newTiebreakQuestion = (): DraftTiebreak => ({ q: "", answer: "", unit: "", seconds: "" });
@@ -180,7 +213,7 @@ export function toInput(draft: Draft): Record<string, unknown> {
     // 自動（既定）は送らない。前の版の設定と同じ形に保つ
     revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
     tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
-    questions: draft.questions.map((question) => ({
+    questions: draft.questions.map(({ ai: _ai, ...question }) => ({
       ...question,
       points: numeric(question.points),
       seconds: numeric(question.seconds),

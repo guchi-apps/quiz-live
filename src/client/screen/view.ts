@@ -6,6 +6,7 @@
  */
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
   formatScore,
@@ -301,6 +302,40 @@ export function createScreen(
     ];
   }
 
+  /** 操作説明（遊び方）。待機中に司会が映す */
+  function intro(state: ScreenState) {
+    const text = introText(state.intro!);
+    const participants = h("b");
+    update = (next) => {
+      participants.textContent = String(next.participantCount);
+    };
+    const lines = (value: string) =>
+      value.split("\n").flatMap((line, index) => (index === 0 ? [line] : [h("br"), line]));
+    const steps = text.steps.map((step, index) =>
+      h(
+        "div",
+        "intro-step",
+        h("span", "intro-no", String(index + 1)),
+        h("h2", "", ...lines(step.title)),
+        h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
+        step.buttons
+          ? h("div", "intro-buttons", ...["A", "B", "C", "D"].map((letter, i) => h("span", `c${i + 1}`, letter)))
+          : null,
+      ),
+    );
+    return [
+      h("header", "head", h("span", "no", "遊び方"), h("span", "event", state.title)),
+      h("h1", "intro-title", "まもなくクイズが始まります"),
+      h("div", "intro-steps", ...steps),
+      h(
+        "footer",
+        "intro-foot",
+        text.next ? h("span", "intro-next", h("b", "", "▶ "), text.next) : null,
+        h("span", "intro-count", "参加", participants, "人"),
+      ),
+    ];
+  }
+
   /** 残り時間の輪の1周分。12時の位置から時計回りに、同じ長さの弧を並べる */
   function ring(className: string, count: number) {
     const svg = (name: string, attributes: Record<string, string | number>) => {
@@ -529,9 +564,12 @@ export function createScreen(
   function tiebreakAsking(state: ScreenState) {
     const view = state.tiebreak!;
     const targets = view.groups.reduce((sum, group) => sum + group.count, 0);
-    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups)}`, state);
+    // チーム戦はチームの同点を分ける（予想はチームで1つ）
+    const team = state.mode === "team";
+    const unit = team ? "チーム" : "人";
+    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups, unit)}`, state);
     const answered = h("b");
-    const progress = h("p", "count", "回答", answered, `／ ${targets}人`);
+    const progress = h("p", "count", "回答", answered, `／ ${targets}${unit}`);
 
     const timer = clock(view.seconds);
     update = (next) => {
@@ -541,7 +579,18 @@ export function createScreen(
     return [
       head,
       h("div", "ask", fitted("question", view.text, 40), timer.element),
-      h("footer", "tb-footer", h("p", "", "数値で予想してください。正解に近い順に順位が決まります"), progress),
+      h(
+        "footer",
+        "tb-footer",
+        h(
+          "p",
+          "",
+          team
+            ? "チームで相談して、誰か1人が数値を送ってください。正解に近い順に順位が決まります"
+            : "数値で予想してください。正解に近い順に順位が決まります",
+        ),
+        progress,
+      ),
     ];
   }
 
@@ -551,6 +600,7 @@ export function createScreen(
     const { answer, groups, highlightInMs } = view.result!;
     const unit = view.unit ?? "";
     const format = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 6 });
+    const unitOf = state.mode === "team" ? "チーム" : "人";
 
     const columns = tiebreakColumns(groups).map((column) =>
       h(
@@ -567,17 +617,18 @@ export function createScreen(
             const best = entry.value !== null && entry.rank === column.rank;
             const row = h(
               "li",
-              best ? "row first" : "row",
+              `${best ? "row first" : "row"}${entry.color ? " team-row" : ""}`,
               h("span", "rank", `${entry.rank}位`),
               h("span", "name", entry.nickname),
               h("span", "score", entry.value === null ? "—" : `${format(entry.value)}${unit}`),
               h("span", "diff", diff === null ? "未回答" : `差 ${format(diff)}`),
             );
+            if (entry.color) row.style.borderColor = entry.color;
             row.style.animationDelay = `${index * 0.8}s`;
             return row;
           }),
         ),
-        column.others > 0 ? h("p", "others", `ほか${column.others}人`) : null,
+        column.others > 0 ? h("p", "others", `ほか${column.others}${unitOf}`) : null,
       ),
     );
 
@@ -609,13 +660,14 @@ export function createScreen(
     const highlight = highlighter(open);
     highlight(highlightInMs);
     update = (next) => highlight(next.tiebreak?.result?.highlightInMs ?? null);
-    return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups), state), root];
+    return [tiebreakHeader("同点決勝の結果", tiebreakTargets(view.groups, unitOf), state), root];
   }
 
   /** この値が変わったときだけ画面を組み直す */
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
+        if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
         return JSON.stringify([
           "idle",
           state.configured,
@@ -654,8 +706,10 @@ export function createScreen(
       if (key !== sceneKey) {
         reset();
         sceneKey = key;
-        scene.className = `scene ${state.phase}`;
-        const build = !state.tiebreak
+        scene.className = `scene ${state.intro ? "intro" : state.phase}`;
+        const build = state.intro
+          ? intro
+          : !state.tiebreak
           ? builders[state.phase]
           : state.phase === "reveal"
             ? tiebreakReveal

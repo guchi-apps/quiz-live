@@ -23,6 +23,7 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
+  nextCheck,
   nextNumber,
   nextTiebreak,
   remaining,
@@ -165,8 +166,9 @@ async function send(command: AdminCommand) {
   if (confirmation && !(await ask(confirmation))) return;
   if (target !== eventId) return;
 
-  // 操作の結果が見えるように、今の問題の表示へ戻す
-  browsing = null;
+  // 操作の結果が見えるように、今の問題の表示へ戻す。出題は、新しい問題が届くまで下見のままにする
+  // （先に戻すと、送っている間だけ大きなボタンが「次の問題を確認」に戻る）
+  if (command.type !== "open") browsing = null;
   sending = true;
   render();
   try {
@@ -285,24 +287,37 @@ function renderTimers() {
   }
 }
 
-/** 同点決勝の出題中・発表中の、対象者と予想値 */
+/** チームの色の点 */
+function colorDot(color: string) {
+  const dot = node("span", "dot");
+  dot.style.background = color;
+  return dot;
+}
+
+/** 同点決勝の対象の数え方。チーム戦はチームの同点を分ける */
+const targetUnit = (state: AdminState) => (state.mode === "team" ? "チーム" : "人");
+
+/** 同点決勝の出題中・発表中の、対象（チーム戦はチーム）と予想値。チーム戦は送った人も出す */
 function renderGuesses(current: AdminState) {
   const { tiebreak, tiebreakGuesses } = current;
   element("guesses-table").hidden = !tiebreak;
   if (!tiebreak) return;
   const { unit, result } = tiebreak;
+  const team = current.mode === "team";
   const rows = result
     ? result.groups.flatMap((group) => group.entries)
     : (tiebreakGuesses ?? []);
   element("guesses-rank").textContent = result ? "決まった順位" : "いまの順位";
+  element("guesses-by").hidden = !team;
   element("guesses").replaceChildren(
     ...rows.map((row) =>
       node(
         "tr",
         "",
-        node("td", "grow", row.nickname),
+        node("td", "grow", ...(row.color ? [colorDot(row.color)] : []), row.nickname),
         node("td", "", `${row.rank}位`),
         node("td", "", row.value === null ? "—" : number(row.value, unit)),
+        ...(team ? [node("td", "", row.by ?? "")] : []),
       ),
     ),
   );
@@ -408,7 +423,9 @@ function renderLive(current: AdminState) {
   const targets = tiebreak?.groups.reduce((sum, group) => sum + group.count, 0);
   const unit = current.sharedAnswer ? "チーム" : "人";
   element("answered-label").textContent = tiebreak
-    ? "回答数 / 対象"
+    ? current.mode === "team"
+      ? "回答数 / 対象チーム"
+      : "回答数 / 対象"
     : current.sharedAnswer
       ? "回答数 / チーム"
       : "回答数 / 参加者";
@@ -460,11 +477,14 @@ function renderOps(current: AdminState) {
   const action = mainAction(current);
   const main = element<HTMLButtonElement>("main-action");
   const locked = sending || Date.now() < lockedUntil;
-  main.querySelector("span")!.textContent = action?.label ?? "—";
-  main.querySelector("small")!.textContent =
-    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
+  const check = nextCheck(current, browsing);
+  main.querySelector("span")!.textContent = check ? "次の問題を確認" : (action?.label ?? "—");
+  main.querySelector("small")!.textContent = check
+    ? `第${check}問・スクリーンには出ません`
+    : (action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください"));
   main.disabled = locked || !action;
-  main.classList.toggle("go", !!action?.go);
+  main.classList.toggle("check", !!check);
+  main.classList.toggle("go", !check && !!action?.go);
   const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -519,30 +539,32 @@ function renderTie(current: AdminState) {
   element("tie-title").textContent = panel.title;
   element("tie-note").textContent = panel.note;
   element("tie-groups").replaceChildren(
-    ...current.ties.map((tie) =>
-      node(
+    ...current.ties.map((tie) => {
+      // チーム戦はチームの同点。名前に色の点を添える
+      const shown = tie.members.slice(0, 5).flatMap((member, index) => [
+        index > 0 ? "、" : "",
+        ...(member.color ? [colorDot(member.color)] : []),
+        member.name,
+      ]);
+      return node(
         "li",
         "",
         `${tie.rank}位が `,
-        node("b", "", String(tie.nicknames.length)),
-        " 人",
-        node(
-          "small",
-          "",
-          `${tie.nicknames.slice(0, 5).join("、")}${tie.nicknames.length > 5 ? " ほか" : ""}`,
-        ),
-      ),
-    ),
+        node("b", "", String(tie.members.length)),
+        ` ${targetUnit(current)}`,
+        node("small", "", ...shown, tie.members.length > 5 ? " ほか" : ""),
+      );
+    }),
   );
   const next = nextTiebreak(current);
-  const count = current.ties.reduce((sum, tie) => sum + tie.nicknames.length, 0);
+  const count = current.ties.reduce((sum, tie) => sum + tie.members.length, 0);
   element("tie-questions").replaceChildren(
     ...current.tiebreakQuestions.map((question) => {
       const primary = question.number === next?.number && count > 0;
       const button = node(
         "button",
         primary ? "mini gold" : "mini",
-        question.asked ? "出し直し" : primary ? `対象の${count}人に出題` : "出題",
+        question.asked ? "出し直し" : primary ? `対象の${count}${targetUnit(current)}に出題` : "出題",
       );
       button.type = "button";
       // 反映済みの問題は、出し直すと同点が戻るので押せる
@@ -581,8 +603,7 @@ function renderRanking(current: AdminState) {
   element("team-heading").textContent = `チームの順位（${kind}）`;
   element("teams").replaceChildren(
     ...(teams ?? []).map((team) => {
-      const dot = node("span", "dot");
-      dot.style.background = team.color;
+      const dot = colorDot(team.color);
       return node(
         "tr",
         "",
@@ -638,6 +659,25 @@ function browse(step: -1 | 1): boolean {
   browsing = to;
   render();
   return true;
+}
+
+/** しばらく進行の操作を押せなくする */
+function lockOps() {
+  lockedUntil = Date.now() + 700;
+  setTimeout(render, 720);
+}
+
+/** 次の問題を、この画面のカードにだけ出す（サーバーへは何も送らない） */
+function checkNext(number: number) {
+  browsing = number;
+  // 同じボタンが「次の問題を開始」に替わるので、続けて押しても出題しない
+  lockOps();
+  render();
+  const card = element("question-card");
+  // スマホはカードがスクリーンの小窓の下にある。広い画面では、隠れているときだけ送る
+  if (matchMedia("(max-width: 700px)").matches || card.getBoundingClientRect().top < 0) {
+    card.scrollIntoView({ behavior: "smooth" });
+  }
 }
 
 // ---- 画面の切り替え ----
@@ -830,8 +870,7 @@ function open(id: string) {
           // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state))
       ) {
-        lockedUntil = Date.now() + 700;
-        setTimeout(render, 720);
+        lockOps();
       }
       render();
     },
@@ -1014,7 +1053,10 @@ document.addEventListener("keydown", (event) => {
 element("preview").addEventListener("toggle", showPreview);
 element("main-action").addEventListener("click", () => {
   const action = state && mainAction(state);
-  if (action) void send(action.command);
+  if (!state || !action) return;
+  const check = nextCheck(state, browsing);
+  if (check) checkNext(check);
+  else void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
   button.addEventListener("click", () => {

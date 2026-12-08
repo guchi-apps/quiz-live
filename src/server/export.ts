@@ -60,35 +60,46 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
     (question, index) => `第${index + 1}問（正解: ${choiceText(question, question.answer - 1)}）`,
   );
 
-  // 1チーム1回答は1チーム1行。回答に押した人を添える（同点決勝は行わない）
+  const tiebreakHeader = config.tiebreakQuestions.map(
+    ({ answer, unit }, index) => `数値予想問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
+  );
+
+  // 1チーム1回答は1チーム1行。回答・予想値に押した人を添える
   if (isSharedAnswer(config)) {
     const byId = new Map(participants.map((participant) => [participant.id, participant]));
+    /** チームの回答（チームの誰かの行として1件だけ残る）と押した人 */
+    const teamValue = (byParticipant: Map<string, number> | undefined, code: string) => {
+      for (const [id, value] of byParticipant ?? []) {
+        const by = byId.get(id);
+        if (by?.teamCode === code) return { value, by: by.nickname };
+      }
+      return null;
+    };
     return [
-      ["チーム", ...header],
+      ["チーム", ...header, ...tiebreakHeader],
       ...config.teams.map((team) => [
         team.name,
         ...config.questions.map((question, index) => {
-          for (const [id, choice] of answers.get(index + 1) ?? []) {
-            const by = byId.get(id);
-            if (by?.teamCode === team.code) return `${choiceText(question, choice - 1)}（${by.nickname}）`;
-          }
-          return null;
+          const found = teamValue(answers.get(index + 1), team.code);
+          return found && `${choiceText(question, found.value - 1)}（${found.by}）`;
+        }),
+        ...config.tiebreakQuestions.map((_, index) => {
+          const found = teamValue(guesses.get(index + 1), team.code);
+          return found && `${found.value}（${found.by}）`;
         }),
       ]),
     ];
   }
 
   // 回答の一覧。登録順に1人1行。通常の問題の右に、同点決勝の予想値を並べる
+  // （チーム戦の予想はチームで1つなので、送った人の行にだけ入る）
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return [
     [
       "ニックネーム",
       "チーム",
       ...header,
-      ...config.tiebreakQuestions.map(
-        ({ answer, unit }, index) =>
-          `数値予想問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
-      ),
+      ...tiebreakHeader,
     ],
     ...participants.map((participant) => [
       participant.nickname,

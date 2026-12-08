@@ -18,6 +18,7 @@ const base: ScreenState = {
   reveal: null,
   ranking: null,
   tiebreak: null,
+  intro: null,
   teams: [],
   teamCounts: [],
   answeredCount: 0,
@@ -114,7 +115,8 @@ const tiebreak: TiebreakView = {
 const guess = (rank: number, nickname: string, value: number | null) => ({
   rank,
   nickname,
-  teamName: null,
+  color: null,
+  by: null,
   value,
 });
 
@@ -144,6 +146,23 @@ const samples: [string, string, ScreenState][] = [
     "待機（QRコードを出さない・チーム戦）",
     { ...base, mode: "team", screenQr: false, teams, teamCounts: [48, 51, 45, 43] },
   ],
+  ["intro", "操作説明（個人戦・押し直し不可）", { ...base, intro: { allowChange: false, scoring: "individual", next: 1 } }],
+  [
+    "intro-shared",
+    "操作説明（1チーム1回答・押し直し可）",
+    {
+      ...base,
+      mode: "team",
+      teams,
+      sharedAnswer: true,
+      intro: { allowChange: true, scoring: "shared", next: 1 },
+    },
+  ],
+  [
+    "intro-average",
+    "操作説明（チーム戦・平均点・途中から）",
+    { ...base, mode: "team", teams, intro: { allowChange: false, scoring: "average", next: 6 } },
+  ],
   [
     "many-teams",
     "待機（30チーム）",
@@ -169,6 +188,54 @@ const samples: [string, string, ScreenState][] = [
   ["tiebreak", "同点決勝：出題中", { ...base, phase: "question", tiebreak, answeredCount: 3 }],
   ["tiebreak-closed", "同点決勝：時間が0", { ...base, phase: "closed", tiebreak: { ...tiebreak, remainingMs: 0 }, answeredCount: 4 }],
   ["tiebreak-result", "同点決勝：結果", { ...base, phase: "reveal", tiebreak: tiebreakResult }],
+  [
+    "tiebreak-team",
+    "同点決勝：出題中（チーム戦）",
+    {
+      ...base,
+      mode: "team",
+      teams,
+      phase: "question",
+      tiebreak: { ...tiebreak, groups: [{ rank: 1, count: 2 }] },
+      answeredCount: 1,
+    },
+  ],
+  [
+    "tiebreak-team-result",
+    "同点決勝：結果（チーム戦）",
+    {
+      ...base,
+      mode: "team",
+      teams,
+      phase: "reveal",
+      tiebreak: {
+        ...tiebreak,
+        groups: [{ rank: 1, count: 2 }, { rank: 3, count: 2 }],
+        result: {
+          answer: 333,
+          highlightInMs: 2000,
+          groups: [
+            {
+              rank: 1,
+              count: 2,
+              entries: [
+                { rank: 1, nickname: teams[0]!.name, color: teams[0]!.color, by: "はなこ", value: 330 },
+                { rank: 2, nickname: teams[1]!.name, color: teams[1]!.color, by: "けんじ", value: 350 },
+              ],
+            },
+            {
+              rank: 3,
+              count: 2,
+              entries: [
+                { rank: 3, nickname: teams[2]!.name, color: teams[2]!.color, by: "みさき", value: 300 },
+                { rank: 4, nickname: teams[3]!.name, color: teams[3]!.color, by: null, value: null },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  ],
   [
     "ranking",
     "ランキング（途中経過）",

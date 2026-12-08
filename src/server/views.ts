@@ -9,6 +9,7 @@ import {
   type AdminState,
   type EventState,
   type Phase,
+  type IntroView,
   type PlayerSelf,
   type PlayersResult,
   type PlayerState,
@@ -53,6 +54,8 @@ export interface Progress {
    * 締め切り・正解発表から切り替えたときだけ入り、出題・設定の保存・リセットで消す
    */
   paused?: Paused | null;
+  /** 待機中に操作説明を映している。待機以外へ移る操作では消す。この項目より前に保存した進行には無い */
+  intro?: boolean;
 }
 
 export interface Paused {
@@ -76,7 +79,7 @@ export interface Snapshot {
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢）。1チーム1回答では1チーム1件（押した人の行） */
   answers: Map<string, number>;
-  /** 今の同点決勝の予想値（参加者ID → 値） */
+  /** 今の同点決勝の予想値（参加者ID → 値）。チーム戦ではチームに1件（送った人の行） */
   guesses: Map<string, number>;
   /** 問題の番号 → 回答数 */
   answeredByQuestion: Map<number, number>;
@@ -84,6 +87,34 @@ export interface Snapshot {
   connections: Record<Role, number>;
   /** アクセスキーを決めていなければ`null` */
   accessPass: string | null;
+}
+
+/** 同点決勝の対象か。組の`ids`は、チーム戦ではチームコード */
+export function inTiebreak(
+  config: EventConfig | null,
+  participant: Participant,
+  groups: RankGroup[],
+): boolean {
+  const id = config?.mode === "team" ? participant.teamCode : participant.id;
+  return id !== null && groups.some((group) => group.ids.includes(id));
+}
+
+/** チーム戦で、チームの予想とそれを送った人。予想はチームの誰かの行として1件だけ残る */
+function teamGuess(snapshot: Snapshot, teamCode: string | null): { value: number; by: Participant } | null {
+  for (const [id, value] of snapshot.guesses) {
+    const by = snapshot.participants.get(id);
+    if (by && by.teamCode === teamCode) return { value, by };
+  }
+  return null;
+}
+
+/** 同点決勝の結果・予想値の1行の名前と色。チーム戦ではチーム */
+function entryLabel(snapshot: Snapshot, id: string): { nickname: string; color: string | null } {
+  if (snapshot.config?.mode === "team") {
+    const team = snapshot.config.teams.find((item) => item.code === id);
+    return { nickname: team?.name ?? "", color: team?.color ?? null };
+  }
+  return { nickname: snapshot.participants.get(id)?.nickname ?? "", color: null };
 }
 
 function currentQuestion({ config, progress }: Snapshot): Question | null {
@@ -161,7 +192,6 @@ function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null
   if (!config || !progress.tiebreak || progress.phase !== "reveal") return null;
   const { number } = progress.tiebreak;
   const index = (progress.tiebreakResults ?? []).findIndex((item) => item.number === number);
-  const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   return {
     answer: config.tiebreakQuestions[number - 1]!.answer,
     // 選択肢の人数は無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
@@ -169,15 +199,12 @@ function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null
     groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
       rank,
       count: entries.length,
-      entries: entries.slice(0, size).map(({ participantId, ...entry }) => {
-        const participant = participants.get(participantId)!;
-        return {
-          rank: entry.rank,
-          nickname: participant.nickname,
-          teamName: teamNames.get(participant.teamCode ?? "") ?? null,
-          value: entry.value,
-        };
-      }),
+      entries: entries.slice(0, size).map((entry) => ({
+        rank: entry.rank,
+        ...entryLabel(snapshot, entry.id),
+        by: entry.by === null ? null : (participants.get(entry.by)?.nickname ?? null),
+        value: entry.value,
+      })),
     })),
   };
 }
@@ -200,11 +227,18 @@ function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
     allowChange: config.allowChange,
     remainingMs: open ? Math.max(0, limitAt - now) : 0,
     graceRemainingMs: open ? Math.max(0, progress.deadline - Math.max(now, limitAt)) : 0,
-    groups: current.groups.map(({ rank, participantIds }) => ({
-      rank,
-      count: participantIds.length,
-    })),
+    groups: current.groups.map(({ rank, ids }) => ({ rank, count: ids.length })),
     result: tiebreakResult(snapshot, size),
+  };
+}
+
+function introView({ config, progress }: Snapshot): IntroView | null {
+  if (!config || progress.phase !== "idle" || !progress.intro) return null;
+  const next = Math.max(0, ...progress.asked) + 1;
+  return {
+    allowChange: config.allowChange,
+    scoring: config.mode === "team" ? config.teamScoring : "individual",
+    next: next <= config.questions.length ? next : null,
   };
 }
 
@@ -241,10 +275,8 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
     team: team ? { name: team.name, color: team.color } : null,
     answer: shared ? (teamAnswer?.choice ?? null) : (snapshot.answers.get(me.id) ?? null),
     teamAnswer,
-    tiebreak: snapshot.progress.tiebreak?.groups.some((group) =>
-      group.participantIds.includes(me.id),
-    )
-      ? { value: snapshot.guesses.get(me.id) ?? null }
+    tiebreak: snapshot.progress.tiebreak && inTiebreak(snapshot.config, me, snapshot.progress.tiebreak.groups)
+      ? tiebreakSelf(snapshot, me)
       : null,
     standing: mine
       ? {
@@ -255,6 +287,15 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
         }
       : null,
   };
+}
+
+/** 同点決勝の対象の人の予想。チーム戦ではチームの予想と送った人 */
+function tiebreakSelf(snapshot: Snapshot, me: Participant): NonNullable<PlayerSelf["tiebreak"]> {
+  if (snapshot.config?.mode !== "team") return { value: snapshot.guesses.get(me.id) ?? null, by: null };
+  const guess = teamGuess(snapshot, me.teamCode);
+  return guess
+    ? { value: guess.value, by: { nickname: guess.by.nickname, mine: guess.by.id === me.id } }
+    : { value: null, by: null };
 }
 
 /** 1チーム1回答で、自分のチームの今の回答。チームの回答は、押した人の行として1件だけ残る */
@@ -363,8 +404,11 @@ export function buildState(
     // 司会には全員分の結果を送る
     tiebreak: tiebreakView(
       snapshot,
-      role === "admin" ? snapshot.participants.size : (config?.rankingSize ?? 0),
+      role === "admin"
+        ? Math.max(snapshot.participants.size, config?.teams.length ?? 0)
+        : (config?.rankingSize ?? 0),
     ),
+    intro: introView(snapshot),
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
@@ -402,6 +446,7 @@ export function buildState(
     connections: snapshot.connections,
     answeredCount,
     resumable: !!progress.paused,
+    revealHighlight: config?.revealHighlight ?? "auto",
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
@@ -427,17 +472,29 @@ export function buildState(
       revealed: progress.tiebreakResults?.some((result) => result.number === index + 1) ?? false,
       resultOrder: progress.tiebreakResults?.findIndex((result) => result.number === index + 1) ?? -1,
     })),
-    ties: snapshot.standings.ties.map(({ rank, participantIds }) => ({
+    ties: snapshot.standings.ties.map(({ rank, ids }) => ({
       rank,
-      nicknames: participantIds.map((id) => snapshot.participants.get(id)!.nickname),
+      members: ids.map((id) => {
+        const { nickname, color } = entryLabel(snapshot, id);
+        return { name: nickname, color };
+      }),
     })),
     tiebreakGuesses:
-      progress.tiebreak?.groups.flatMap(({ rank, participantIds }) =>
-        participantIds.map((id) => ({
-          rank,
-          nickname: snapshot.participants.get(id)?.nickname ?? "",
-          value: snapshot.guesses.get(id) ?? null,
-        })),
+      progress.tiebreak?.groups.flatMap(({ rank, ids }) =>
+        ids.map((id) => {
+          const guess =
+            config?.mode === "team"
+              ? teamGuess(snapshot, id)
+              : snapshot.guesses.has(id)
+                ? { value: snapshot.guesses.get(id)!, by: null }
+                : null;
+          return {
+            rank,
+            ...entryLabel(snapshot, id),
+            by: guess?.by?.nickname ?? null,
+            value: guess?.value ?? null,
+          };
+        }),
       ) ?? null,
   } satisfies AdminState;
 }
