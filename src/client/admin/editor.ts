@@ -1137,6 +1137,7 @@ function showMenu() {
   setupMenu();
   const urls: Record<string, string> = {
     live: adminUrl,
+    players: `${adminUrl}#players`,
     settings: `${adminUrl}#settings`,
     results: `${adminUrl}#results`,
   };

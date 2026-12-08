@@ -219,11 +219,12 @@ export function remaining(
   };
 }
 
-export type AdminView = "live" | "settings" | "results";
+export type AdminView = "live" | "players" | "settings" | "results";
 
 /** URLの`#`が表す画面。画面名でないもの（`#questions-card`など）は進行 */
 export function viewOf(hash: string): AdminView {
-  return hash === "#settings" ? "settings" : hash === "#results" ? "results" : "live";
+  const view = hash.slice(1);
+  return view === "players" || view === "settings" || view === "results" ? view : "live";
 }
 
 /** 進行以外の画面に出す帯の文。操作を待っていなければ`null` */
