@@ -1,6 +1,7 @@
 import packageJson from "../package.json";
 import { isValidEventId, newEventId } from "./event-id";
 import { isAdminKey, isValidAccessKey } from "./server/auth";
+import { generateAiQuestions, parseAiRequest } from "./server/ai-questions";
 import {
   isExportKind,
   isRole,
@@ -15,6 +16,7 @@ import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
 import { REGISTRY_NAME } from "./server/event-registry";
 import {
   MAX_IMAGE_BYTES,
+  type AiStatusResult,
   type ApiResult,
   type CreateEventResult,
   type EventListResult,
@@ -23,7 +25,7 @@ import {
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images|ai-questions)$/;
 /** 保存した画像1枚の場所 */
 const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
@@ -270,6 +272,22 @@ async function handleEvent(
       if (!(await event().setAccessKey(key))) return notFound();
       await syncRegistry(env, eventId);
       return json({ ok: true });
+    }
+
+    // AIで問題を作る。費用がかかるので管理キーだけ（アクセスキー・通行証は通さない）
+    case "GET ai-questions":
+    case "POST ai-questions": {
+      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      if ((await event().summary()) === null) return notFound();
+      const apiKey = (env as { ANTHROPIC_API_KEY?: string }).ANTHROPIC_API_KEY;
+      if (request.method === "GET") {
+        return json({ ok: true, configured: Boolean(apiKey) } satisfies AiStatusResult);
+      }
+      if (!apiKey) return failure(503, "AIのキーが未設定です");
+      const input = parseAiRequest(await readJson(request));
+      if (!input) return failure(400, "テーマ（100文字まで）と問題数（1〜10問）を指定してください");
+      const result = await generateAiQuestions(apiKey, input);
+      return json(result, result.ok ? 200 : 502);
     }
 
     case "POST participants": {

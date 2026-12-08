@@ -373,3 +373,36 @@ export interface RecoverRequest {
 export type JoinResult =
   | { ok: true; participantId: string; nickname: string; recoveryCode: string }
   | { ok: false; error: string };
+
+/** AIで作る問題の難しさ */
+export type AiDifficulty = "easy" | "normal" | "hard";
+/** AIで作る問題の形式。`choice4`は4択、`marks`は〇×、`mixed`は両方 */
+export type AiStyle = "choice4" | "marks" | "mixed";
+
+/** `POST /api/events/<大会ID>/ai-questions`（管理キーだけ） */
+export interface AiQuestionsRequest {
+  /** 1〜100文字 */
+  theme: string;
+  /** 1〜10問 */
+  count: number;
+  difficulty: AiDifficulty;
+  style: AiStyle;
+  /** 重ならないように伝える、下書きにある問題文 */
+  avoid?: string[];
+}
+
+/** AIが作った問題の候補。選択肢の番号は1始まり */
+export interface AiQuestion {
+  q: string;
+  choices: string[];
+  answer: number;
+  note: string | null;
+}
+
+export type AiQuestionsResult = { ok: true; questions: AiQuestion[] } | { ok: false; error: string };
+
+/** `GET /api/events/<大会ID>/ai-questions`。管理キーなら200。`configured`はAIのキーが登録済みか */
+export interface AiStatusResult {
+  ok: true;
+  configured: boolean;
+}

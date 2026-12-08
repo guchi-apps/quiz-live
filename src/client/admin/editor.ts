@@ -8,16 +8,29 @@ import {
   type TeamJoin,
   type TeamScoring,
 } from "../../shared/config.js";
-import type { AdminState, ApiResult, ConfigResponse, ImageUploadResult } from "../../shared/protocol.js";
+import type {
+  AdminState,
+  AiDifficulty,
+  AiQuestion,
+  AiQuestionsRequest,
+  AiQuestionsResult,
+  AiStatusResult,
+  AiStyle,
+  ApiResult,
+  ConfigResponse,
+  ImageUploadResult,
+} from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
 import { compressImage } from "./compress.js";
 import {
   addChoice,
+  appendAi,
   draftOf,
   draftStatus,
   fieldErrors,
+  MAX_QUESTIONS,
   newQuestion,
   newTeam,
   newTiebreakQuestion,
@@ -575,6 +588,7 @@ function questionCard(question: DraftQuestion, index: number) {
     "div",
     "qhead",
     node("span", "qno", String(index + 1)),
+    ...(question.ai ? [aiChip()] : []),
     node("span", "qtitle", questionTitle(question)),
     ...moveButtons(draft.questions, index, "q", `第${index + 1}問`),
     toggle,
@@ -621,8 +635,272 @@ function questionSection() {
   list.dataset.path = "questions";
   const add = button("＋ 問題を追加", "btn add", () => addQuestion(newQuestion()), "add-question");
   const marks = button("＋ 〇×問題を追加", "btn add", () => addQuestion(newQuestion(["〇", "×"])));
-  add.disabled = marks.disabled = draft.questions.length >= 200;
-  return section("questions", `問題（${draft.questions.length}問）`, list, node("div", "pair", add, marks));
+  add.disabled = marks.disabled = draft.questions.length >= MAX_QUESTIONS;
+  const buttons = node("div", "pair", add, marks);
+  if (ai.available) {
+    const open = button("✨ AIで問題を作る", "btn ai full add", () => {
+      ai.open = !ai.open;
+      renderAi();
+      if (ai.open) element("ai-theme")?.focus();
+    }, "ai-open");
+    open.setAttribute("aria-expanded", String(ai.open));
+    open.setAttribute("aria-controls", "ai-box");
+    buttons.append(open);
+  }
+  return section("questions", `問題（${draft.questions.length}問）`, list, buttons, aiBox());
+}
+
+// ---- AIで問題を作る（管理キーだけ） ----
+
+const aiChip = () => {
+  const chip = node("span", "chip ai", "AI");
+  chip.title = "AIが作った問題。正解を確かめてから保存してください";
+  return chip;
+};
+
+const ai = {
+  /** 管理キーで入っているか（サーバーに確かめる） */
+  available: false,
+  /** AIのキーがサーバーに登録されているか */
+  configured: false,
+  open: false,
+  theme: "",
+  count: 5,
+  difficulty: "normal" as AiDifficulty,
+  style: "choice4" as AiStyle,
+  busy: false,
+  message: "",
+  failed: false,
+  candidates: [] as AiQuestion[],
+  /** 追加する候補の番号（0始まり） */
+  checked: new Set<number>(),
+};
+
+/**
+ * AIのAPIへ送るキー。管理キーで入っていれば、それが大会ごとの欄に入っていることもある
+ * （アクセスキーで入った場合は通行証が入る）。通るかはサーバーが決める。
+ */
+function aiKey(): string | null {
+  const key = store.keyFor(eventId);
+  if (key && !key.startsWith("pass.")) return key;
+  return store.key();
+}
+
+/** AIのAPI。入力ページの`api()`と違い、待ち時間を長く取り、401でも保存したキーは消さない */
+async function aiApi(init: RequestInit = {}, timeoutMs = 15_000): Promise<Response | null> {
+  const key = aiKey();
+  if (!key) return null;
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    return await fetch(`/api/events/${eventId}/ai-questions`, {
+      ...init,
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: abort.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** 管理キーで入っているときだけ、AIの欄を出す */
+async function checkAi() {
+  try {
+    const response = await aiApi();
+    if (!response?.ok) return;
+    const result = (await response.json()) as AiStatusResult;
+    ai.available = true;
+    ai.configured = result.configured;
+    if (draft) render();
+  } catch {
+    // 出せないだけで、入力ページはそのまま使える
+  }
+}
+
+function aiSegment<T extends string>(name: string, label: string, options: [T, string][], value: T, set: (value: T) => void) {
+  return node(
+    "fieldset",
+    "field",
+    node("legend", "", label),
+    node(
+      "div",
+      "seg",
+      ...options.map(([key, text]) => {
+        const radio = node("input");
+        radio.type = "radio";
+        radio.name = name;
+        radio.id = `${name}-${key}`;
+        radio.checked = key === value;
+        radio.disabled = ai.busy;
+        // 下書きではないので、保存の対象にも作り直しにもしない
+        radio.addEventListener("change", () => set(key));
+        return node("label", "", radio, node("span", "", text));
+      }),
+    ),
+  );
+}
+
+function candidateCard(question: AiQuestion, index: number) {
+  const box = node("input");
+  box.type = "checkbox";
+  box.id = `ai-pick-${index}`;
+  box.checked = ai.checked.has(index);
+  box.addEventListener("change", () => {
+    if (box.checked) ai.checked.add(index);
+    else ai.checked.delete(index);
+    renderAi();
+    element(`ai-pick-${index}`)?.focus();
+  });
+  const { symbols, marksOnly } = choiceSymbols(question.choices);
+  const card = node(
+    "label",
+    box.checked ? "cand" : "cand off",
+    box,
+    node("span", "cq", question.q),
+    node(
+      "span",
+      "cc",
+      ...question.choices.map((choice, at) => {
+        const correct = at + 1 === question.answer;
+        const mark = marksOnly ? choice : `${symbols[at]} ${choice}`;
+        return node("span", correct ? "ok" : "", correct ? `✓ ${mark}` : mark);
+      }),
+    ),
+    ...(question.note ? [node("span", "cn", `解説: ${question.note}`)] : []),
+  );
+  return card;
+}
+
+function aiBox() {
+  const box = node("div", "aibox");
+  box.id = "ai-box";
+  box.hidden = !ai.available || !ai.open;
+  if (box.hidden) return box;
+
+  const close = button("閉じる", "mini", () => {
+    ai.open = false;
+    renderAi();
+    element("ai-open")?.focus();
+  });
+  box.append(node("div", "aihead", node("b", "", "✨ AIで問題を作る"), node("span", "chip ai", "管理者のみ"), close));
+
+  if (!ai.configured) {
+    box.append(node("p", "hint", "サーバーにAIのキー（ANTHROPIC_API_KEY）が登録されていないため、使えません。"));
+    return box;
+  }
+
+  const theme = node("input");
+  theme.id = "ai-theme";
+  theme.value = ai.theme;
+  theme.maxLength = 100;
+  theme.placeholder = "例：宇宙と天体、昭和の名曲、会社の歴史";
+  theme.autocomplete = "off";
+  theme.disabled = ai.busy;
+  theme.addEventListener("input", () => (ai.theme = theme.value));
+  theme.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      void generate();
+    }
+  });
+
+  const go = button(ai.busy ? "作っています…" : "AIで作る", "btn blue", () => void generate(), "ai-go");
+  go.disabled = ai.busy;
+
+  box.append(
+    field("ai.theme", "テーマ", theme),
+    node(
+      "div",
+      "ai-row",
+      aiSegment("ai-count", "問題数", [["3", "3"], ["5", "5"], ["10", "10"]], String(ai.count) as "3" | "5" | "10", (value) => (ai.count = Number(value))),
+      aiSegment<AiDifficulty>("ai-difficulty", "難しさ", [["easy", "やさしい"], ["normal", "ふつう"], ["hard", "むずかしい"]], ai.difficulty, (value) => (ai.difficulty = value)),
+      aiSegment<AiStyle>("ai-style", "形式", [["choice4", "4択"], ["marks", "〇×"], ["mixed", "混ぜる"]], ai.style, (value) => (ai.style = value)),
+    ),
+    go,
+  );
+
+  const status = node("p", ai.failed ? "ai-status failed" : "ai-status", ai.message);
+  status.setAttribute("role", "status");
+  box.append(status);
+
+  if (ai.candidates.length > 0 && !ai.busy) {
+    const room = MAX_QUESTIONS - draft.questions.length;
+    const add = button(`選んだ${ai.checked.size}問を追加`, "btn blue", addPicked, "ai-add");
+    add.disabled = ai.checked.size === 0 || ai.checked.size > room;
+    box.append(
+      node("div", "cands", ...ai.candidates.map(candidateCard)),
+      node("p", "ai-warn", "AIの正解は間違えることがあります。追加した問題は、正解を確かめてから保存してください。"),
+      node("div", "pair", button("作り直す", "btn", () => void generate()), add),
+    );
+  }
+  return box;
+}
+
+/** AIの欄だけを描き直す（生成を待つ間に他の欄へ入力していても、入力の位置を失わないように） */
+function renderAi() {
+  element("ai-box")?.replaceWith(aiBox());
+  element("ai-open")?.setAttribute("aria-expanded", String(ai.open));
+}
+
+async function generate() {
+  if (ai.busy) return;
+  const theme = ai.theme.trim();
+  if (!theme) {
+    ai.message = "テーマを入力してください";
+    ai.failed = true;
+    renderAi();
+    element("ai-theme")?.focus();
+    return;
+  }
+  ai.busy = true;
+  ai.failed = false;
+  ai.message = `${ai.count}問を作っています。20秒〜1分ほどかかります…`;
+  renderAi();
+  const started = Date.now();
+  const body: AiQuestionsRequest = {
+    theme,
+    count: ai.count,
+    difficulty: ai.difficulty,
+    style: ai.style,
+    // 下書きにある問題と重ならないように伝える
+    avoid: draft.questions.map((question) => question.q.trim()).filter(Boolean),
+  };
+  try {
+    const response = await aiApi({ method: "POST", body: JSON.stringify(body) }, 150_000);
+    if (!response) throw new Refused("管理キーで入り直してください");
+    const result = (await response.json()) as AiQuestionsResult;
+    if (!result.ok) throw new Refused(response.status === 401 ? "管理キーで入り直してください" : result.error);
+    ai.candidates = result.questions;
+    ai.checked = new Set(result.questions.map((_, index) => index));
+    const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+    ai.message = `${result.questions.length}問の候補ができました（${seconds}秒）。追加する問題にチェックを付けてください。`;
+  } catch (error) {
+    ai.failed = true;
+    ai.message =
+      error instanceof Refused
+        ? error.message
+        : error instanceof DOMException && error.name === "AbortError"
+          ? "AIの応答が時間内に届きませんでした。問題数を減らしてお試しください"
+          : "通信できませんでした。もう一度お試しください";
+  } finally {
+    ai.busy = false;
+    renderAi();
+    (element("ai-add") ?? element("ai-go"))?.focus();
+  }
+}
+
+function addPicked() {
+  const picked = ai.candidates.filter((_, index) => ai.checked.has(index));
+  const added = appendAi(draft, picked);
+  if (added.length === 0) return;
+  ai.candidates = [];
+  ai.checked.clear();
+  ai.failed = false;
+  ai.message = `${added.length}問を下書きに追加しました。正解を確かめてから「保存する」を押してください。`;
+  restructured();
+  const first = draft.questions.indexOf(added[0]!);
+  element(`question-${first}`)?.scrollIntoView({ block: "center" });
+  element(`q-${first}-toggle`)?.focus({ preventScroll: true });
 }
 
 function tiebreakSection() {
@@ -1242,4 +1520,5 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
     if (draft && dirty() && !kept) event.preventDefault();
   });
   void load();
+  void checkAi();
 }
