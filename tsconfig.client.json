@@ -3,7 +3,7 @@
   // ブラウザが解決できるよう、相対importには拡張子 .js が要る。nodenextにして付け忘れを型エラーにする
   "compilerOptions": {
     "target": "es2022",
-    "lib": ["es2022", "dom"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "strict": true,

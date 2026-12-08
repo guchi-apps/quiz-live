@@ -1,0 +1,113 @@
+/**
+ * 参加者画面で「何を出すか」の判定。テストできるように、DOMには触れない。
+ */
+import type { AnswerInput, AnswerResult, PlayerState } from "../../shared/protocol.js";
+
+/** 今の端末が把握している、サーバーに記録された回答。 */
+export type Receipt = Pick<AnswerResult, "round" | "status" | "choice">;
+
+/**
+ * 受付後は参加者へ状態が配られないため、回答の返事を覚えておく。
+ * 後から届いた状態に回答が載っていれば、そちらが新しい。
+ */
+export function receiptFromState(state: PlayerState, current: Receipt | null): Receipt | null {
+  const choice = state.me?.answer ?? null;
+  if (!state.question || choice === null) return current;
+  return { round: state.question.round, status: "accepted", choice };
+}
+
+/**
+ * - `sending`: 返事を待っている
+ * - `sent`: サーバーに記録された
+ * - `late`: 締め切りに間に合わなかった（`choice`が残っていれば、変更だけが間に合わなかった）
+ */
+export type Delivery = "none" | "sending" | "sent" | "late";
+
+export interface AnswerView {
+  /** 強調する選択肢 */
+  choice: number | null;
+  delivery: Delivery;
+  /** ボタンを押せるか */
+  canAnswer: boolean;
+}
+
+export function answerView(
+  state: PlayerState,
+  pending: AnswerInput | null,
+  receipt: Receipt | null,
+  remainingMs: number,
+): AnswerView {
+  const round = state.question?.round;
+  const sending = pending?.round === round ? pending : null;
+  const reply = receipt?.round === round ? receipt : null;
+  const recorded = reply?.choice ?? state.me?.answer ?? null;
+  const delivery: Delivery = sending
+    ? "sending"
+    : reply?.status === "closed"
+      ? "late"
+      : recorded !== null
+        ? "sent"
+        : "none";
+
+  return {
+    choice: sending?.choice ?? recorded,
+    delivery,
+    // 猶予時間は、押した回答が届くのを待つためのもの。制限時間が過ぎたら押せなくする
+    canAnswer:
+      state.phase === "question" &&
+      remainingMs > 0 &&
+      delivery !== "late" &&
+      (delivery === "none" || state.question?.allowChange === true),
+  };
+}
+
+export type ScreenName =
+  | "message"
+  | "register"
+  | "recover"
+  | "code"
+  | "idle"
+  | "question"
+  | "reveal"
+  | "ranking";
+
+export interface ScreenInput {
+  state: PlayerState | null;
+  /** 端末に参加者の保存があるか */
+  hasIdentity: boolean;
+  teamCode: string | null;
+  recovering: boolean;
+  showingCode: boolean;
+}
+
+export function screenOf(input: ScreenInput): { name: ScreenName; message: string } {
+  const { state, hasIdentity, teamCode } = input;
+  const only = (name: ScreenName, message = "") => ({ name, message });
+
+  if (hasIdentity && input.showingCode) return only("code");
+  if (!state || (hasIdentity && !state.me)) return only("message", "接続中…");
+  if (!state.configured) {
+    return only("message", "準備中です。始まるまで、このままお待ちください。");
+  }
+  if (!hasIdentity) {
+    if (input.recovering) return only("recover");
+    if (state.mode === "team") {
+      if (teamCode === null) return only("message", "チームのQRコードを読み取ってください");
+      if (!state.teams.some((team) => team.code === teamCode)) {
+        return only("message", "このチームのURLは使えません。QRコードを読み取り直してください");
+      }
+    }
+    return only("register");
+  }
+  if (state.phase === "ranking") return only("ranking");
+  if (state.phase === "reveal" && state.question && state.reveal) return only("reveal");
+  if (state.phase !== "idle" && state.question) return only("question");
+  return only("idle");
+}
+
+export type Verdict = "correct" | "wrong" | "unanswered";
+
+export function verdict(answer: number, choice: number | null): Verdict {
+  if (choice === null) return "unanswered";
+  return choice === answer ? "correct" : "wrong";
+}

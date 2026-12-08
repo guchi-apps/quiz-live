@@ -151,7 +151,8 @@ export function buildState(
   } as const;
 
   if (role === "player") {
-    return { ...base, role, me: playerSelf(snapshot, participantId) } satisfies PlayerState;
+    const me = playerSelf(snapshot, participantId);
+    return { ...base, role, me, teams: me ? [] : (config?.teams ?? []) } satisfies PlayerState;
   }
 
   if (role === "screen") {

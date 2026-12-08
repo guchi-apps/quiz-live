@@ -93,6 +93,8 @@ export interface PlayerState extends BaseState {
   role: "player";
   /** 参加者IDが未登録・無効なら`null`（登録画面を出す） */
   me: PlayerSelf | null;
+  /** 登録画面にチーム名を出すためのもの。`me`があるときは空 */
+  teams: Team[];
 }
 
 export interface ScreenState extends BaseState {
