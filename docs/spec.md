@@ -176,6 +176,8 @@ JSONで書き、管理キーが必要な `PUT /api/events/<大会ID>/config` で
 
 - `src/client/` は `tsc` で `public/build/` へESモジュールのまま出力する（バンドラは使わない）。
   相対importには拡張子 `.js` を付け、HTMLからは `/build/client/…` を `type="module"` で読み込む
+- `npm run typecheck` で `DurableObjectStub<undefined>` の型エラーが大量に出るときは、先に画面の型エラーを直す。
+  `build.command` が失敗すると、`wrangler types` がWorkerの型を欠いたまま出力する
 - 同点決勝の間は、状態の `phase` は通常の出題と同じで、`question`・`reveal` が `null`、`tiebreak` に
   内容が入る。正解は `tiebreak.result` として `reveal` で初めて送る。結果の一覧は、参加者とスクリーンには
   組ごとに先頭の `rankingSize` 人まで
