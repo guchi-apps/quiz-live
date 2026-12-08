@@ -1,0 +1,212 @@
+import { describe, expect, it } from "vitest";
+import {
+  adminStore,
+  confirmationFor,
+  mainAction,
+  posterPages,
+  remaining,
+  textColorOn,
+} from "../src/client/admin/model";
+import { screenOf } from "../src/client/player/model";
+import { buildCsv } from "../src/server/export";
+import type { AdminState, PlayerState } from "../src/shared/protocol";
+import { parseConfig } from "../src/shared/config";
+import {
+  ADMIN_KEY,
+  answer,
+  config,
+  countRows,
+  request,
+  run,
+  setup,
+  state,
+  stubOf,
+  upload,
+} from "./helpers";
+
+const admin = (path: string, method = "GET") =>
+  request(path, { method, headers: { Authorization: `Bearer ${ADMIN_KEY}` } });
+
+describe("管理キー", () => {
+  it("無いと書き出しも削除もできない", async () => {
+    await setup("adm-auth");
+    for (const [method, path] of [
+      ["GET", "/api/events/adm-auth/export?kind=answers"],
+      ["DELETE", "/api/events/adm-auth/data"],
+    ] as const) {
+      expect((await request(path, { method })).status).toBe(401);
+      const wrong = { method, headers: { Authorization: "Bearer wrong" } };
+      expect((await request(path, wrong)).status).toBe(401);
+    }
+    expect((await state("adm-auth", "admin")).configured).toBe(true);
+  });
+});
+
+describe("結果の書き出し", () => {
+  it("回答の一覧をBOM付きのCSVにする", async () => {
+    const id = await setup("adm-csv");
+    await run("adm-csv", { type: "open" });
+    const { question } = await state("adm-csv", "screen");
+    await answer("adm-csv", id, "answer-0001", question!.round, 3);
+
+    const response = await admin("/api/events/adm-csv/export?kind=answers");
+    expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toBe(
+      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）\r\nたろう,,う,\r\n",
+    );
+    expect((await admin("/api/events/adm-csv/export?kind=x")).status).toBe(400);
+  });
+
+  it("名前が数式として開かれないようにし、区切り文字は引用する", () => {
+    const parsed = parseConfig(config());
+    if (!parsed.ok) throw new Error("設定");
+    const csv = buildCsv("ranking", {
+      config: parsed.config,
+      participants: [],
+      answers: new Map(),
+      standings: {
+        teams: [],
+        individuals: ['=HYPERLINK("x")', "a,b", "-5"].map((nickname, index) => ({
+          participantId: String(index),
+          rank: index + 1,
+          nickname,
+          teamName: null,
+          score: 1,
+          correct: 1,
+        })),
+      },
+    });
+    expect(csv.split("\r\n").slice(1, 4)).toEqual([
+      `1,"'=HYPERLINK(""x"")",,1,1`,
+      '2,"a,b",,1,1',
+      "3,-5,,1,1",
+    ]);
+  });
+
+  it("設定が無ければ書き出せない", async () => {
+    expect((await admin("/api/events/adm-empty/export?kind=ranking")).status).toBe(409);
+  });
+});
+
+describe("大会のデータ削除", () => {
+  const register = (eventId: string) =>
+    request(`/api/events/${eventId}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ requestId: "request-id-000001", nickname: "はなこ" }),
+    });
+
+  it("全部消して終了を知らせ、同じIDに読み込めば使い直せる", async () => {
+    const id = await setup("adm-delete");
+    await run("adm-delete", { type: "open" });
+    const before = (await state("adm-delete", "screen")).question!.round;
+    await answer("adm-delete", id, "answer-0001", before, 1);
+
+    expect((await admin("/api/events/adm-delete/data", "DELETE")).status).toBe(200);
+    const player = await state<PlayerState>("adm-delete", "player", id);
+    expect(player).toMatchObject({ ended: true, configured: false, title: "", me: null });
+    // 登録済みの端末でも「接続中…」や復帰コードのままにしない
+    expect(
+      screenOf({ state: player, hasIdentity: true, teamCode: null, recovering: false, showingCode: true }),
+    ).toEqual({ name: "message", message: "この大会は終了しました" });
+    expect(await state<AdminState>("adm-delete", "admin")).toMatchObject({
+      participantCount: 0,
+      questions: [],
+      phase: "idle",
+    });
+    expect(await countRows("adm-delete", "answers")).toBe(0);
+    expect((await register("adm-delete")).status).toBe(410);
+
+    expect((await upload("adm-delete", config())).status).toBe(200);
+    expect((await state("adm-delete", "player")).ended).toBeUndefined();
+    expect((await register("adm-delete")).status).toBe(200);
+    await run("adm-delete", { type: "open" });
+    // 通し番号は戻さない
+    expect((await state("adm-delete", "screen")).question!.round).toBeGreaterThan(before);
+    expect(await stubOf("adm-delete").getState("admin", null)).toMatchObject({ participantCount: 1 });
+  });
+});
+
+describe("司会用画面の判定", () => {
+  const adminState = (eventId: string) => state<AdminState>(eventId, "admin");
+
+  it("今押すボタンが進行に合わせて変わる", async () => {
+    await setup("adm-flow");
+    const label = async () => mainAction(await adminState("adm-flow"))?.label ?? null;
+
+    expect(await label()).toBe("次の問題を出す");
+    await run("adm-flow", { type: "open" });
+    expect(await label()).toBe("締め切る");
+    await run("adm-flow", { type: "close" });
+    expect(await label()).toBe("正解発表");
+    await run("adm-flow", { type: "reveal" }, { type: "open" }, { type: "close" }, { type: "reveal" });
+    expect(await label()).toBe("最終ランキングを出す");
+    await run("adm-flow", { type: "ranking" });
+    expect(await label()).toBeNull();
+  });
+
+  it("取り返しのつかない操作だけ確認する", async () => {
+    await setup("adm-confirm");
+    await run("adm-confirm", { type: "open" });
+    const open = await adminState("adm-confirm");
+    expect(confirmationFor({ type: "close" }, open, 5000)).not.toBeNull();
+    expect(confirmationFor({ type: "close" }, open, 0)).toBeNull();
+    expect(confirmationFor({ type: "idle" }, open, 0)).not.toBeNull();
+
+    await run("adm-confirm", { type: "close" });
+    const closed = await adminState("adm-confirm");
+    expect(confirmationFor({ type: "open" }, closed, 0)).toBeNull();
+    expect(confirmationFor({ type: "open", number: 1 }, closed, 0)).not.toBeNull();
+    expect(confirmationFor({ type: "open", number: 2 }, closed, 0)).toBeNull();
+    expect(confirmationFor({ type: "resetAnswers" }, closed, 0)).not.toBeNull();
+    expect(confirmationFor({ type: "resetAll" }, closed, 0)).not.toBeNull();
+  });
+
+  it("残り時間は制限時間の後に猶予時間を減らす", () => {
+    const question = { remainingMs: 2000, graceRemainingMs: 10000 } as Parameters<typeof remaining>[0];
+    expect(remaining(question, 500)).toEqual({ limitMs: 1500, graceMs: 10000 });
+    expect(remaining(question, 3000)).toEqual({ limitMs: 0, graceMs: 9000 });
+  });
+
+  it("管理キーを保存し、使えない保存先でもその場では覚える", () => {
+    const broken = {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+      removeItem: () => {},
+    };
+    const store = adminStore(broken);
+    store.saveKey("k");
+    store.remember("a");
+    store.remember("b");
+    store.remember("a");
+    expect(store.key()).toBe("k");
+    expect(store.recent()).toEqual(["a", "b"]);
+  });
+
+  it("ポスターはチーム戦ならチームごと、個人戦なら1枚", async () => {
+    const teams = [
+      { code: "red-1", name: "赤", color: "#d7263d" },
+      { code: "blue-2", name: "青", color: "#1b6ca8" },
+    ];
+    await upload("adm-team", config({ mode: "team", teams }));
+    const pages = posterPages(await adminState("adm-team"), "https://q.example", "adm-team");
+    expect(pages.map((page) => page.url)).toEqual([
+      "https://q.example/e/adm-team/t/red-1",
+      "https://q.example/e/adm-team/t/blue-2",
+    ]);
+
+    await upload("adm-solo", config());
+    expect(posterPages(await adminState("adm-solo"), "https://q.example", "adm-solo")).toMatchObject([
+      { heading: "テスト大会", url: "https://q.example/e/adm-solo" },
+    ]);
+    expect(posterPages(await adminState("adm-none"), "https://q.example", "adm-none")).toEqual([]);
+
+    expect(textColorOn("#ffee00")).toBe("#000000");
+    expect(textColorOn("#1b6ca8")).toBe("#ffffff");
+  });
+});

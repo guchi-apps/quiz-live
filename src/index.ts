@@ -2,6 +2,7 @@ import packageJson from "../package.json";
 import { isValidEventId } from "./event-id";
 import { isAdminKey } from "./server/auth";
 import {
+  isExportKind,
   isRole,
   parseAnswer,
   parseCommand,
@@ -14,7 +15,7 @@ import type { ApiResult } from "./shared/protocol";
 
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data)$/;
 
 /** 受け付ける本文の上限（大会の設定が最も大きい） */
 const MAX_BODY_BYTES = 512 * 1024;
@@ -97,6 +98,25 @@ async function handleEvent(
       const result = await event().command(command);
       return json(result, result.ok ? 200 : 409);
     }
+
+    case "GET export": {
+      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      const kind = new URL(request.url).searchParams.get("kind");
+      if (!isExportKind(kind)) return failure(400, "invalid kind");
+      const result = await event().exportCsv(kind);
+      if (!result.ok) return failure(409, result.error);
+      return new Response(result.csv, {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${eventId}-${kind}.csv"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    case "DELETE data":
+      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      return json(await event().deleteData());
 
     case "POST participants": {
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;

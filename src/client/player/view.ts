@@ -211,7 +211,7 @@ export function render(model: Model, choose: (choice: number) => void) {
 
   element("connection").classList.toggle("offline", !model.connected);
   element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
-  element("who").hidden = !hasIdentity;
+  element("who").hidden = !hasIdentity || state?.ended === true;
   element("my-name").textContent = me?.nickname ?? "";
 
   for (const view of document.querySelectorAll<HTMLElement>("[data-screen]")) {
