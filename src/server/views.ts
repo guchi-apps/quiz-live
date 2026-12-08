@@ -2,7 +2,7 @@
  * 役割ごとに送る内容を作る。何を誰に見せるかはこのファイルで決まる
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
-import type { EventConfig, Question } from "../shared/config";
+import { TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
 import {
   REVEAL_BARS_MS,
   type AdminState,
@@ -15,8 +15,10 @@ import {
   type RevealView,
   type Role,
   type ScreenState,
+  type TiebreakResult,
+  type TiebreakView,
 } from "../shared/protocol";
-import type { Standings } from "./scoring";
+import type { RankGroup, Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
 const ADMIN_RANKING_SIZE = 15;
@@ -35,6 +37,12 @@ export interface Progress {
   revealedAt?: number;
   asked: number[];
   revealed: number[];
+  // 以下は同点決勝の分。この項目より前に保存した進行には無い
+  /** 今出している数値予想問題と、出題した時点の同点の組。このとき`number`は`null` */
+  tiebreak?: { number: number; groups: RankGroup[] } | null;
+  tiebreakAsked?: number[];
+  /** 順位に反映する同点決勝（発表の順）。通常の問題で得点が変わると空に戻す */
+  tiebreakResults?: { number: number; targets: string[] }[];
 }
 
 export interface Participant {
@@ -52,6 +60,8 @@ export interface Snapshot {
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢） */
   answers: Map<string, number>;
+  /** 今の同点決勝の予想値（参加者ID → 値） */
+  guesses: Map<string, number>;
   /** 問題の番号 → 回答数 */
   answeredByQuestion: Map<number, number>;
   standings: Standings;
@@ -106,6 +116,62 @@ function revealView(snapshot: Snapshot): RevealView | null {
   };
 }
 
+/** 同点決勝の結果。`size`は組ごとに載せる人数 */
+function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null {
+  const { config, progress, standings, participants, now } = snapshot;
+  if (!config || !progress.tiebreak || progress.phase !== "reveal") return null;
+  const { number } = progress.tiebreak;
+  const index = (progress.tiebreakResults ?? []).findIndex((item) => item.number === number);
+  const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
+  return {
+    answer: config.tiebreakQuestions[number - 1]!.answer,
+    // 棒グラフは無いので、`revealDelaySeconds`の間だけを置く
+    highlightInMs: Math.max(
+      0,
+      (progress.revealedAt ?? 0) + (config.revealDelaySeconds ?? 3) * 1000 - now,
+    ),
+    groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
+      rank,
+      count: entries.length,
+      entries: entries.slice(0, size).map(({ participantId, ...entry }) => {
+        const participant = participants.get(participantId)!;
+        return {
+          rank: entry.rank,
+          nickname: participant.nickname,
+          teamName: teamNames.get(participant.teamCode ?? "") ?? null,
+          value: entry.value,
+        };
+      }),
+    })),
+  };
+}
+
+function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
+  const { config, progress, now } = snapshot;
+  const current = progress.tiebreak;
+  const question = current && config?.tiebreakQuestions[current.number - 1];
+  if (!config || !current || !question) return null;
+
+  const open = progress.phase === "question";
+  const seconds = question.seconds ?? TIEBREAK_SECONDS;
+  const limitAt = progress.startedAt + seconds * 1000;
+  return {
+    round: progress.round,
+    number: current.number,
+    text: question.q,
+    unit: question.unit,
+    seconds,
+    allowChange: config.allowChange,
+    remainingMs: open ? Math.max(0, limitAt - now) : 0,
+    graceRemainingMs: open ? Math.max(0, progress.deadline - Math.max(now, limitAt)) : 0,
+    groups: current.groups.map(({ rank, participantIds }) => ({
+      rank,
+      count: participantIds.length,
+    })),
+    result: tiebreakResult(snapshot, size),
+  };
+}
+
 function rankingView({ config, progress, standings }: Snapshot, size: number): RankingView {
   return {
     entries: standings.individuals
@@ -130,6 +196,11 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
     nickname: me.nickname,
     team: team ? { name: team.name, color: team.color } : null,
     answer: snapshot.answers.get(me.id) ?? null,
+    tiebreak: snapshot.progress.tiebreak?.groups.some((group) =>
+      group.participantIds.includes(me.id),
+    )
+      ? { value: snapshot.guesses.get(me.id) ?? null }
+      : null,
     standing: mine
       ? {
           rank: mine.rank,
@@ -158,7 +229,13 @@ export function buildState(
     reveal: revealView(snapshot),
     ranking:
       config && progress.phase === "ranking" ? rankingView(snapshot, config.rankingSize) : null,
+    // 司会には全員分の結果を送る
+    tiebreak: tiebreakView(
+      snapshot,
+      role === "admin" ? snapshot.participants.size : (config?.rankingSize ?? 0),
+    ),
   } as const;
+  const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
   if (role === "player") {
     const me = playerSelf(snapshot, participantId);
@@ -170,7 +247,7 @@ export function buildState(
       ...base,
       role,
       teams: config?.teams ?? [],
-      answeredCount: snapshot.answers.size,
+      answeredCount,
     } satisfies ScreenState;
   }
 
@@ -180,12 +257,14 @@ export function buildState(
     role,
     teams: config?.teams ?? [],
     connections: snapshot.connections,
-    answeredCount: snapshot.answers.size,
+    answeredCount,
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
     lastAnswerAgoMs:
-      question && progress.lastAnswerAt !== null ? snapshot.now - progress.lastAnswerAt : null,
+      (question || progress.tiebreak) && progress.lastAnswerAt !== null
+        ? snapshot.now - progress.lastAnswerAt
+        : null,
     ranking: rankingView(snapshot, ADMIN_RANKING_SIZE),
     questions: (config?.questions ?? []).map((item, index) => ({
       number: index + 1,
@@ -199,6 +278,24 @@ export function buildState(
       asked: progress.asked.includes(index + 1),
       revealed: progress.revealed.includes(index + 1),
     })),
-    tiebreakQuestions: config?.tiebreakQuestions ?? [],
+    tiebreakQuestions: (config?.tiebreakQuestions ?? []).map((item, index) => ({
+      ...item,
+      seconds: item.seconds ?? TIEBREAK_SECONDS,
+      number: index + 1,
+      asked: progress.tiebreakAsked?.includes(index + 1) ?? false,
+      revealed: progress.tiebreakResults?.some((result) => result.number === index + 1) ?? false,
+    })),
+    ties: snapshot.standings.ties.map(({ rank, participantIds }) => ({
+      rank,
+      nicknames: participantIds.map((id) => snapshot.participants.get(id)!.nickname),
+    })),
+    tiebreakGuesses:
+      progress.tiebreak?.groups.flatMap(({ rank, participantIds }) =>
+        participantIds.map((id) => ({
+          rank,
+          nickname: snapshot.participants.get(id)?.nickname ?? "",
+          value: snapshot.guesses.get(id) ?? null,
+        })),
+      ) ?? null,
   } satisfies AdminState;
 }

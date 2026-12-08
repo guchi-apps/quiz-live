@@ -6,6 +6,8 @@ import {
   parseEventId,
   revealStats,
   teamQrLayout,
+  tiebreakColumns,
+  tiebreakTargets,
   timerView,
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
@@ -72,5 +74,28 @@ describe("正解を強調するまでの時間", () => {
     const remaining = await highlight("highlight-old");
     expect(remaining).toBeGreaterThan(3000);
     expect(remaining).toBeLessThanOrEqual(4500);
+  });
+});
+
+describe("同点決勝の表示", () => {
+  const entry = (rank: number) => ({ rank, nickname: `p${rank}`, teamName: null, value: rank });
+
+  it("対象の順位と人数", () => {
+    expect(tiebreakTargets([{ rank: 1, count: 2 }, { rank: 3, count: 3 }])).toBe("1位 2人・3位 3人");
+  });
+
+  it("組ごとに列を分け、載せきれない人数は組の最後の列に出す", () => {
+    const columns = tiebreakColumns(
+      [
+        { rank: 1, count: 12, entries: [1, 2, 3, 4, 5].map(entry) },
+        { rank: 13, count: 2, entries: [13, 14].map(entry) },
+      ],
+      3,
+    );
+    expect(columns.map((c) => [c.rank, c.entries.length, c.others])).toEqual([
+      [1, 3, 0],
+      [1, 2, 7],
+      [13, 2, 0],
+    ]);
   });
 });

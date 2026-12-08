@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import { computeStandings, type ScoringInput } from "../src/server/scoring";
+import { parseConfig } from "../src/shared/config";
+import { config as baseConfig } from "./helpers";
+
+function configOf(overrides: Record<string, unknown> = {}) {
+  const parsed = parseConfig(
+    baseConfig({
+      questions: [
+        { q: "1", choices: ["あ", "い"], answer: 1 },
+        { q: "2", choices: ["あ", "い"], answer: 1 },
+        { q: "3", choices: ["あ", "い"], answer: 1, points: 2 },
+      ],
+      ...overrides,
+    }),
+  );
+  if (!parsed.ok) throw new Error(parsed.errors.join());
+  return parsed.config;
+}
+
+/**
+ * `sheet`は参加者ID → 問題ごとの回答（`o`正解・`x`不正解・`-`未回答）。
+ * IDの1文字目をチームコードにする
+ */
+function score(sheet: Record<string, string>, options: Partial<ScoringInput> = {}) {
+  const config = options.config ?? configOf();
+  return computeStandings({
+    config,
+    questions: config.questions,
+    revealed: [1, 2, 3],
+    participants: Object.keys(sheet).map((id) => ({
+      id,
+      nickname: id,
+      teamCode: config.mode === "team" ? id[0]! : null,
+    })),
+    answers: Object.entries(sheet).flatMap(([participantId, marks]) =>
+      [...marks].flatMap((mark, index) =>
+        mark === "-" ? [] : [{ participantId, question: index + 1, choice: mark === "o" ? 1 : 2 }],
+      ),
+    ),
+    ...options,
+  });
+}
+
+const ranks = (standings: ReturnType<typeof score>) =>
+  standings.individuals.map(({ participantId, rank, score }) => [participantId, rank, score]);
+
+describe("個人の集計", () => {
+  it("正解した問題の点数を合計し、同点は同じ順位にする", () => {
+    // d は2点問題だけ正解、e は全部未回答
+    const standings = score({ a: "ooo", b: "oox", c: "xxo", d: "--o", e: "---" });
+    expect(ranks(standings)).toEqual([
+      ["a", 1, 4],
+      ["b", 2, 2],
+      ["c", 2, 2],
+      ["d", 2, 2],
+      ["e", 5, 0],
+    ]);
+    expect(standings.individuals[1]).toMatchObject({ correct: 2, teamName: null });
+  });
+
+  it("発表していない問題は数えない。1問も発表していなければ順位を出さない", () => {
+    expect(ranks(score({ a: "ooo", b: "xxx" }, { revealed: [1] }))).toEqual([
+      ["a", 1, 1],
+      ["b", 2, 0],
+    ]);
+    expect(score({ a: "ooo" }, { revealed: [] })).toEqual({
+      individuals: [],
+      teams: [],
+      ties: [],
+      tiebreaks: [],
+    });
+  });
+
+  it("同点決勝が必要な組は`upToRank`位まで", () => {
+    const sheet = { a: "ooo", b: "ooo", c: "oox", d: "oox", e: "oox", f: "xxx", g: "xxx" };
+    expect(score(sheet).ties).toEqual([
+      { rank: 1, participantIds: ["a", "b"] },
+      { rank: 3, participantIds: ["c", "d", "e"] },
+    ]);
+    const first = configOf({ tiebreak: { type: "numeric", upToRank: 2 } });
+    expect(score(sheet, { config: first }).ties.map((tie) => tie.rank)).toEqual([1]);
+    expect(score(sheet, { config: configOf({ tiebreak: { type: "none" } }) }).ties).toEqual([]);
+  });
+});
+
+describe("同点決勝", () => {
+  const sheet = { a: "ooo", b: "ooo", c: "oox", d: "oox", e: "oox" };
+  const targets = ["a", "b", "c", "d", "e"];
+
+  it("組の中を正解に近い順にし、差が同じなら同じ順位、未回答は最後", () => {
+    const standings = score(sheet, {
+      tiebreaks: [
+        {
+          targets,
+          answer: 333,
+          guesses: new Map([
+            ["a", 350],
+            ["b", 330],
+            // c と d は、上下に同じだけ外れている
+            ["c", 300],
+            ["d", 366],
+          ]),
+        },
+      ],
+    });
+    expect(standings.individuals.map((e) => [e.participantId, e.rank])).toEqual([
+      ["b", 1],
+      ["a", 2],
+      ["c", 3],
+      ["d", 3],
+      ["e", 5],
+    ]);
+    expect(standings.ties).toEqual([{ rank: 3, participantIds: ["c", "d"] }]);
+    expect(standings.tiebreaks[0]!.map((group) => [group.rank, group.entries.length])).toEqual([
+      [1, 2],
+      [3, 3],
+    ]);
+  });
+
+  it("小数の誤差で、同じ差が別の順位にならない", () => {
+    const standings = score(
+      { a: "ooo", b: "ooo" },
+      {
+        tiebreaks: [
+          {
+            targets: ["a", "b"],
+            answer: 100000.2,
+            guesses: new Map([
+              ["a", 100000.1],
+              ["b", 100000.3],
+            ]),
+          },
+        ],
+      },
+    );
+    expect(standings.individuals.map((e) => e.rank)).toEqual([1, 1]);
+  });
+
+  it("次の数値予想問題は、残った同点だけを分ける。出されていない人がいる組は分けない", () => {
+    const first = { targets, answer: 10, guesses: new Map([["a", 10], ["b", 11]]) };
+    const second = { targets: ["c", "d", "e"], answer: 5, guesses: new Map([["e", 5]]) };
+    expect(ranks(score(sheet, { tiebreaks: [first, second] })).map(([id, rank]) => [id, rank])).toEqual(
+      [["a", 1], ["b", 2], ["e", 3], ["c", 4], ["d", 4]],
+    );
+    const late = score({ ...sheet, f: "ooo" }, { tiebreaks: [first] });
+    expect(late.individuals.slice(0, 3).map((e) => e.rank)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("チームの集計", () => {
+  const teams = ["r", "b", "g"].map((code) => ({ code, name: `${code}組`, color: "#000000" }));
+  const team = (teamScoring: "average" | "sum") =>
+    configOf({ mode: "team", teams, teamScoring });
+  // r: 4点と0点（途中参加で1問目は出ていない）。r3 は登録だけ。b: 2点が1人。g: 誰もいない
+  const sheet = { r1: "ooo", r2: "-xx", r3: "---", b1: "--o" };
+
+  it("平均は、1問でも回答した人で割る", () => {
+    expect(score(sheet, { config: team("average") }).teams).toEqual([
+      { rank: 1, name: "r組", color: "#000000", score: 2, members: 2 },
+      { rank: 1, name: "b組", color: "#000000", score: 2, members: 1 },
+      { rank: 3, name: "g組", color: "#000000", score: 0, members: 0 },
+    ]);
+  });
+
+  it("合計", () => {
+    expect(
+      score(sheet, { config: team("sum") }).teams.map((t) => [t.name, t.rank, t.score]),
+    ).toEqual([
+      ["r組", 1, 4],
+      ["b組", 2, 2],
+      ["g組", 3, 0],
+    ]);
+  });
+});

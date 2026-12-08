@@ -97,6 +97,8 @@ export interface Connection {
   readonly pendingAnswer: AnswerInput | null;
   /** 回答を送る。返事が来るまで送り直し、前の返事待ちは置き換える */
   answer(round: number, choice: number): AnswerInput;
+  /** 同点決勝の予想値を送る。送り直しは`answer`と同じ */
+  guess(round: number, value: number): AnswerInput;
   /**
    * 状態を取り直す。参加者IDを変えるときには使わず、`close()`して作り直す
    * （前のIDに向けた配信が後から届く）
@@ -338,6 +340,13 @@ export function connect(options: ConnectionOptions): Connection {
     }
   }
 
+  function submit(content: { round: number } & ({ choice: number } | { value: number })) {
+    const answer = { answerId: newAnswerId(), ...content };
+    setPending(answer);
+    flush();
+    return answer;
+  }
+
   onStatus?.("connecting");
   openSocket();
 
@@ -346,10 +355,10 @@ export function connect(options: ConnectionOptions): Connection {
       return pending;
     },
     answer(round, choice) {
-      const answer = { answerId: newAnswerId(), round, choice };
-      setPending(answer);
-      flush();
-      return answer;
+      return submit({ round, choice });
+    },
+    guess(round, value) {
+      return submit({ round, value });
     },
     refresh() {
       if (open) sendGreeting();

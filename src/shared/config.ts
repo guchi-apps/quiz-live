@@ -5,6 +5,8 @@
  * 選択肢の番号は、設定・通信・保存のすべてで **1始まり**（1 = 最初の選択肢）。
  */
 
+import { GUESS_LIMIT } from "./protocol.js";
+
 export type EventMode = "individual" | "team";
 export type TeamScoring = "average" | "sum";
 export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
@@ -31,7 +33,11 @@ export interface TiebreakQuestion {
   q: string;
   answer: number;
   unit: string | null;
+  seconds: number;
 }
+
+/** 数値予想問題の制限時間の初期値。数値の入力は選択より時間がかかる */
+export const TIEBREAK_SECONDS = 30;
 
 export interface EventConfig {
   title: string;
@@ -210,14 +216,15 @@ export function parseConfig(input: unknown): ConfigResult {
     list(input.tiebreakQuestions ?? [], "tiebreakQuestions", 0, 20),
     "tiebreakQuestions",
     (question, path): TiebreakQuestion => {
-      knownKeys(question, `${path}.`, ["q", "answer", "unit"]);
-      if (!Number.isFinite(question.answer)) {
-        errors.push(`${path}.answer: 数値にしてください`);
+      knownKeys(question, `${path}.`, ["q", "answer", "unit", "seconds"]);
+      if (!Number.isFinite(question.answer) || Math.abs(question.answer as number) > GUESS_LIMIT) {
+        errors.push(`${path}.answer: 絶対値が10億までの数値にしてください`);
       }
       return {
         q: text(question.q, `${path}.q`, 500),
         answer: question.answer as number,
         unit: optionalText(question.unit, `${path}.unit`, 20),
+        seconds: integer(question.seconds, `${path}.seconds`, 1, 600, TIEBREAK_SECONDS),
       };
     },
   );

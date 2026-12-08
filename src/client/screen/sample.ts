@@ -1,5 +1,5 @@
 /** 確認ページ（`/screen/sample`）。架空のデータで全状態を表示する。サーバーには接続しない。 */
-import type { QuestionView, ScreenState } from "../../shared/protocol.js";
+import type { QuestionView, ScreenState, TiebreakView } from "../../shared/protocol.js";
 import { createScreen } from "./view.js";
 
 const base: ScreenState = {
@@ -12,6 +12,7 @@ const base: ScreenState = {
   question: null,
   reveal: null,
   ranking: null,
+  tiebreak: null,
   teams: [],
   answeredCount: 0,
 };
@@ -81,6 +82,45 @@ const open = (view: QuestionView, answeredCount: number): ScreenState => ({
   answeredCount,
 });
 
+const tiebreak: TiebreakView = {
+  round: 2,
+  number: 1,
+  text: "東京タワーの高さは何m？",
+  unit: "m",
+  seconds: 30,
+  allowChange: false,
+  remainingMs: 18000,
+  graceRemainingMs: 10000,
+  groups: [
+    { rank: 1, count: 2 },
+    { rank: 3, count: 3 },
+  ],
+  result: null,
+};
+
+const guess = (rank: number, nickname: string, value: number | null) => ({
+  rank,
+  nickname,
+  teamName: null,
+  value,
+});
+
+const tiebreakResult: TiebreakView = {
+  ...tiebreak,
+  result: {
+    answer: 333,
+    highlightInMs: 2000,
+    groups: [
+      { rank: 1, count: 2, entries: [guess(1, "はなこ", 330), guess(2, "たろう", 350)] },
+      {
+        rank: 3,
+        count: 3,
+        entries: [guess(3, "けんじ", 366), guess(3, "みさき", 300), guess(5, "ゆい", null)],
+      },
+    ],
+  },
+};
+
 const samples: [string, string, ScreenState][] = [
   ["idle", "待機（個人戦）", base],
   ["teams", "待機（チーム戦）", { ...base, mode: "team", teams }],
@@ -89,6 +129,9 @@ const samples: [string, string, ScreenState][] = [
   ["long", "出題中（長い文章）", open(long, 20)],
   ["closed", "締め切り", { ...base, phase: "closed", question, answeredCount: 182 }],
   ["reveal", "正解発表", { ...base, phase: "reveal", question, reveal, answeredCount: 182 }],
+  ["tiebreak", "同点決勝：出題中", { ...base, phase: "question", tiebreak, answeredCount: 3 }],
+  ["tiebreak-closed", "同点決勝：締め切り", { ...base, phase: "closed", tiebreak, answeredCount: 4 }],
+  ["tiebreak-result", "同点決勝：結果", { ...base, phase: "reveal", tiebreak: tiebreakResult }],
   [
     "ranking",
     "ランキング（途中経過）",

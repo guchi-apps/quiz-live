@@ -1,4 +1,5 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
+import type { TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
 
 /** 残り時間の電飾の数 */
 export const TIMER_LAMPS = 30;
@@ -61,3 +62,33 @@ export function paginate<T>(items: T[], size: number): T[][] {
 
 /** チームの平均点は小数になる */
 export const formatScore = (score: number) => String(Math.round(score * 100) / 100);
+
+/** 同点決勝の結果の1列に並べる行数 */
+export const TIEBREAK_ROWS = 5;
+
+/** 「1位 2人・3位 3人」 */
+export const tiebreakTargets = (groups: TiebreakView["groups"]) =>
+  groups.map((group) => `${group.rank}位 ${group.count}人`).join("・");
+
+export interface TiebreakColumn {
+  /** 組が並んでいた順位 */
+  rank: number;
+  entries: TiebreakEntry[];
+  /** この列の後に、載せきれない人がいる */
+  others: number;
+}
+
+/** 同点決勝の結果を、組ごとに1列`rows`人までの列へ分ける */
+export function tiebreakColumns(
+  groups: TiebreakResult["groups"],
+  rows = TIEBREAK_ROWS,
+): TiebreakColumn[] {
+  return groups.flatMap((group) => {
+    const pages = paginate(group.entries, rows);
+    return pages.map((entries, index) => ({
+      rank: group.rank,
+      entries,
+      others: index === pages.length - 1 ? group.count - group.entries.length : 0,
+    }));
+  });
+}

@@ -100,11 +100,31 @@
       #team-rank { font-size: 1.75rem; font-weight: 900; }
       #ranking-empty { margin-top: 24px; }
       #top { margin-top: 12px; }
-      #top li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #2b3157; }
-      #top li.me { border-radius: 8px; background: #2b3157; font-weight: 800; }
-      #top b { flex: none; min-width: 2em; }
-      #top .label { flex: 1; min-width: 0; }
-      #top .value { white-space: nowrap; }
+      #top li, #tb-groups li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #2b3157; }
+      #top li.me, #tb-groups li.me { border-radius: 8px; background: #2b3157; font-weight: 800; }
+      #top b, #tb-groups b { flex: none; min-width: 2em; }
+      #top .label, #tb-groups .label { flex: 1; min-width: 0; }
+      #top .value, #tb-groups .value { white-space: nowrap; }
+
+      #tb-badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--bg); font-weight: 900; }
+      #tb-closed { margin-top: 8px; }
+      #tb-bar { height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.2s linear; }
+      #tb-seconds { text-align: right; color: var(--sub); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+      #tb-text { margin: 12px 0 16px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
+      .guess { display: flex; align-items: center; gap: 10px; }
+      .guess input { flex: 1; min-width: 0; font-size: 2.5rem; font-weight: 900; text-align: center; }
+      .guess b { font-size: 1.75rem; }
+      #guess-error:empty { display: none; }
+      #guess-error { color: var(--ng); font-weight: bold; }
+      #tb-value { color: var(--accent); font-size: 3rem; font-weight: 900; }
+      #tb-status { margin-top: 16px; color: var(--sub); font-size: 1.0625rem; font-weight: 800; }
+      #tb-status.sending, #tb-status.late { color: var(--warn); }
+      #tb-status.sent { color: var(--ok); }
+      #tb-spectator { margin-top: 24px; color: var(--sub); }
+      #tb-answer { font-size: 1.25rem; font-weight: 800; }
+      #tb-rank { color: var(--accent); font-size: 3.25rem; font-weight: 900; }
+      #tb-groups { margin-top: 12px; }
+      #tb-groups li.heading { color: var(--sub); font-size: 0.875rem; }
     </style>
   </head>
   <body>
@@ -182,6 +202,39 @@
         <p id="correct" class="sub"></p>
         <ul id="counts"></ul>
         <p id="note" hidden></p>
+      </section>
+
+      <section data-screen="tiebreak" hidden>
+        <span id="tb-badge"></span>
+        <h2 id="tb-closed" hidden>締め切り</h2>
+        <div id="tb-timer">
+          <div class="track"><div id="tb-bar"></div></div>
+          <p id="tb-seconds"></p>
+        </div>
+        <p id="tb-text"></p>
+        <form id="guess-form" novalidate>
+          <div class="guess">
+            <input id="guess" inputmode="decimal" autocomplete="off" maxlength="20" aria-label="予想する数値" />
+            <b id="guess-unit"></b>
+          </div>
+          <p id="guess-error" role="alert"></p>
+          <button class="primary" type="submit">この数値で回答する</button>
+        </form>
+        <div id="tb-mine">
+          <p class="sub">あなたの予想</p>
+          <p id="tb-value"></p>
+        </div>
+        <p id="tb-status" role="status"></p>
+        <p id="tb-spectator"></p>
+        <div id="tb-result">
+          <p id="tb-answer"></p>
+          <div id="tb-standing" class="card">
+            <p id="tb-total" class="sub"></p>
+            <p id="tb-rank"></p>
+            <p id="tb-diff"></p>
+          </div>
+          <ul id="tb-groups"></ul>
+        </div>
       </section>
 
       <section data-screen="ranking" hidden>

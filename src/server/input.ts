@@ -1,5 +1,5 @@
 /** 外から届いた値の形の確認。 */
-import type { AdminCommand, AnswerInput, ExportKind, Role } from "../shared/protocol";
+import { GUESS_LIMIT, type AdminCommand, type AnswerInput, type ExportKind, type Role } from "../shared/protocol";
 
 export const isRole = (value: unknown): value is Role =>
   value === "player" || value === "screen" || value === "admin";
@@ -14,17 +14,28 @@ export const parseRequestId = (value: unknown): string | null =>
   typeof value === "string" && /^[A-Za-z0-9-]{16,64}$/.test(value) ? value : null;
 
 export function parseAnswer(value: unknown): AnswerInput | null {
-  const { answerId, round, choice } = (value ?? {}) as Record<string, unknown>;
+  const { answerId, round, choice, value: guess } = (value ?? {}) as Record<string, unknown>;
   if (typeof answerId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(answerId)) return null;
-  if (!Number.isInteger(round) || !Number.isInteger(choice)) return null;
+  if (!Number.isInteger(round)) return null;
+  const base = { answerId, round: round as number };
+
+  // 同点決勝の予想値。小数は6桁までにそろえる
+  if (guess !== undefined) {
+    if (choice !== undefined || typeof guess !== "number") return null;
+    if (!Number.isFinite(guess) || Math.abs(guess) > GUESS_LIMIT) return null;
+    return { ...base, value: Math.round(guess * 1e6) / 1e6 };
+  }
+
+  if (!Number.isInteger(choice)) return null;
   if ((choice as number) < 1 || (choice as number) > 4) return null;
-  return { answerId, round: round as number, choice: choice as number };
+  return { ...base, choice: choice as number };
 }
 
 export function parseCommand(value: unknown): AdminCommand | null {
   const { type, number } = (value ?? {}) as Record<string, unknown>;
   switch (type) {
     case "open":
+    case "openTiebreak":
       if (number === undefined) return { type };
       return Number.isInteger(number) ? { type, number: number as number } : null;
     case "close":

@@ -126,6 +126,22 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .row.first .rank, .row.first .of { color: var(--navy); }
 .row.team-row { border-left: 24px solid; }
 
+/* 同点決勝 */
+.tb-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 40px; height: 140px; font-size: 40px; }
+.tb-result { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tb-question { flex: none; justify-content: center; text-align: center; height: 110px; margin-top: 12px; font-size: 48px; font-weight: 900; }
+.tb-answer { flex: none; text-align: center; font-size: 48px; height: 168px; }
+.tb-answer b { margin: 0 24px; font-size: 128px; font-weight: 900; line-height: 1.2; color: var(--gold); font-variant-numeric: tabular-nums; visibility: hidden; }
+.answered .tb-answer b { visibility: visible; }
+.tb-result .boards { margin-top: 8px; }
+.tb-result .boards.single { grid-template-columns: minmax(0, 1080px); justify-content: center; }
+.tb-result .board h2 { font-size: 40px; height: 64px; color: var(--muted); }
+.tb-result .row { height: 88px; gap: 20px; padding: 0 28px; font-size: 44px; animation: appear 0.5s both; }
+.tb-result .row .rank { min-width: 130px; font-size: 48px; }
+.tb-result .row .diff { flex: none; min-width: 190px; text-align: right; font-size: 30px; color: var(--muted); }
+.tb-result .row.first .diff { color: var(--navy); }
+.others { margin-top: 8px; font-size: 30px; color: var(--muted); text-align: right; }
+
 @media (prefers-reduced-motion: reduce) {
-  .stamp, .answered .column.right { animation: none; }
+  .stamp, .answered .column.right, .tb-result .row { animation: none; }
 }
