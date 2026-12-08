@@ -41,8 +41,11 @@ export interface RevealView {
   answer: number;
   note: string | null;
   counts: number[];
-  /** 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない */
-  highlightInMs: number;
+  /**
+   * 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない。
+   * `null`は司会の操作（`highlight`）待ち（設定の`revealHighlight`が`manual`）
+   */
+  highlightInMs: number | null;
 }
 
 /** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
@@ -71,8 +74,8 @@ export interface TiebreakView {
 
 export interface TiebreakResult {
   answer: number;
-  /** 正解と順位を見せるまでの残り。`RevealView.highlightInMs`と同じ扱い */
-  highlightInMs: number;
+  /** 正解と順位を見せるまでの残り。`RevealView.highlightInMs`と同じ扱い（`null`は司会の操作待ち） */
+  highlightInMs: number | null;
   /** 出題前の同点の組ごと。`rank`はその組が並んでいた順位 */
   groups: {
     rank: number;
@@ -295,6 +298,8 @@ export type AdminCommand =
   | { type: "openTiebreak"; number?: number }
   | { type: "close" }
   | { type: "reveal" }
+  /** 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中） */
+  | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
   | { type: "resetAnswers" }

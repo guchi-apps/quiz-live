@@ -41,21 +41,38 @@ export function mainAction(state: AdminState): MainAction | null {
       };
     case "closed":
       return { command: { type: "reveal" }, label: "正解発表", sub: "スクリーンと参加者に正解が出ます" };
-    case "idle":
     case "reveal":
-      return (
-        open ?? {
-          command: { type: "ranking" },
-          label: "最終ランキングを出す",
-          sub:
-            state.ties.length > 0 && nextTiebreak(state)
-              ? "同点決勝が必要な順位が残っています"
-              : "全問を出題しました",
-        }
-      );
+      if (awaitingHighlight(state)) {
+        return {
+          command: { type: "highlight" },
+          label: "正解を出す",
+          sub: "スクリーンと参加者の画面で正解が光ります",
+        };
+      }
+      return open ?? lastAction(state);
+    case "idle":
+      return open ?? lastAction(state);
     case "ranking":
       return open;
   }
+}
+
+function lastAction(state: AdminState): MainAction {
+  return {
+    command: { type: "ranking" },
+    label: "最終ランキングを出す",
+    sub:
+      state.ties.length > 0 && nextTiebreak(state)
+        ? "同点決勝が必要な順位が残っています"
+        : "全問を出題しました",
+  };
+}
+
+/** 正解発表中で、司会の操作で正解を強調するのを待っている（設定の`revealHighlight`が`manual`） */
+export function awaitingHighlight(state: AdminState): boolean {
+  if (state.phase !== "reveal") return false;
+  const ms = state.tiebreak ? state.tiebreak.result?.highlightInMs : state.reveal?.highlightInMs;
+  return ms === null;
 }
 
 /** まだ出していない数値予想問題（番号の決め方はサーバーの`openTiebreak`と同じ） */
@@ -108,6 +125,8 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
       return state.phase === "question";
     case "reveal":
       return state.phase === "closed";
+    case "highlight":
+      return awaitingHighlight(state);
     case "ranking":
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":

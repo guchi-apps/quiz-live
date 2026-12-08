@@ -726,6 +726,7 @@ export class QuizEvent extends DurableObject<Env> {
             ...progress,
             phase: "reveal",
             revealedAt: Date.now(),
+            highlightedAt: null,
             tiebreakResults: [...(progress.tiebreakResults ?? []), { number, targets }],
           });
           return { ok: true };
@@ -734,10 +735,18 @@ export class QuizEvent extends DurableObject<Env> {
           ...progress,
           phase: "reveal",
           revealedAt: Date.now(),
+          highlightedAt: null,
           revealed: [...new Set([...progress.revealed, progress.number!])],
           // 得点が変わるので、それまでの同点決勝の結果は使わない
           tiebreakResults: [],
         });
+        return { ok: true };
+
+      case "highlight":
+        if (progress.phase !== "reveal") return fail("正解発表の間だけ使えます");
+        // 自動で強調する大会と、押した後の押し直しは何もしない（時刻を後ろへずらさない）
+        if (config?.revealHighlight !== "manual" || progress.highlightedAt) return { ok: true };
+        this.saveProgress({ ...progress, highlightedAt: Date.now() });
         return { ok: true };
 
       case "ranking":

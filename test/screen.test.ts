@@ -12,7 +12,7 @@ import {
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
 import type { RevealView, ScreenState } from "../src/shared/protocol";
-import { config, request, run, setup, state, stubOf, upload } from "./helpers";
+import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
 
 describe("スクリーン画面の計算", () => {
   it("残り時間から数字と電飾の数を決める", () => {
@@ -74,6 +74,39 @@ describe("正解を強調するまでの時間", () => {
     const remaining = await highlight("highlight-old");
     expect(remaining).toBeGreaterThan(3000);
     expect(remaining).toBeLessThanOrEqual(4500);
+  });
+});
+
+describe("司会の操作で正解を強調する大会", () => {
+  const highlight = async (eventId: string) =>
+    ((await state<ScreenState>(eventId, "screen")).reveal as RevealView).highlightInMs;
+
+  it("押されるまでは強調を待ち（null）、押すと棒グラフが伸びきった時点で強調する", async () => {
+    await setup("manual", { revealHighlight: "manual", revealDelaySeconds: 10 });
+    await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
+    expect(await highlight("manual")).toBeNull();
+    expect((await state("manual", "player")).reveal?.highlightInMs).toBeNull();
+
+    await run("manual", { type: "highlight" });
+    // 設定の間（10秒）は使わない。棒グラフが伸びきるまでの残りだけ
+    const remaining = await highlight("manual");
+    expect(remaining).not.toBeNull();
+    expect(remaining!).toBeLessThanOrEqual(1500);
+
+    // 次の発表では、また押されるまで待つ
+    await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
+    expect(await highlight("manual")).toBeNull();
+  });
+
+  it("正解発表の間しか使えず、自動の大会では何もしない", async () => {
+    await setup("manual-phase", { revealHighlight: "manual" });
+    expect((await command("manual-phase", { type: "highlight" })).status).toBe(409);
+    await setup("auto-highlight");
+    await run("auto-highlight", { type: "open" }, { type: "close" }, { type: "reveal" });
+    const before = await highlight("auto-highlight");
+    await run("auto-highlight", { type: "highlight" });
+    expect(await highlight("auto-highlight")).toBeLessThanOrEqual(before!);
+    expect(await highlight("auto-highlight")).toBeGreaterThan(3000);
   });
 });
 

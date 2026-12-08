@@ -9,6 +9,8 @@ import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
 export type TeamScoring = "average" | "sum";
+/** 正解の強調。`manual`は司会の操作（`highlight`）を待つ */
+export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
 export type TeamJoin = "url" | "select";
 export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
@@ -61,6 +63,11 @@ export interface EventConfig {
   rankingSize: number;
   /** 正解発表で、棒グラフが伸びてから正解を強調するまでの間 */
   revealDelaySeconds: number;
+  /**
+   * `manual`のときだけ持つ（省略は`auto`）。前の版へ戻しても、自動の大会の設定は
+   * 前の版の入力ページから保存し直せるように（知らない項目は断られる）
+   */
+  revealHighlight?: "manual";
   tiebreak: Tiebreak;
   questions: Question[];
   tiebreakQuestions: TiebreakQuestion[];
@@ -158,6 +165,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "allowChange",
     "rankingSize",
     "revealDelaySeconds",
+    "revealHighlight",
     "tiebreak",
     "questions",
     "tiebreakQuestions",
@@ -274,6 +282,9 @@ export function parseConfig(input: unknown): ConfigResult {
     allowChange: input.allowChange === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
     revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
+    ...(oneOf<RevealHighlight>(input.revealHighlight, "revealHighlight", ["auto", "manual"]) === "manual"
+      ? { revealHighlight: "manual" as const }
+      : {}),
     tiebreak,
     questions,
     tiebreakQuestions,
