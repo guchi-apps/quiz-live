@@ -218,6 +218,11 @@ export function liveAlert(state: AdminState): string | null {
   return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
 }
 
+/** 別の端末で司会画面を開くURL。大会IDが入力済みになる。キーは含めない */
+export function adminPageUrl(origin: string, eventId: string): string {
+  return `${origin}/admin/?event=${eventId}`;
+}
+
 const KEY = "quiz-live:admin-key";
 const RECENT = "quiz-live:admin-events";
 const MAX_RECENT = 5;
