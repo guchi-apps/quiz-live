@@ -392,6 +392,11 @@ function teamScoringField() {
   const options: [TeamScoring, string, string][] = [
     ["average", "全員が回答・平均点", "一人ひとりが回答し、チームの点数はメンバーの平均。人数の違うチームでも比べやすい"],
     ["sum", "全員が回答・合計点", "一人ひとりが回答し、チームの点数はメンバーの合計"],
+    [
+      "shared",
+      "1チーム1回答",
+      "チームの誰が押してもよく、チームの回答は1つ。押し直せるかは「締め切りまでの回答の変更」に従う。順位はチームだけ",
+    ],
   ];
   const box = node(
     "fieldset",
@@ -728,6 +733,7 @@ const HELPS: Record<string, string[]> = {
   ],
   allowChange: [
     "「できる」にすると、締め切りまで何度でも押し直せて、最後に押したものが回答になります。「できない」は最初に押したものだけが有効です。",
+    "チーム戦の「1チーム1回答」では、チームの誰かが押した回答がチームの回答です。「できる」ならチームの誰でも上書きでき、「できない」なら最初に押した1回だけが有効です。",
   ],
   revealHighlight: [
     "自動：正解発表を押すと選択肢ごとの人数が出て、下の秒数の後に正解が光ります。",
@@ -815,9 +821,12 @@ function summaryChips(): string[] {
       ? "正解は司会の操作で強調"
       : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
     `ランキング ${draft.rankingSize.trim() || "10"}人`,
-    rank === "0" ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
+    rank === "0" || sharedAnswer() ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
   ];
 }
+
+/** 1チーム1回答を選んでいる（同点決勝は行わない） */
+const sharedAnswer = () => draft.mode === "team" && draft.teamScoring === "shared";
 
 function showSummary() {
   element("progress-summary")?.replaceChildren(...summaryChips().map((text) => node("span", "", text)));
@@ -828,6 +837,7 @@ function progressSection() {
     numberInput(key, draft[key], (value) => (draft[key] = value), fallback);
   const manual = draft.revealHighlight === "manual";
   const noTiebreak = draft.tiebreakRank.normalize("NFKC").trim() === "0";
+  const shared = sharedAnswer();
 
   const delay = number("revealDelaySeconds", "3");
   delay.disabled = manual;
@@ -895,6 +905,9 @@ function progressSection() {
         (value) => (draft.tiebreakRank = value === "none" ? "0" : "3"),
       ),
       rankField,
+      ...(shared
+        ? [node("p", "hint", "1チーム1回答の大会では同点決勝を行いません（同点のチームは同じ順位になります）。")]
+        : []),
     ),
   );
 

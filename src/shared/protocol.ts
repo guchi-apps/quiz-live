@@ -112,6 +112,7 @@ export interface TeamRankingEntry {
 }
 
 export interface RankingView {
+  /** 個人の順位。1チーム1回答の大会では空（チームの順位だけ） */
   entries: RankingEntry[];
   /** 個人戦では`null` */
   teams: TeamRankingEntry[] | null;
@@ -134,6 +135,10 @@ interface BaseState {
   /** 待機中のスクリーンに参加用のQRコードを出すか */
   screenQr: boolean;
   participantCount: number;
+  /** 1チーム1回答の大会。回答・正解発表の内訳・順位はチーム単位で数える */
+  sharedAnswer: boolean;
+  /** 回答できる数。回答数の分母に使う（参加者数。1チーム1回答では参加者のいるチームの数） */
+  answerTargets: number;
   question: QuestionView | null;
   /** `phase`が`reveal`のときだけ。参加者には、司会の操作（`highlight`）を待つ間も`null` */
   reveal: RevealView | null;
@@ -146,11 +151,16 @@ interface BaseState {
 export interface PlayerSelf {
   nickname: string;
   team: TeamInfo | null;
-  /** 今の問題に記録されている回答 */
+  /** 今の問題に記録されている回答（1チーム1回答ではチームの回答） */
   answer: number | null;
+  /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
+  teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
   /** 今の同点決勝の対象なら、記録されている予想値。対象でなければ`null` */
   tiebreak: { value: number | null } | null;
-  /** 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`） */
+  /**
+   * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
+   * 1チーム1回答ではチームの順位（`total`はチームの数）
+   */
   standing: { rank: number; total: number; score: number; correct: number } | null;
 }
 

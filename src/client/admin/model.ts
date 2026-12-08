@@ -286,7 +286,7 @@ export function liveAlert(state: AdminState): string | null {
   const name = tiebreak ? "同点決勝" : question ? `第${question.number}問` : "問題";
   if (state.phase === "closed") return `${name}を締め切りました（正解発表の前です）`;
   const total =
-    tiebreak?.groups.reduce((sum, group) => sum + group.count, 0) ?? state.participantCount;
+    tiebreak?.groups.reduce((sum, group) => sum + group.count, 0) ?? state.answerTargets;
   return `${name}を出題中（回答 ${state.answeredCount} / ${total}）`;
 }
 

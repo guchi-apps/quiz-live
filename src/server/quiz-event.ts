@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { parseConfig, TIEBREAK_SECONDS, type EventConfig } from "../shared/config";
+import { isSharedAnswer, parseConfig, TIEBREAK_SECONDS, type EventConfig } from "../shared/config";
 import {
   CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
@@ -373,6 +373,9 @@ export class QuizEvent extends DurableObject<Env> {
     if (!this.exists()) return null;
     const { config, standings } = this.snapshot();
     if (!config) return { ok: false, error: "大会の設定が読み込まれていません" };
+    if (kind === "ranking" && isSharedAnswer(config)) {
+      return { ok: false, error: "1チーム1回答の大会には個人の順位がありません（チームの順位を使ってください）" };
+    }
     const { participants, answers, guesses } = this.data();
     const csv = buildCsv(kind, {
       config,
@@ -856,12 +859,24 @@ export class QuizEvent extends DurableObject<Env> {
     }
 
     const progress = this.progress();
+    const config = this.config();
     const number = guess ? (progress.tiebreak?.number ?? null) : progress.number;
     const byQuestion = guess ? data.guesses : data.answers;
-    const current =
+    // 1チーム1回答では、チームの誰かの行がチームの回答（上書きで他の人の行は消える）
+    const teamCode = data.participants.get(participantId)!.teamCode;
+    const teammates =
+      !guess && isSharedAnswer(config)
+        ? [...data.participants.values()]
+            .filter((participant) => participant.teamCode === teamCode)
+            .map(({ id }) => id)
+        : [participantId];
+    const recorded =
       number !== null && progress.round === round
-        ? (byQuestion.get(number)?.get(participantId) ?? null)
-        : null;
+        ? teammates
+            .map((id) => byQuestion.get(number)?.get(id))
+            .find((value) => value !== undefined)
+        : undefined;
+    const current = recorded ?? null;
 
     // 記録済みのIDは、締め切り後に届いても記録した結果を返す（返事だけが失われた場合）
     const seen = this.ctx.storage.sql
@@ -874,7 +889,6 @@ export class QuizEvent extends DurableObject<Env> {
       .toArray()[0];
     if (seen?.round === round) return reply("accepted", current ?? seen.value);
 
-    const config = this.config();
     if (progress.phase !== "question" || progress.round !== round || !config) {
       return reply("closed", current);
     }
@@ -911,9 +925,17 @@ export class QuizEvent extends DurableObject<Env> {
     );
     let byParticipant = byQuestion.get(number);
     if (!byParticipant) byQuestion.set(number, (byParticipant = new Map()));
+    // 1チーム1回答の上書き。チームの回答が1件だけになるように、他の人の行を消す
+    for (const id of teammates) {
+      if (id === participantId || !byParticipant.has(id)) continue;
+      sql.exec(`DELETE FROM ${tables.answers} WHERE participant_id = ? AND question = ?`, id, number);
+      byParticipant.delete(id);
+    }
     byParticipant.set(participantId, sent!);
     this.saveProgress({ ...progress, lastAnswerAt: now });
     this.liveCounts.request();
+    // 受付後は参加者へ状態を配らないが、1チーム1回答では同じチームの人にチームの回答を見せる
+    if (teammates.length > 1) this.broadcastToPlayers(new Set(teammates));
     return reply("accepted", sent!);
   }
 
@@ -979,10 +1001,18 @@ export class QuizEvent extends DurableObject<Env> {
     return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
   }
 
-  private broadcast(roles: Role[] = ["player", "screen", "admin"]): void {
+  /** 指定した参加者の端末にだけ状態を送る */
+  private broadcastToPlayers(participantIds: Set<string>): void {
+    this.broadcast(["player"], (participantId) => participantIds.has(participantId ?? ""));
+  }
+
+  private broadcast(
+    roles: Role[] = ["player", "screen", "admin"],
+    only: (participantId: string | null) => boolean = () => true,
+  ): void {
     const targets = this.openSockets()
       .map((ws) => ({ ws, ...(ws.deserializeAttachment() as Attachment) }))
-      .filter(({ ready, role }) => ready && roles.includes(role));
+      .filter(({ ready, role, participantId }) => ready && roles.includes(role) && only(participantId));
     if (targets.length === 0) return;
 
     const snapshot = this.snapshot();

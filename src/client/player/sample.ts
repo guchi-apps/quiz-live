@@ -30,11 +30,13 @@ const base: PlayerState = {
   teamJoin: "url",
   screenQr: true,
   participantCount: 187,
+  sharedAnswer: false,
+  answerTargets: 187,
   question: null,
   reveal: null,
   ranking: null,
   tiebreak: null,
-  me: { nickname: "たろう", team, answer: null, tiebreak: null, standing: null },
+  me: { nickname: "たろう", team, answer: null, teamAnswer: null, tiebreak: null, standing: null },
   teams: [],
 };
 
