@@ -9,6 +9,7 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
+  nextCheck,
   posterPages,
   remaining,
   screenChoice,
@@ -167,6 +168,31 @@ describe("司会用画面の判定", () => {
     expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, sub: "第1問" });
     await run("adm-go", { type: "open" });
     expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
+  });
+
+  it("次の問題がカードに出ていなければ、開始の前に確認を挟む", async () => {
+    await setup("adm-check");
+    const current = () => adminState("adm-check");
+    // 第1問の前は、カードに第1問が出ている
+    expect(nextCheck(await current(), null)).toBeNull();
+    // 開始の操作が無い間は挟まない
+    await run("adm-check", { type: "open" });
+    expect(nextCheck(await current(), null)).toBeNull();
+    await run("adm-check", { type: "close" });
+    expect(nextCheck(await current(), null)).toBeNull();
+
+    await run("adm-check", { type: "reveal" });
+    const revealed = await current();
+    expect(nextCheck(revealed, null)).toBe(2);
+    expect(nextCheck(revealed, 2)).toBeNull();
+    // 他の問題を下見している間は、次の問題の確認に戻る
+    expect(nextCheck(revealed, 1)).toBe(2);
+
+    // ランキング・待機は、カードに次の問題が出ている
+    for (const type of ["ranking", "idle"] as const) {
+      await run("adm-check", { type });
+      expect(nextCheck(await current(), null)).toBeNull();
+    }
   });
 
   it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {

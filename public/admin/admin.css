@@ -18,6 +18,8 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: #9aa5cc; }
 /* 次の問題を開始（押すとすぐ回答の受付が始まり戻せない）だけ、他の大きなボタンと色を分ける */
 .btn.primary.go { background: #d9480f; border-color: #d9480f; color: #fff; box-shadow: 0 0 0 5px rgb(217 72 15 / 30%); }
 .btn.primary.go span::before { content: "▶ "; }
+/* 次の問題を確認（この画面にだけ出す）は、出題する朱色と取り違えないよう青にする */
+.btn.primary.check { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
 /* スクリーンの表示の3択。今映している方を白地と●で示す */
 .seg-label { margin: 0 0 6px; font-size: 0.8rem; color: #9aa5cc; font-weight: bold; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--well); border-radius: 11px; padding: 3px; gap: 2px; }

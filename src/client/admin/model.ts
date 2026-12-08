@@ -99,6 +99,16 @@ export function mainAction(state: AdminState): MainAction | null {
 }
 
 /**
+ * 大きなボタンを「次の問題を確認」にするときの、確認する問題の番号。今の操作のままなら`null`。
+ * 次の問題を開始する前に、その問題がこの画面のカードに出ていなければ確認を挟む
+ */
+export function nextCheck(state: AdminState, browsing: number | null): number | null {
+  const next = nextNumber(state);
+  if (!mainAction(state)?.go || (browsing ?? homeNumber(state)) === next) return null;
+  return next;
+}
+
+/**
  * 締め切り後のボタン。押すとまず選択肢ごとの人数が出るので、その名前にする
  * （同点決勝は数値の予想で、人数の画面が無い）
  */
