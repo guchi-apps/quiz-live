@@ -1,4 +1,7 @@
-/** スクリーン画面（プロジェクター用）の入り口。`/screen/?event=<大会ID>` */
+/**
+ * スクリーン画面（プロジェクター用）の入り口。`/screen/?event=<大会ID>`
+ * `preview=1`は司会画面の小窓で、接続中のスクリーンの数に含めない。
+ */
 import type { ScreenState } from "../../shared/protocol.js";
 import { connect } from "../common/connection.js";
 import { parseEventId } from "./logic.js";
@@ -14,6 +17,7 @@ if (eventId === null) {
   const connection = connect({
     eventId,
     role: "screen",
+    preview: new URLSearchParams(location.search).get("preview") === "1",
     baseUrl: location.origin,
     // 同じブラウザで参加者として返事待ちになった回答を、読み込んで送らないようにする
     storage: null,

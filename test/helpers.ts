@@ -112,8 +112,8 @@ export function countRows(eventId: string, table: "answers" | "answer_ids") {
 }
 
 /** WebSocketでつなぐ。届いたメッセージは順に取り出せる。 */
-export async function socket(eventId: string, role: Role) {
-  const response = await request(`/api/events/${eventId}/ws?role=${role}`, {
+export async function socket(eventId: string, role: Role, query = "") {
+  const response = await request(`/api/events/${eventId}/ws?role=${role}${query}`, {
     headers: { Upgrade: "websocket" },
   });
   expect(response.status).toBe(101);

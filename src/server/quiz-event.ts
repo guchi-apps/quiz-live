@@ -50,6 +50,8 @@ interface Attachment {
   ready: boolean;
   participantId: string | null;
   connectedAt: number;
+  /** 司会画面の小窓。状態は配るが、接続中のスクリーンには数えない */
+  preview?: boolean;
 }
 
 /** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
@@ -244,7 +246,8 @@ export class QuizEvent extends DurableObject<Env> {
   // ---- WebSocket ----
 
   override async fetch(request: Request): Promise<Response> {
-    const role = new URL(request.url).searchParams.get("role") ?? "player";
+    const params = new URL(request.url).searchParams;
+    const role = params.get("role") ?? "player";
     if (!isRole(role)) return new Response("invalid role", { status: 400 });
 
     if (role === "admin") this.closeStalePendingAdmins();
@@ -258,6 +261,7 @@ export class QuizEvent extends DurableObject<Env> {
       ready,
       participantId: null,
       connectedAt: Date.now(),
+      preview: role === "screen" && params.get("preview") === "1",
     } satisfies Attachment);
     if (ready) {
       this.sendState(server);
@@ -531,8 +535,8 @@ export class QuizEvent extends DurableObject<Env> {
     const data = this.data();
     const connections: Record<Role, number> = { player: 0, screen: 0, admin: 0 };
     for (const ws of this.openSockets()) {
-      const { role, ready } = ws.deserializeAttachment() as Attachment;
-      if (ready) connections[role] += 1;
+      const { role, ready, preview } = ws.deserializeAttachment() as Attachment;
+      if (ready && !preview) connections[role] += 1;
     }
 
     return {

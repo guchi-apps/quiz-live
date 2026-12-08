@@ -53,6 +53,7 @@
           <p id="note" class="hint"></p>
         </section>
 
+        <div class="control">
         <section class="card ops" aria-label="進行の操作">
           <h2>進行の操作</h2>
           <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
@@ -63,6 +64,12 @@
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から。</p>
         </section>
+
+        <details id="preview" class="card preview" open>
+          <summary>スクリーンの映像（プレビュー）</summary>
+          <div id="preview-frame" class="frame"></div>
+        </details>
+        </div>
 
         <section class="card rank">
           <div id="team-ranking" hidden>
