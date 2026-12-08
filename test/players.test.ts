@@ -73,23 +73,11 @@ describe("参加者の一覧のAPI", () => {
     expect(JSON.stringify(result)).not.toContain(first);
   });
 
+  // チーム戦の同点決勝はチームの順位を分け、個人の順位は分けないので、個人戦で確かめる
   it("発表済みの問題の回答だけを返し、順位は同点決勝まで反映する", async () => {
-    expect(
-      (
-        await upload(
-          "pl-ranked",
-          config({
-            mode: "team",
-            teams: [
-              { code: "red", name: "赤組", color: "#ff0000" },
-              { code: "blue", name: "青組", color: "#0000ff" },
-            ],
-          }),
-        )
-      ).status,
-    ).toBe(200);
-    const a = await join("pl-ranked", "はなこ", "red");
-    const b = await join("pl-ranked", "じろう", "blue");
+    expect((await upload("pl-ranked", config())).status).toBe(200);
+    const a = await join("pl-ranked", "はなこ");
+    const b = await join("pl-ranked", "じろう");
     await ask("pl-ranked", 1, [
       [a, 3],
       [b, 3],
@@ -100,9 +88,9 @@ describe("参加者の一覧のAPI", () => {
 
     const tied = await players("pl-ranked");
     expect(tied.questions.map((question) => [question.number, question.answer])).toEqual([[1, 3]]);
-    expect(tied.players.map(({ teamName, rank, choices }) => [teamName, rank, choices])).toEqual([
-      ["赤組", 1, [3]],
-      ["青組", 1, [3]],
+    expect(tied.players.map(({ nickname, rank, choices }) => [nickname, rank, choices])).toEqual([
+      ["はなこ", 1, [3]],
+      ["じろう", 1, [3]],
     ]);
 
     await run("pl-ranked", { type: "reveal" }, { type: "openTiebreak" });

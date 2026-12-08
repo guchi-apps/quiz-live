@@ -140,7 +140,8 @@ export function tiePanel(state: AdminState): TiePanel | null {
   const urgent = state.ranking.final;
   return {
     urgent,
-    title: urgent ? "同点決勝が必要です" : "いまの同点",
+    // チーム戦はチームの同点だけを分ける（個人の順位の同点は分けない）
+    title: `${urgent ? "同点決勝が必要です" : "いまの同点"}${state.mode === "team" ? "（チーム）" : ""}`,
     note:
       state.tiebreakQuestions.length === 0
         ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"

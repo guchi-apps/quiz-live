@@ -140,6 +140,7 @@
       #guess-error:empty { display: none; }
       #guess-error { color: var(--ng); font-weight: bold; }
       #tb-value { color: var(--accent); font-size: 3rem; font-weight: 900; }
+      #tb-by:empty { display: none; }
       #tb-status { margin-top: 16px; color: var(--sub); font-size: 1.0625rem; font-weight: 800; }
       #tb-status.sending, #tb-status.late { color: var(--warn); }
       #tb-status.sent { color: var(--ok); }
@@ -244,11 +245,12 @@
             <b id="guess-unit"></b>
           </div>
           <p id="guess-error" role="alert"></p>
-          <button class="primary" type="submit">この数値で回答する</button>
+          <button id="guess-submit" class="primary" type="submit">この数値で回答する</button>
         </form>
         <div id="tb-mine">
-          <p class="sub">あなたの予想</p>
+          <p id="tb-mine-label" class="sub">あなたの予想</p>
           <p id="tb-value"></p>
+          <p id="tb-by" class="sub"></p>
         </div>
         <p id="tb-status" role="status"></p>
         <p id="tb-spectator"></p>
