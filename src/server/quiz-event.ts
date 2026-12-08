@@ -276,7 +276,7 @@ export class QuizEvent extends DurableObject<Env> {
       return fail("参加者の所属が新しいチーム設定と合いません。全体をリセットしてから、設定を変えてください");
     }
 
-    this.ctx.storage.kv.put("config", parsed.config);
+    this.ctx.storage.kv.put("config", storedConfig(parsed.config));
     this.ctx.storage.kv.delete("ended");
     this.saveProgress({ ...INITIAL_PROGRESS, round: progress.round });
     this.broadcast();
@@ -868,4 +868,17 @@ export class QuizEvent extends DurableObject<Env> {
       // 切れたソケット。端末側が接続し直して状態を受け取る
     }
   }
+}
+
+/**
+ * 保存する形。後から足した項目は、初期値なら書かない（読むときに`config()`が補う）。
+ * 前の版へ戻したときに、知らない項目で入力ページの保存が断られる大会を、新しい設定を選んだ大会だけにする
+ */
+function storedConfig(config: EventConfig): Partial<EventConfig> {
+  const { teamJoin, screenQr, ...rest } = config;
+  return {
+    ...rest,
+    ...(teamJoin === "url" ? {} : { teamJoin }),
+    ...(screenQr ? {} : { screenQr }),
+  };
 }

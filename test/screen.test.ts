@@ -122,18 +122,20 @@ describe("待機画面の参加方法", () => {
 
     const screen = await state<ScreenState>("screen-select", "screen");
     expect(screen).toMatchObject({ teamJoin: "select", screenQr: false, teamCounts: [1, 2] });
+    await runInDurableObject(stubOf("screen-select"), (_, ctx) => {
+      expect(ctx.storage.kv.get<EventConfig>("config")).toMatchObject({ teamJoin: "select", screenQr: false });
+    });
 
     await run("screen-select", { type: "open" });
     expect((await state<ScreenState>("screen-select", "screen")).teamCounts).toEqual([]);
   });
 
-  it("項目が無い保存済みの設定は、チームごとのQRコードを出す", async () => {
-    await setup("screen-old", { mode: "team", teams });
+  it("初期値の項目は保存せず、読むときにチームごとのQRコードを出す形で補う", async () => {
+    await setup("screen-old", { mode: "team", teams, teamJoin: "url", screenQr: true });
+    // 前の版へ戻しても、知らない項目で入力ページの保存が断られないように
     await runInDurableObject(stubOf("screen-old"), (_, ctx) => {
-      const saved: Partial<EventConfig> = ctx.storage.kv.get<EventConfig>("config")!;
-      delete saved.teamJoin;
-      delete saved.screenQr;
-      ctx.storage.kv.put("config", saved);
+      const saved = ctx.storage.kv.get<EventConfig>("config")!;
+      expect("teamJoin" in saved || "screenQr" in saved).toBe(false);
     });
     expect(await state<ScreenState>("screen-old", "screen")).toMatchObject({
       teamJoin: "url",
