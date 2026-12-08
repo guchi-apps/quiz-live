@@ -730,8 +730,8 @@ const HELPS: Record<string, string[]> = {
     "「できる」にすると、締め切りまで何度でも押し直せて、最後に押したものが回答になります。「できない」は最初に押したものだけが有効です。",
   ],
   revealHighlight: [
-    "自動：正解発表を押すと選択肢ごとの人数の棒グラフが伸び、下の秒数の後に正解が光ります。",
-    "司会の操作：棒グラフが出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
+    "自動：正解発表を押すと選択肢ごとの人数が出て、下の秒数の後に正解が光ります。",
+    "司会の操作：人数が出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
   ],
   rankingSize: [
     "スクリーンと参加者のスマホのランキングに出す人数です。チーム戦のチームの順位は、この人数にかかわらず全チームを出します。",
@@ -835,7 +835,7 @@ function progressSection() {
   rank.disabled = noTiebreak;
 
   const group = (heading: string, ...children: Node[]) => node("div", "group", node("h3", "", heading), ...children);
-  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（棒グラフが伸びた後）", delay, "秒");
+  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（人数が出た後）", delay, "秒");
   delayField.classList.add("sub-field");
   delayField.classList.toggle("off", manual);
   const rankField = unitField("tiebreak.upToRank", "tiebreakRank", "対象にする順位", rank, "位まで");
