@@ -3,6 +3,7 @@ import {
   adminPageUrl,
   adminStore,
   confirmationFor,
+  isAvailable,
   liveAlert,
   mainAction,
   posterPages,
@@ -152,6 +153,17 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBe("最終ランキングを出す");
     await run("adm-flow", { type: "ranking" });
     expect(await label()).toBeNull();
+  });
+
+  it("司会の操作で強調する大会は、正解発表の後に「正解を出す」を押す", async () => {
+    await setup("adm-manual", { revealHighlight: "manual" });
+    const label = async () => mainAction(await adminState("adm-manual"))?.label ?? null;
+    await run("adm-manual", { type: "open" }, { type: "close" }, { type: "reveal" });
+    expect(await label()).toBe("正解を出す");
+    expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(true);
+    await run("adm-manual", { type: "highlight" });
+    expect(await label()).toBe("次の問題を出す");
+    expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(false);
   });
 
   it("取り返しのつかない操作だけ確認する", async () => {

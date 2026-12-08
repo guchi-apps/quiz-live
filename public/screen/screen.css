@@ -83,6 +83,16 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .track { flex: 1; height: 24px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .track i { display: block; height: 100%; background: var(--gold); transition: width 0.4s; }
 
+/* 画像の選択肢: 横4：縦3の固定の枠を横1列に並べる */
+.picture { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: #fff; overflow: hidden; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.picture.none { background: rgb(0 0 0 / 15%); }
+.choices.pictures { display: flex; justify-content: center; }
+.pictures .choice { flex-direction: column; align-items: stretch; gap: 8px; width: 426px; height: auto; padding: 12px; }
+.caption { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0 8px; }
+.pictures .choice .symbol { width: auto; font-size: 72px; }
+.pictures .choice-text { height: 100px; font-size: 44px; }
+
 /* 正解発表: ① grow で棒が伸びる → ② answered で正解を強調する */
 .result { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .result-top { flex: none; display: flex; align-items: center; gap: 40px; height: 210px; }
@@ -104,6 +114,16 @@ body { background: #05060c; color: #fff; overflow: hidden; font-family: system-u
 .label-text { flex: 1; height: 100px; font-size: 40px; font-weight: 900; line-height: 1.25; }
 .note { flex: none; height: 130px; margin-top: 24px; background: var(--panel); border-radius: 20px; padding: 8px 36px; font-size: 42px; visibility: hidden; }
 .note.empty { background: none; }
+/* 画像の分だけ、問題文と解説の枠を詰めて棒グラフの高さを残す */
+.result.pictures .result-top { height: 170px; }
+.result.pictures .rate b { font-size: 112px; }
+.result.pictures .people b { font-size: 72px; }
+.result.pictures .label { flex-direction: column; gap: 4px; height: auto; padding: 10px; }
+.result.pictures .label .picture { width: 280px; max-width: 100%; }
+.result.pictures .label .caption { align-self: stretch; }
+.result.pictures .label .symbol { font-size: 52px; }
+.result.pictures .label-text { height: 60px; font-size: 36px; }
+.result.pictures .note { height: 100px; font-size: 36px; }
 .answered .rate, .answered .note { visibility: visible; }
 .answered .column:not(.right) { opacity: 0.28; }
 .answered .column.right { outline: 12px dotted var(--gold); outline-offset: 14px; border-radius: 12px; animation: blink 0.5s steps(1) 6; }

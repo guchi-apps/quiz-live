@@ -25,6 +25,8 @@ export interface QuestionView {
   total: number;
   text: string;
   choices: string[];
+  /** 選択肢の画像ID（`choices`と同じ並び）。画像の無い問題には付かない */
+  images?: (string | null)[];
   points: number;
   seconds: number;
   /** 締め切りまで回答を変更できるか */
@@ -39,8 +41,11 @@ export interface RevealView {
   answer: number;
   note: string | null;
   counts: number[];
-  /** 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない */
-  highlightInMs: number;
+  /**
+   * 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない。
+   * `null`は司会の操作（`highlight`）待ち（設定の`revealHighlight`が`manual`）
+   */
+  highlightInMs: number | null;
 }
 
 /** 正解発表で棒グラフが伸びきるまでの時間。このあと`revealDelaySeconds`の間を置く */
@@ -69,8 +74,8 @@ export interface TiebreakView {
 
 export interface TiebreakResult {
   answer: number;
-  /** 正解と順位を見せるまでの残り。`RevealView.highlightInMs`と同じ扱い */
-  highlightInMs: number;
+  /** 正解と順位を見せるまでの残り。`RevealView.highlightInMs`と同じ扱い（`null`は司会の操作待ち） */
+  highlightInMs: number | null;
   /** 出題前の同点の組ごと。`rank`はその組が並んでいた順位 */
   groups: {
     rank: number;
@@ -169,6 +174,7 @@ export interface AdminQuestion {
   number: number;
   text: string;
   choices: string[];
+  images?: (string | null)[];
   answer: number;
   points: number;
   seconds: number;
@@ -275,6 +281,37 @@ export const CLOSE_NOT_FOUND = 4404;
 /** `POST /api/events`（管理キーが必要）の応答。大会IDはサーバーが決める */
 export type CreateEventResult = { ok: true; eventId: string } | { ok: false; error: string };
 
+/**
+ * 大会の台帳に残す、大会ごとの要約。値は最後に司会が操作した時点のもの。
+ * 設定が無い間は`title`が`null`。データを削除した大会は、台帳が削除前の大会名・人数を残す
+ */
+export interface EventSummaryData {
+  /** 作成した時刻。この項目より前に作った大会は`null` */
+  createdAt: number | null;
+  title: string | null;
+  mode: "individual" | "team" | null;
+  /** 通常の問題の数（設定が無ければ0） */
+  questions: number;
+  /** 出題済みの通常の問題の数 */
+  asked: number;
+  participants: number;
+  phase: Phase;
+  ended: boolean;
+}
+
+/** `GET /api/events`（管理キーのみ）の1件 */
+export interface EventSummary extends EventSummaryData {
+  eventId: string;
+  /** 最後に司会が操作した時刻 */
+  updatedAt: number;
+}
+
+/** `GET /api/events`（管理キーのみ）。作成の新しい順 */
+export interface EventListResult {
+  ok: true;
+  events: EventSummary[];
+}
+
 /** `GET /api/events/<大会ID>/config`（司会のキーが必要。正解を含む） */
 export interface ConfigResponse {
   ok: true;
@@ -292,6 +329,8 @@ export type AdminCommand =
   | { type: "openTiebreak"; number?: number }
   | { type: "close" }
   | { type: "reveal" }
+  /** 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中） */
+  | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
   | { type: "resetAnswers" }
@@ -302,9 +341,15 @@ export type ExportKind = "ranking" | "teams" | "answers";
 
 /** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
 export interface AccessKeyRequest {
-  /** 空白を除く半角の英数字・記号で8〜64文字 */
+  /** 空白を除く半角の英数字・記号で4〜64文字 */
   accessKey: string;
 }
+
+/** 画像1枚の上限。画面はこれより小さく縮小してから送る */
+export const MAX_IMAGE_BYTES = 200 * 1024;
+
+/** `POST /api/events/<大会ID>/images`（司会のキーが必要。本文はJPEG）の応答 */
+export type ImageUploadResult = { ok: true; id: string } | { ok: false; error: string };
 
 /** 管理APIの応答。失敗は`error`に画面へ出せる日本語が入る */
 export type ApiResult = { ok: true } | { ok: false; error: string; details?: string[] };

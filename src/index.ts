@@ -12,11 +12,20 @@ import {
 import { normalizeNickname, normalizeRecoveryCode, type JoinResponse } from "./server/participants";
 import { identityCookie } from "./shared/identity";
 import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
-import type { ApiResult, CreateEventResult } from "./shared/protocol";
+import { REGISTRY_NAME } from "./server/event-registry";
+import {
+  MAX_IMAGE_BYTES,
+  type ApiResult,
+  type CreateEventResult,
+  type EventListResult,
+} from "./shared/protocol";
 
+export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|data|access-key|images)$/;
+/** 保存した画像1枚の場所 */
+const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
 /** 受け付ける本文の上限（大会の設定が最も大きい） */
 const MAX_BODY_BYTES = 512 * 1024;
@@ -60,13 +69,57 @@ const notFound = () => failure(404, NOT_FOUND_MESSAGE);
 const eventOf = (env: Env, eventId: string) =>
   env.QUIZ_EVENT.getByName(eventId, { locationHint: "apac" });
 
-/** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
-async function createEvent(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST") return failure(405, "method not allowed");
+const registryOf = (env: Env) =>
+  env.EVENT_REGISTRY.getByName(REGISTRY_NAME, { locationHint: "apac" });
+
+/**
+ * 大会の台帳へ、その大会の今の要約を書く。司会の操作の後に呼ぶ。
+ * 台帳は一覧を見るためだけのものなので、失敗しても操作そのものは失敗させない。
+ */
+async function syncRegistry(env: Env, eventId: string): Promise<void> {
+  try {
+    const summary = await eventOf(env, eventId).summary();
+    if (summary) await registryOf(env).record(eventId, summary);
+  } catch (error) {
+    console.error("大会の台帳を更新できませんでした", eventId, error);
+  }
+}
+
+/**
+ * 選択肢の画像。`<img>`から読むのでキーは求めず、推測できないIDで守る。
+ * 同じIDの中身は変わらないので、端末に長く残して取り直さない。
+ */
+async function imageResponse(env: Env, eventId: string, imageId: string): Promise<Response> {
+  const data = await eventOf(env, eventId).getImage(imageId);
+  if (!data) return failure(404, "画像がありません");
+  return new Response(data, {
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+/** `/api/events`。POSTは大会の作成、GETは大会の一覧。どちらも管理キーだけ */
+async function handleEvents(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST" && request.method !== "GET") {
+    return failure(405, "method not allowed");
+  }
   if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+  if (request.method === "GET") {
+    const events = await registryOf(env).list();
+    return json({ ok: true, events } satisfies EventListResult);
+  }
+  return createEvent(env);
+}
+
+/** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
+async function createEvent(env: Env): Promise<Response> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const eventId = newEventId();
     if (await eventOf(env, eventId).create()) {
+      await syncRegistry(env, eventId);
       return json({ ok: true, eventId } satisfies CreateEventResult, 201);
     }
   }
@@ -141,7 +194,10 @@ async function handleEvent(
       const auth = await authorize(request, env, eventId);
       if (auth instanceof Response) return auth;
       const result = await event().getConfig();
-      return result ? json(result) : notFound();
+      if (!result) return notFound();
+      // この機能より前に作った大会も、入力ページを開いたときに台帳へ載せる
+      await syncRegistry(env, eventId);
+      return json(result);
     }
 
     case "PUT config": {
@@ -151,7 +207,19 @@ async function handleEvent(
       if (body === undefined) return failure(400, "JSONとして読めません");
       const result = await event().uploadConfig(body);
       if (!result) return notFound();
+      if (result.ok) await syncRegistry(env, eventId);
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
+    }
+
+    case "POST images": {
+      const auth = await authorize(request, env, eventId);
+      if (auth instanceof Response) return auth;
+      if (Number(request.headers.get("Content-Length")) > MAX_IMAGE_BYTES) {
+        return failure(413, "画像が大きすぎます");
+      }
+      const result = await event().addImage(await request.arrayBuffer());
+      if (!result) return notFound();
+      return json(result, result.ok ? 201 : 400);
     }
 
     case "POST commands": {
@@ -161,6 +229,7 @@ async function handleEvent(
       if (!command) return failure(400, "操作の形が正しくありません");
       const result = await event().command(command);
       if (!result) return notFound();
+      if (result.ok) await syncRegistry(env, eventId);
       return json(result, result.ok ? 200 : 409);
     }
 
@@ -185,7 +254,9 @@ async function handleEvent(
       const auth = await authorize(request, env, eventId);
       if (auth instanceof Response) return auth;
       const result = await event().deleteData();
-      return result ? json(result) : notFound();
+      if (!result) return notFound();
+      await syncRegistry(env, eventId);
+      return json(result);
     }
 
     // 決める・変えるのは作成者（管理キー）だけ。手伝う人が締め出せないようにする
@@ -194,9 +265,11 @@ async function handleEvent(
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const key = body?.accessKey;
       if (!isValidAccessKey(key)) {
-        return failure(400, "アクセスキーは半角の英数字・記号で8〜64文字にしてください");
+        return failure(400, "アクセスキーは半角の英数字・記号で4〜64文字にしてください");
       }
-      return (await event().setAccessKey(key)) ? json({ ok: true }) : notFound();
+      if (!(await event().setAccessKey(key))) return notFound();
+      await syncRegistry(env, eventId);
+      return json({ ok: true });
     }
 
     case "POST participants": {
@@ -235,7 +308,14 @@ export default {
       return json({ version: packageJson.version, sha });
     }
 
-    if (pathname === "/api/events") return createEvent(request, env);
+    if (pathname === "/api/events") return handleEvents(request, env);
+
+    const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
+    if (imageEventId !== undefined && imageId !== undefined) {
+      if (!isValidEventId(imageEventId)) return failure(400, "invalid event id");
+      if (request.method !== "GET") return failure(405, "method not allowed");
+      return imageResponse(env, imageEventId, imageId);
+    }
 
     const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
     if (eventId !== undefined && action !== undefined) {

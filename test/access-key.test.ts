@@ -60,9 +60,11 @@ describe("アクセスキー", () => {
 
   it("短いキーと半角でないキーは断る。無い大会には決められない", async () => {
     await create("ak-format");
-    for (const bad of ["short", "a".repeat(65), "with space 1", "あいうえおかきく", 12345678]) {
+    for (const bad of ["abc", "a".repeat(65), "with space 1", "あいうえおかきく", 12345678]) {
       expect((await setKey("ak-format", bad)).status).toBe(400);
     }
+    expect((await setKey("ak-format", "test")).status).toBe(200);
+    expect((await open("ak-format", "test")).status).toBe(200);
     expect((await setKey("ak-missing", KEY)).status).toBe(404);
     expect((await open("ak-missing", KEY)).status).toBe(404);
   });
@@ -159,5 +161,30 @@ describe("アクセスキー", () => {
     store.forgetKeys();
     expect(store.keyFor("f")).toBeNull();
     expect(store.hasSavedKey()).toBe(false);
+  });
+
+  it("最後に開いた大会は、キーが残っている間だけ戻り先になる", () => {
+    const store = adminStore(null);
+    expect(store.lastOpened()).toBeNull();
+
+    store.saveKeyFor("a", "pass-a");
+    store.setLastOpened("a");
+    expect(store.lastOpened()).toBe("a");
+
+    // 大会を切り替えると戻らない
+    store.clearLastOpened();
+    expect(store.lastOpened()).toBeNull();
+
+    // キーが通らなかった大会には戻らない
+    store.setLastOpened("a");
+    store.rejectKeyFor("a");
+    expect(store.lastOpened()).toBeNull();
+
+    // 管理キーで開ける大会は戻れる。保存したキーを消すと戻らない
+    store.saveKey("admin");
+    store.setLastOpened("b");
+    expect(store.lastOpened()).toBe("b");
+    store.forgetKeys();
+    expect(store.lastOpened()).toBeNull();
   });
 });

@@ -98,6 +98,10 @@ main { display: grid; gap: 14px; padding: 14px; align-items: start; grid-templat
 .correct .bar { outline: 2px solid #7be0ab; }
 .correct .bar b { color: #7be0ab; margin-left: 8px; }
 .count { text-align: right; font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.choices.pictures li { grid-template-columns: 30px 48px minmax(0, 1fr) 64px; }
+/* 画像の枠は横4：縦3。切り取らずに全体を出す */
+.picture { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 6px; overflow: hidden; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 td, th { padding: 5px; border-bottom: 1px solid #2b3760; text-align: left; vertical-align: middle; }
@@ -243,6 +247,62 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor summary { cursor: pointer; font-weight: bold; color: #9aa5cc; font-size: 0.85rem; }
 .editor details[open] summary { margin-bottom: 10px; }
 
+/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
+.progress summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; list-style: none; color: inherit; font-size: inherit; font-weight: normal; }
+.progress summary::-webkit-details-marker { display: none; }
+.progress summary::before { content: "▶"; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #46548a; border-radius: 8px; font-size: 0.75rem; color: #c3cbe8; }
+.progress details[open] summary::before { content: "▼"; }
+.progress summary h2 { margin: 0; }
+.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.8rem; color: #c3cbe8; }
+.progress summary .chips span { background: #0e1630; border: 1px solid #2b3760; border-radius: 999px; padding: 1px 9px; }
+.progress summary:focus-visible { outline: 2px solid #ffd23f; outline-offset: 4px; border-radius: 6px; }
+.progress-body { border-top: 1px solid #2b3760; padding-top: 12px; }
+.progress .group + .group { border-top: 1px solid #2b3760; padding-top: 12px; }
+.progress .group h3 { margin: 0 0 8px; font-size: 0.8rem; color: #ffd23f; letter-spacing: 0.05em; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.editor .lab { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #c3cbe8; margin-bottom: 4px; padding: 0; }
+.editor .lab label { display: inline; }
+.unit { display: flex; align-items: center; gap: 6px; }
+.unit input { width: 96px; }
+.unit span { color: #c3cbe8; }
+.sub-field { margin-left: 14px !important; padding-left: 12px !important; border-left: 2px solid #2b3760 !important; }
+.sub-field.off { opacity: 0.45; }
+.help { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #6b7bb5; background: none; color: #c3cbe8; font: bold 0.8rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
+.help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.help:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.explain { background: #0e1630; border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: #dbe2f7; }
+.explain p { margin: 0 0 4px; }
+.explain p:last-child { margin: 0; }
+
+/* チームの戦い方 */
+.options { display: grid; gap: 8px; }
+.option { position: relative; display: block; cursor: pointer; }
+.option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.option > span { display: block; border: 1px solid #46548a; border-radius: 10px; padding: 10px 12px 10px 40px; position: relative; }
+.option > span::before { content: ""; position: absolute; left: 12px; top: 12px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6b7bb5; box-sizing: border-box; }
+.option input:checked + span { border-color: #2563eb; background: #1b2a5a; }
+.option input:checked + span::before { border: 5px solid #2563eb; background: #fff; }
+.option input:focus-visible + span { outline: 2px solid #ffd23f; outline-offset: 2px; }
+.option b { display: block; }
+.option small { color: #9aa5cc; }
+.team-scoring { margin-top: 12px !important; }
+
+/* 選択肢の画像の欄 */
+.choice-row.bad .choice-input > input { border: 2px solid #ff7a7f; }
+.choice-row .mark { flex: none; }
+.slot { flex: none; width: 104px; }
+.slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 2px dashed #6b73a8; border-radius: 8px; font-size: 0.8rem; color: #9ec1ff; }
+.choice-input { flex: 1; min-width: 0; }
+.choice-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+.image-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.image-actions:empty { display: none; }
+/* ファイル選択は見えなくして、ラベルを押して開く（キーボードでも選べるように要素は残す） */
+.editor label.file { position: relative; cursor: pointer; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
+.file.mini { display: inline-grid; align-content: center; }
+.file:focus-within { outline: 2px solid #ffd23f; outline-offset: 1px; }
+.image-hint { margin-top: 8px; }
+
 .banner { border-radius: 10px; padding: 10px 14px; border: 1px solid #f5b82e; background: #33290f; overflow-wrap: anywhere; }
 .banner.failed { border-color: #ff7a7f; background: #3a1c2c; }
 .banner ul { margin: 4px 0 0; padding-left: 20px; }
@@ -264,6 +324,45 @@ header:has(+ .menu) { border-bottom: 0; }
   .editor { padding: 10px; }
   .card { padding: 12px; }
   .save-bar { padding-left: 12px; padding-right: 12px; }
-  .choice-row { gap: 6px; }
+  .choice-row { display: grid; grid-template-columns: 30px 96px minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
+  .slot { width: 96px; }
+  .choice-acts { grid-column: 2 / -1; justify-content: flex-end; }
   .correct-toggle span { min-width: 56px; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+
+/* ---- 大会の一覧（/admin/events。管理キーのみ） ---- */
+.events-wrap { display: grid; gap: 14px; padding: 14px; max-width: 1180px; margin: 0 auto; }
+.event-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.event-count { display: block; text-align: left; background: #0e1630; border: 2px solid transparent; border-radius: 10px; padding: 8px 12px; color: inherit; font: inherit; cursor: pointer; }
+.event-count[aria-pressed="true"] { border-color: #ffd23f; }
+.event-count small { display: block; color: #9aa5cc; font-size: 0.75rem; }
+.event-count strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.event-count strong span { font-size: 0.9rem; font-weight: normal; color: #9aa5cc; margin-left: 4px; }
+.event-count.live strong { color: #ffd23f; }
+.events-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.events-tools h2 { margin: 0; }
+.events-tools input { flex: 1; min-width: 160px; max-width: 280px; padding: 8px 10px; font-size: 0.9rem; }
+.events-page header .mini { text-decoration: none; color: #eef1fa; }
+.events-table td { padding: 7px 6px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.event-id { font-family: ui-monospace, Menlo, Consolas, monospace; color: #ffd23f; letter-spacing: 0.06em; }
+.events-page .tag { font-size: 0.78rem; border-radius: 6px; padding: 2px 9px; white-space: nowrap; }
+.tag.event-live { background: #f5b82e; color: #241a00; }
+.tag.event-ready { background: #2fae6d; }
+.tag.event-setup { background: #2563eb; }
+.tag.event-done { background: #46548a; }
+.tag.event-ended { background: transparent; border: 1px solid #46548a; color: #9aa5cc; }
+.events-table tr.dim td, .events-list li.dim .event-title { color: #7d88ad; }
+.events-list { list-style: none; margin: 0; padding: 0; }
+.events-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 2px; border-bottom: 1px solid #2b3760; }
+.events-list .event-title { font-weight: bold; overflow-wrap: anywhere; }
+.events-list small { grid-column: 1; color: #9aa5cc; font-size: 0.8rem; }
+.events-list .mini { grid-column: 2; grid-row: 1 / span 3; align-self: center; text-decoration: none; color: #eef1fa; }
+@media (max-width: 700px) {
+  .events-wrap { padding: 10px; gap: 10px; }
+  .event-counts { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .event-count strong { font-size: 1.5rem; }
+  .events-tools input { max-width: none; flex-basis: 100%; }
+  .events-list.narrow-only { display: block; }
 }

@@ -9,6 +9,8 @@ import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
 export type TeamScoring = "average" | "sum";
+/** 正解の強調。`manual`は司会の操作（`highlight`）を待つ */
+export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
 export type TeamJoin = "url" | "select";
 export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
@@ -22,14 +24,19 @@ export interface Team {
 
 export interface Question {
   q: string;
-  /** 2〜4個 */
+  /** 2〜4個。画像のある選択肢は空文字にできる */
   choices: string[];
+  /** 選択肢の画像ID（`choices`と同じ並び）。画像が1枚も無い問題には、項目自体を付けない */
+  images?: (string | null)[];
   /** 正解の番号（1始まり） */
   answer: number;
   points: number;
   seconds: number;
   note: string | null;
 }
+
+/** 画像ID。大会に保存した画像を指し、サーバーが乱数で決める */
+export const IMAGE_ID = /^[0-9a-f]{32}$/;
 
 export interface TiebreakQuestion {
   q: string;
@@ -56,6 +63,11 @@ export interface EventConfig {
   rankingSize: number;
   /** 正解発表で、棒グラフが伸びてから正解を強調するまでの間 */
   revealDelaySeconds: number;
+  /**
+   * `manual`のときだけ持つ（省略は`auto`）。前の版へ戻しても、自動の大会の設定は
+   * 前の版の入力ページから保存し直せるように（知らない項目は断られる）
+   */
+  revealHighlight?: "manual";
   tiebreak: Tiebreak;
   questions: Question[];
   tiebreakQuestions: TiebreakQuestion[];
@@ -153,6 +165,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "allowChange",
     "rankingSize",
     "revealDelaySeconds",
+    "revealHighlight",
     "tiebreak",
     "questions",
     "tiebreakQuestions",
@@ -209,13 +222,29 @@ export function parseConfig(input: unknown): ConfigResult {
     list(input.questions, "questions", 1, 200),
     "questions",
     (question, path): Question => {
-      knownKeys(question, `${path}.`, ["q", "choices", "answer", "points", "seconds", "note"]);
-      const choices = list(question.choices, `${path}.choices`, 2, 4).map((choice, index) =>
-        text(choice, `${path}.choices[${index + 1}]`, 100),
+      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note"]);
+      const values = list(question.choices, `${path}.choices`, 2, 4);
+      const given = question.images;
+      if (given !== undefined && (!Array.isArray(given) || given.length !== values.length)) {
+        errors.push(`${path}.images: 選択肢と同じ数の配列にしてください`);
+      }
+      const images = values.map((_, index) => {
+        const image: unknown = Array.isArray(given) ? given[index] : null;
+        if (image === null || image === undefined) return null;
+        if (typeof image === "string" && IMAGE_ID.test(image)) return image;
+        errors.push(`${path}.images[${index + 1}]: 画像IDが正しくありません`);
+        return null;
+      });
+      const choices = values.map((choice, index) =>
+        // 画像のある選択肢は、文字が無くてもよい
+        images[index] && typeof choice === "string" && choice.trim() === ""
+          ? ""
+          : text(choice, `${path}.choices[${index + 1}]`, 100),
       );
       return {
         q: text(question.q, `${path}.q`, 500),
         choices,
+        ...(images.some(Boolean) ? { images } : {}),
         answer: integer(question.answer, `${path}.answer`, 1, choices.length || 4),
         points: integer(question.points, `${path}.points`, 1, 100, 1),
         seconds: integer(question.seconds, `${path}.seconds`, 1, 600, defaultSeconds),
@@ -253,6 +282,9 @@ export function parseConfig(input: unknown): ConfigResult {
     allowChange: input.allowChange === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
     revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
+    ...(oneOf<RevealHighlight>(input.revealHighlight, "revealHighlight", ["auto", "manual"]) === "manual"
+      ? { revealHighlight: "manual" as const }
+      : {}),
     tiebreak,
     questions,
     tiebreakQuestions,

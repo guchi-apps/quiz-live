@@ -16,14 +16,24 @@
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "QUIZ_EVENT", "class_name": "QuizEvent" }]
+    "bindings": [
+      { "name": "QUIZ_EVENT", "class_name": "QuizEvent" },
+      // 作成した大会の台帳（大会の一覧画面が読む）。サーバー全体で1つ
+      { "name": "EVENT_REGISTRY", "class_name": "EventRegistry" }
+    ]
   },
   // 無料プランで使えるのはSQLite版のDurable Objectsだけ。適用済みのタグは書き換えず、追記する
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuizEvent"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["QuizEvent"] },
+    { "tag": "v2", "new_sqlite_classes": ["EventRegistry"] }
+  ],
   // PRごとのプレビュー（wrangler preview）。本番の設定は引き継がれないためbindingを書き直す
   "previews": {
     "durable_objects": {
-      "bindings": [{ "name": "QUIZ_EVENT", "class_name": "QuizEvent" }]
+      "bindings": [
+        { "name": "QUIZ_EVENT", "class_name": "QuizEvent" },
+        { "name": "EVENT_REGISTRY", "class_name": "EventRegistry" }
+      ]
     }
   }
 }

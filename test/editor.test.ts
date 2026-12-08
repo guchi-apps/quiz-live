@@ -79,6 +79,32 @@ describe("入力ページの下書き", () => {
     expect(errors.find(({ path }) => path === "questions[1].answer")?.message).toBe("正解を選んでください");
   });
 
+  it("誤りは画面の順（基本・進行の設定・チーム・問題）に並べる", () => {
+    const errors = fieldErrors([
+      "questions[1].q: 1〜500文字の文字列にしてください",
+      "teams: 2〜50件の配列にしてください",
+      "graceSeconds: 0〜120の整数にしてください",
+      "title: 1〜100文字の文字列にしてください",
+    ]);
+    expect(errors.map(({ label }) => label)).toEqual(["大会名", "締め切りの猶予時間", "チーム", "第1問の問題文"]);
+  });
+
+  it("正解の強調は下書きと行き来でき、前の版の下書きは自動にする", () => {
+    const draft = { ...emptyDraft(), revealHighlight: "manual" as const };
+    expect(toInput(draft).revealHighlight).toBe("manual");
+    expect(JSON.stringify(toInput(emptyDraft()))).not.toContain("revealHighlight");
+    const storage = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    };
+    const old: Record<string, unknown> = { ...emptyDraft() };
+    delete old.revealHighlight;
+    store.setItem("quiz-live:draft:abc", JSON.stringify({ base: "null", draft: old }));
+    expect(readDraft(store, "abc")?.draft.revealHighlight).toBe("auto");
+  });
+
   it("チームコードは形式に合い、重ならない。個人戦ではチームを送らない", () => {
     const first = newTeam([]);
     const second = newTeam([first]);

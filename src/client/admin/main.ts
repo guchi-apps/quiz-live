@@ -10,9 +10,11 @@ import type {
 } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
+import { imageUrl, picture } from "../common/picture.js";
 import {
   adminPageUrl,
   adminStore,
+  awaitingHighlight,
   confirmationFor,
   isAvailable,
   liveAlert,
@@ -72,6 +74,18 @@ let lockedUntil = 0;
 let shownList = "";
 let shownRanking = "";
 let shownTie = "";
+
+/** 画面を描き直すたびに画像がちらつかないように、作った枠を使い回す */
+const thumbnails = new Map<string, HTMLElement>();
+
+function thumbnail(imageId: string, index: number) {
+  const url = imageUrl(eventId, imageId);
+  // 同じ画像を2つの選択肢に使う設定でも、枠は別にする
+  const key = `${index}:${url}`;
+  let box = thumbnails.get(key);
+  if (!box) thumbnails.set(key, (box = picture(url, "選択肢の画像")));
+  return box;
+}
 
 /** 今出ている問題（通常の問題か同点決勝） */
 const asking = (of: AdminState | null) => of?.question ?? of?.tiebreak ?? null;
@@ -296,9 +310,9 @@ function renderLive(current: AdminState) {
   const upcoming =
     !question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null;
   const shown = question
-    ? { text: question.text, choices: question.choices }
+    ? { text: question.text, choices: question.choices, images: question.images }
     : upcoming
-      ? { text: upcoming.text, choices: upcoming.choices }
+      ? { text: upcoming.text, choices: upcoming.choices, images: upcoming.images }
       : null;
 
   const tag = element("phase");
@@ -338,8 +352,9 @@ function renderLive(current: AdminState) {
 
   const list = element("choices");
   list.replaceChildren();
+  list.classList.toggle("pictures", !!shown?.images);
   if (shown) {
-    const { symbols, marksOnly } = choiceSymbols(shown.choices);
+    const { symbols, marksOnly } = choiceSymbols(shown.choices, shown.images);
     const answer = question ? current.current?.answer : upcoming?.answer;
     const counts = question ? (current.current?.counts ?? []) : null;
     const max = Math.max(1, ...(counts ?? []));
@@ -357,6 +372,9 @@ function renderLive(current: AdminState) {
           "li",
           answer === index + 1 ? "correct" : "",
           node("span", `mark k${index + 1}`, symbols[index]!),
+          ...(shown.images
+            ? [shown.images[index] ? thumbnail(shown.images[index], index) : node("span")]
+            : []),
           bar,
           node("span", "count", counts ? `${counts[index] ?? 0}人` : ""),
         ),
@@ -392,7 +410,7 @@ function renderQuestions(current: AdminState) {
 
   element("questions").replaceChildren(
     ...current.questions.map((question) => {
-      const { symbols } = choiceSymbols(question.choices);
+      const { symbols } = choiceSymbols(question.choices, question.images);
       const button = node("button", "mini", question.asked ? "出し直し" : "出題");
       button.type = "button";
       button.disabled = !canOpen;
@@ -680,7 +698,10 @@ function open(id: string) {
     storage: null,
     adminKey: () => store.keyFor(id),
     onUnauthorized: rejectKey,
-    onNotFound: () => showLogin("その大会IDはありません"),
+    onNotFound: () => {
+      store.clearLastOpened();
+      showLogin("その大会IDはありません");
+    },
     onStatus: (status) => {
       const chip = element("status");
       chip.textContent = status === "open" ? "● 接続中" : "再接続中…";
@@ -691,9 +712,18 @@ function open(id: string) {
       state = next as AdminState;
       receivedAt = Date.now();
       // 無いIDが「最近使った大会ID」に残らないように、開けてから覚える
-      if (!previous) store.remember(id);
+      if (!previous) {
+        store.remember(id);
+        store.setLastOpened(id);
+      }
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
-      if (previous && (previous.phase !== state.phase || asking(previous)?.round !== asking(state)?.round)) {
+      if (
+        previous &&
+        (previous.phase !== state.phase ||
+          asking(previous)?.round !== asking(state)?.round ||
+          // 「正解を出す」の後も、同じボタンが「次の問題を出す」に替わる
+          awaitingHighlight(previous) !== awaitingHighlight(state))
+      ) {
         lockedUntil = Date.now() + 700;
         setTimeout(render, 720);
       }
@@ -836,6 +866,8 @@ for (const button of document.querySelectorAll(".switch")) {
   button.addEventListener("click", () => {
     // URLの大会IDも消す。残すと、再読み込みでキーを入れずに戻る
     history.replaceState(null, "", location.pathname);
+    // 大会IDの無いURLで開き直しても、キーを入れずに戻らないようにする
+    store.clearLastOpened();
     showView();
     eventId = "";
     showLogin();
@@ -879,7 +911,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const requested = new URLSearchParams(location.search).get("event");
+// ホーム画面のアイコン（PWA）は大会IDの無い`/admin/`で開くので、最後に開いていた大会へ戻す
+const lastOpened = requested ? null : store.lastOpened();
 if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);
+else if (lastOpened) open(lastOpened);
 else {
   eventId = requested ?? "";
   showLogin();

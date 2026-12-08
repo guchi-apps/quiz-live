@@ -10,6 +10,7 @@ import type {
 } from "../../shared/protocol.js";
 import type { Team } from "../../shared/config.js";
 import { choiceSymbols } from "../common/choices.js";
+import { picture } from "../common/picture.js";
 import { textColorOn } from "../common/color.js";
 import {
   answerView,
@@ -30,6 +31,8 @@ export interface Model extends Omit<ScreenInput, "hasIdentity"> {
   pending: AnswerInput | null;
   receipt: Receipt | null;
   remainingMs: number;
+  /** 画像IDから表示するURLを作る */
+  imageUrl: (imageId: string) => string;
 }
 
 function node(tag: string, className = "", ...children: (Node | string)[]): HTMLElement {
@@ -104,7 +107,7 @@ function renderQuestion(
 ) {
   const closed = state.phase !== "question" || model.remainingMs <= 0;
   const view = answerView(state, model.pending, model.receipt, model.remainingMs);
-  const { symbols, marksOnly } = choiceSymbols(question.choices);
+  const { symbols, marksOnly } = choiceSymbols(question.choices, question.images);
 
   element("number").textContent = `第${question.number}問／全${question.total}問`;
   const points = element("points");
@@ -116,17 +119,30 @@ function renderQuestion(
 
   const answers = element("answers");
   // 出題が変わったときだけ作り直す（押している最中のボタンを消さない）
-  const key = JSON.stringify([question.round, question.choices]);
+  const key = JSON.stringify([question.round, question.choices, question.images]);
   if (answers.dataset.key !== key) {
     answers.dataset.key = key;
     answers.classList.toggle("marks", marksOnly);
+    answers.classList.toggle("pictures", !!question.images);
     answers.replaceChildren(
       ...question.choices.map((choice, index) => {
+        const image = question.images?.[index];
+        const parts = [
+          node("span", "symbol", symbols[index]!),
+          node("span", "label", marksOnly ? "" : choice),
+        ];
         const button = node(
           "button",
           `choice c${index + 1}`,
-          node("span", "symbol", symbols[index]!),
-          node("span", "label", marksOnly ? "" : choice),
+          // 画像のある問題は、上に画像、下に記号と文字。画像の無い選択肢は枠だけ空ける
+          ...(question.images
+            ? [
+                image
+                  ? picture(model.imageUrl(image), choice || `${symbols[index]}の画像`)
+                  : node("span", "picture none"),
+                node("span", "caption", ...parts),
+              ]
+            : parts),
           node("span", "mine", "✓ あなたの回答"),
         ) as HTMLButtonElement;
         button.type = "button";
@@ -152,11 +168,11 @@ function renderQuestion(
 
 const VERDICTS = { correct: "⭕ 正解", wrong: "❌ 不正解", unanswered: "未回答" };
 
-function renderReveal(state: PlayerState, question: QuestionView) {
+function renderReveal(state: PlayerState, question: QuestionView, model: Model) {
   const { answer, counts, note } = state.reveal!;
   const mine = state.me?.answer ?? null;
   const result = verdict(answer, mine);
-  const { symbols, marksOnly } = choiceSymbols(question.choices);
+  const { symbols, marksOnly } = choiceSymbols(question.choices, question.images);
   const label = (index: number) => (marksOnly ? "" : question.choices[index]!);
 
   const heading = element("verdict");
@@ -166,8 +182,21 @@ function renderReveal(state: PlayerState, question: QuestionView) {
     `第${question.number}問　正解は ${symbols[answer - 1]} ${label(answer - 1)}`;
 
   const total = Math.max(1, counts.reduce((sum, count) => sum + count, 0));
-  element("counts").replaceChildren(
+  const list = element("counts");
+  // 同じ内容が何度も届くので、画像は変わったときだけ作る
+  const thumbnails = new Map(
+    Array.from(list.querySelectorAll<HTMLElement>(".picture[data-id]"), (box) => [box.dataset.id!, box]),
+  );
+  const thumbnail = (id: string, index: number) => {
+    // 同じ画像を2つの選択肢に使う設定でも、枠は別にする
+    const key = `${index}:${id}`;
+    const box = thumbnails.get(key) ?? picture(model.imageUrl(id), `${symbols[index]}の画像`);
+    box.dataset.id = key;
+    return box;
+  };
+  list.replaceChildren(
     ...counts.map((count, index) => {
+      const image = question.images?.[index];
       const bar = node("i");
       bar.style.width = `${(count / total) * 100}%`;
       const right = index + 1 === answer;
@@ -178,6 +207,7 @@ function renderReveal(state: PlayerState, question: QuestionView) {
           "div",
           "head",
           node("em", `c${index + 1}`, symbols[index]!),
+          ...(image ? [thumbnail(image, index)] : []),
           node(
             "span",
             "label",
@@ -367,7 +397,7 @@ export function render(model: Model, choose: (choice: number) => void) {
   } else if (screen.name === "question") {
     renderQuestion(state, state.question!, model, choose);
   } else if (screen.name === "reveal") {
-    renderReveal(state, state.question!);
+    renderReveal(state, state.question!, model);
   } else if (screen.name === "tiebreak") {
     renderTiebreak(state, state.tiebreak!, model);
   } else if (screen.name === "ranking") {

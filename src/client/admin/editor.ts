@@ -1,17 +1,31 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
-import { parseConfig, TIEBREAK_SECONDS, type EventConfig, type EventMode, type TeamJoin, type TeamScoring } from "../../shared/config.js";
-import type { AdminState, ApiResult, ConfigResponse } from "../../shared/protocol.js";
+import {
+  parseConfig,
+  TIEBREAK_SECONDS,
+  type EventConfig,
+  type EventMode,
+  type RevealHighlight,
+  type TeamJoin,
+  type TeamScoring,
+} from "../../shared/config.js";
+import type { AdminState, ApiResult, ConfigResponse, ImageUploadResult } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
+import { imageUrl, picture } from "../common/picture.js";
+import { compressImage } from "./compress.js";
 import {
+  addChoice,
   draftOf,
   draftStatus,
   fieldErrors,
   newQuestion,
   newTeam,
   newTiebreakQuestion,
+  PROGRESS_PATHS,
   readDraft,
+  removeChoice,
   savedText,
+  setImage,
   toInput,
   writeDraft,
   type Draft,
@@ -64,7 +78,13 @@ let saving = false;
 let justSaved = false;
 /** 開いている問題。並べ替えても開いたままになるように、中身そのもので覚える */
 const opened = new Set<DraftQuestion>();
+/** 「進行の設定」を開いているか。既定は閉じる */
+let progressOpen = false;
+/** 説明を開いている項目 */
+const helpsOpen = new Set<string>();
 let detailsOpen = false;
+/** 画像を送っている選択肢の番号（0始まり）。問題は並べ替えられるので、中身そのもので覚える */
+const uploading = new Map<DraftQuestion, Set<number>>();
 
 const dirty = () => JSON.stringify(draft) !== clean;
 
@@ -148,6 +168,7 @@ function changed() {
     showErrors();
   }
   showTitles();
+  showSummary();
 }
 
 /** 項目の追加・削除・並べ替えなど、欄の作り直しが要る変更 */
@@ -355,7 +376,39 @@ function teamSection() {
     list,
     add,
     node("p", "hint", "参加URL用のチームコードは自動で決まり、名前や色を直しても変わりません。"),
+    teamScoringField(),
   );
+}
+
+/** チームの戦い方。選択肢ごとに説明を添える */
+function teamScoringField() {
+  const options: [TeamScoring, string, string][] = [
+    ["average", "全員が回答・平均点", "一人ひとりが回答し、チームの点数はメンバーの平均。人数の違うチームでも比べやすい"],
+    ["sum", "全員が回答・合計点", "一人ひとりが回答し、チームの点数はメンバーの合計"],
+  ];
+  const box = node(
+    "fieldset",
+    "field team-scoring",
+    node("legend", "", "チームの戦い方"),
+    node(
+      "div",
+      "options",
+      ...options.map(([key, label, description]) => {
+        const radio = node("input");
+        radio.type = "radio";
+        radio.name = "scoring";
+        radio.id = `scoring-${key}`;
+        radio.checked = draft.teamScoring === key;
+        radio.addEventListener("change", () => {
+          draft.teamScoring = key;
+          restructured(radio.id);
+        });
+        return node("label", "option", radio, node("span", "", node("b", "", label), node("small", "", description)));
+      }),
+    ),
+  );
+  box.dataset.path = "teamScoring";
+  return box;
 }
 
 const questionTitle = (question: { q: string }) => question.q.trim() || "（問題文が未入力）";
@@ -366,9 +419,108 @@ async function removeQuestion<T extends { q: string }>(list: T[], item: T, name:
   restructured(focus);
 }
 
+/** 画像を縮小して送り、IDを下書きに入れる */
+async function uploadImage(question: DraftQuestion, at: number, file: File) {
+  const sending = uploading.get(question) ?? new Set<number>();
+  uploading.set(question, sending.add(at));
+  refreshImages(question);
+  try {
+    let image: Blob;
+    try {
+      image = await compressImage(file);
+    } catch {
+      toast("この画像は読み込めません。JPEGかPNGの画像を選んでください", true);
+      return;
+    }
+    const response = await api("images", { method: "POST", body: image });
+    const result = (await response.json()) as ImageUploadResult;
+    if (!result.ok) {
+      toast(result.error, true);
+      return;
+    }
+    setImage(question, at, result.id);
+  } catch (error) {
+    toast(error instanceof Refused ? error.message : "画像を送れませんでした。もう一度選んでください", true);
+  } finally {
+    sending.delete(at);
+    if (sending.size === 0) uploading.delete(question);
+    refreshImages(question);
+    changed();
+  }
+}
+
+/** ファイルを選ぶ操作。見た目はラベルで作る */
+function filePicker(id: string, label: string, className: string, name: string, pick: (file: File) => void) {
+  const input = node("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.id = id;
+  input.setAttribute("aria-label", name);
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) pick(file);
+  });
+  return node("label", `file ${className}`, input, node("span", "", label));
+}
+
+/** 画像の枠。送っている間は、その旨を出す */
+function imageSlot(question: DraftQuestion, index: number, at: number) {
+  const id = question.images?.[at];
+  const sending = uploading.get(question)?.has(at);
+  const slot = node("div", "slot");
+  slot.dataset.slot = String(at);
+  if (sending) slot.append(node("span", "empty", "送信中…"));
+  else if (id) slot.append(picture(imageUrl(eventId, id), `選択肢${at + 1}の画像`));
+  else {
+    slot.append(
+      filePicker(`q-${index}-image-${at}`, "＋ 画像", "empty", `選択肢${at + 1}の画像を追加`, (file) =>
+        void uploadImage(question, at, file),
+      ),
+    );
+  }
+  return slot;
+}
+
+/** 画像がある選択肢の、差し替えと取り外し */
+function imageActions(question: DraftQuestion, index: number, at: number) {
+  const box = node("div", "image-actions");
+  box.dataset.actions = String(at);
+  if (!question.images?.[at] || uploading.get(question)?.has(at)) return box;
+  box.append(
+    filePicker(`q-${index}-image-${at}`, "差し替え", "mini", `選択肢${at + 1}の画像を差し替え`, (file) =>
+      void uploadImage(question, at, file),
+    ),
+    button("画像を外す", "mini del", () => {
+      setImage(question, at, null);
+      refreshImages(question);
+      changed();
+      element(`q-${index}-image-${at}`)?.focus();
+    }),
+  );
+  return box;
+}
+
+/**
+ * 画像の欄だけを描き直す。欄全体を作り直すと、送っている間に入力している文字が失われる。
+ */
+function refreshImages(question: DraftQuestion) {
+  const index = draft.questions.indexOf(question);
+  const card = element(`question-${index}`);
+  if (index < 0 || !card) return;
+  const { symbols } = choiceSymbols(question.choices, question.images);
+  card.querySelectorAll(".choice-row").forEach((row, at) => {
+    row.querySelector(".mark")!.textContent = symbols[at] ?? String(at + 1);
+    row.querySelector("[data-slot]")!.replaceWith(imageSlot(question, index, at));
+    row.querySelector("[data-actions]")!.replaceWith(imageActions(question, index, at));
+    // 送っている間に選択肢を詰めると、画像が別の選択肢に付く
+    row.querySelector<HTMLButtonElement>(".remove")!.disabled =
+      question.choices.length <= 2 || uploading.has(question);
+  });
+}
+
 function choiceRows(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
-  const { symbols } = choiceSymbols(question.choices);
+  const { symbols } = choiceSymbols(question.choices, question.images);
   const rows = question.choices.map((choice, at) => {
     const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), "", 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
@@ -381,32 +533,30 @@ function choiceRows(question: DraftQuestion, index: number) {
       question.answer = at + 1;
       restructured(radio.id);
     });
-    const remove = button("×", "mini del", () => {
-      question.choices.splice(at, 1);
-      // 正解の番号は、残った選択肢に合わせてずらす
-      if (question.answer === at + 1) question.answer = 0;
-      else if (question.answer > at + 1) question.answer -= 1;
+    const remove = button("×", "mini del remove", () => {
+      removeChoice(question, at);
       restructured(`q-${index}-add-choice`);
     });
-    remove.disabled = question.choices.length <= 2;
+    remove.disabled = question.choices.length <= 2 || uploading.has(question);
     remove.setAttribute("aria-label", `選択肢${at + 1}を削除`);
     const row = node(
       "div",
       "choice-row",
       node("span", `mark k${at + 1}`, symbols[at] ?? String(at + 1)),
-      input,
-      node("label", "correct-toggle", radio, node("span", "", "正解")),
-      remove,
+      imageSlot(question, index, at),
+      node("div", "choice-input", input, imageActions(question, index, at)),
+      node("div", "choice-acts", node("label", "correct-toggle", radio, node("span", "", "正解")), remove),
     );
     row.dataset.path = `${path}.choices[${at + 1}]`;
     return row;
   });
   const add = button("＋ 選択肢を追加", "mini", () => {
-    question.choices.push("");
+    addChoice(question);
     restructured(`q-${index}-choice-${question.choices.length - 1}`);
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add);
+  const hint = node("p", "hint image-hint", "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
+  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), ...rows, add, hint);
   box.dataset.path = `${path}.answer`;
   return box;
 }
@@ -529,37 +679,203 @@ function tiebreakSection() {
   );
 }
 
-function detailSection() {
-  const number = (key: "defaultSeconds" | "graceSeconds" | "rankingSize" | "revealDelaySeconds", label: string, fallback: string) =>
-    field(key, label, numberInput(key, draft[key], (value) => (draft[key] = value), fallback));
+// ---- 進行の設定 ----
+
+const HELPS: Record<string, string[]> = {
+  defaultSeconds: [
+    "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
+  ],
+  graceSeconds: [
+    "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",
+    "スマホのボタンは制限時間が0になった時点で押せなくなり、猶予時間が終わると自動で締め切ります。",
+  ],
+  allowChange: [
+    "「できる」にすると、締め切りまで何度でも押し直せて、最後に押したものが回答になります。「できない」は最初に押したものだけが有効です。",
+  ],
+  revealHighlight: [
+    "自動：正解発表を押すと選択肢ごとの人数の棒グラフが伸び、下の秒数の後に正解が光ります。",
+    "司会の操作：棒グラフが出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
+  ],
+  rankingSize: [
+    "スクリーンと参加者のスマホのランキングに出す人数です。チーム戦のチームの順位は、この人数にかかわらず全チームを出します。",
+  ],
+  tiebreak: [
+    "指定した順位までに同じ点数の人がいるとき、その人たちだけに数値を予想する問題（例：東京タワーの高さは何m？）を出し、正解に近い順に順位を決めます。",
+    "問題は下の「同点決勝の問題」で登録します。出すかどうかは、当日に司会用画面で決められます。",
+  ],
+};
+
+/** 押すとその場に説明が開く「?」と、その説明 */
+function help(key: string, name: string): [HTMLButtonElement, HTMLElement] {
+  const box = node("div", "explain", ...HELPS[key]!.map((text) => node("p", "", text)));
+  box.id = `help-${key}`;
+  const open = helpsOpen.has(key);
+  box.hidden = !open;
+  const toggle = button("?", "help", () => {
+    const next = box.hidden;
+    box.hidden = !next;
+    toggle.setAttribute("aria-expanded", String(next));
+    if (next) helpsOpen.add(key);
+    else helpsOpen.delete(key);
+  }, `help-${key}-button`);
+  toggle.setAttribute("aria-label", `${name}の説明`);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-controls", box.id);
+  return [toggle, box];
+}
+
+/** 見出し（と「?」）付きの数値の欄。`unit`は欄の右に出す単位 */
+function unitField(
+  path: string,
+  id: string,
+  label: string,
+  input: HTMLInputElement,
+  unit: string,
+  helpKey?: string,
+) {
+  const title = node("label", "", label);
+  title.htmlFor = id;
+  const [toggle, box] = helpKey ? help(helpKey, label) : [null, null];
+  const head = node("div", "lab", title, ...(toggle ? [toggle] : []));
+  const created = node("div", "field", head, ...(box ? [box] : []), node("div", "unit", input, node("span", "", unit)));
+  created.dataset.path = path;
+  return created;
+}
+
+/** 二者択一の切り替えに「?」を付けたもの */
+function helpedSegment<T extends string>(
+  path: string,
+  name: string,
+  label: string,
+  helpKey: string,
+  options: [T, string][],
+  value: T,
+  set: (value: T) => void,
+) {
+  const box = segment(name, label, options, value, set);
+  const [toggle, explain] = help(helpKey, label);
+  const legend = box.querySelector("legend")!;
+  // 「?」は見出しの横に置く。組の名前に「?」が混ざらないよう、名前は見出しの文字だけにする
+  const text = node("span", "", label);
+  text.id = `${name}-label`;
+  legend.className = "lab";
+  legend.replaceChildren(text, toggle);
+  box.setAttribute("aria-labelledby", text.id);
+  legend.after(explain);
+  box.dataset.path = path;
+  return box;
+}
+
+/** 閉じているときにも見せる、今の値の要約 */
+function summaryChips(): string[] {
+  const seconds = (value: string, fallback: string) => (value.trim() || fallback) + "秒";
+  const rank = draft.tiebreakRank.normalize("NFKC").trim();
+  return [
+    `制限時間 ${seconds(draft.defaultSeconds, "15")}`,
+    `猶予 ${seconds(draft.graceSeconds, "10")}`,
+    `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
+    draft.revealHighlight === "manual"
+      ? "正解は司会の操作で強調"
+      : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
+    `ランキング ${draft.rankingSize.trim() || "10"}人`,
+    rank === "0" ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
+  ];
+}
+
+function showSummary() {
+  element("progress-summary")?.replaceChildren(...summaryChips().map((text) => node("span", "", text)));
+}
+
+function progressSection() {
+  const number = (key: "defaultSeconds" | "graceSeconds" | "rankingSize" | "revealDelaySeconds", fallback: string) =>
+    numberInput(key, draft[key], (value) => (draft[key] = value), fallback);
+  const manual = draft.revealHighlight === "manual";
+  const noTiebreak = draft.tiebreakRank.normalize("NFKC").trim() === "0";
+
+  const delay = number("revealDelaySeconds", "3");
+  delay.disabled = manual;
+  const rank = numberInput("tiebreakRank", noTiebreak ? "" : draft.tiebreakRank, (value) => (draft.tiebreakRank = value), "3");
+  rank.disabled = noTiebreak;
+
+  const group = (heading: string, ...children: Node[]) => node("div", "group", node("h3", "", heading), ...children);
+  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（棒グラフが伸びた後）", delay, "秒");
+  delayField.classList.add("sub-field");
+  delayField.classList.toggle("off", manual);
+  const rankField = unitField("tiebreak.upToRank", "tiebreakRank", "対象にする順位", rank, "位まで");
+  rankField.classList.add("sub-field");
+  rankField.classList.toggle("off", noTiebreak);
+
   const body = node(
-    "details",
-    "",
-    node("summary", "", "詳しい設定（このままでも使えます）"),
-    number("defaultSeconds", "制限時間の初期値（秒）", "15"),
-    number("graceSeconds", "締め切りの猶予時間（秒）", "10"),
-    segment<"no" | "yes">("change", "締め切りまでの回答の変更", [["no", "できない"], ["yes", "できる"]], draft.allowChange ? "yes" : "no", (value) => (draft.allowChange = value === "yes")),
-    number("rankingSize", "ランキングの表示人数", "10"),
-    number("revealDelaySeconds", "正解を強調するまでの間（秒）", "3"),
-    field(
-      "tiebreak.upToRank",
-      "同点決勝を行う順位（0は行わない）",
-      numberInput("tiebreakRank", draft.tiebreakRank, (value) => (draft.tiebreakRank = value), "3"),
+    "div",
+    "progress-body",
+    group(
+      "時間",
+      node(
+        "div",
+        "grid2",
+        unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
+        unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
+      ),
+    ),
+    group(
+      "回答",
+      helpedSegment<"no" | "yes">(
+        "allowChange",
+        "change",
+        "締め切りまでの回答の変更",
+        "allowChange",
+        [["no", "できない"], ["yes", "できる"]],
+        draft.allowChange ? "yes" : "no",
+        (value) => (draft.allowChange = value === "yes"),
+      ),
+    ),
+    group(
+      "正解発表",
+      helpedSegment<RevealHighlight>(
+        "revealHighlight",
+        "highlight",
+        "正解の強調",
+        "revealHighlight",
+        [["auto", "自動"], ["manual", "司会の操作"]],
+        draft.revealHighlight ?? "auto",
+        (value) => (draft.revealHighlight = value),
+      ),
+      delayField,
+    ),
+    group(
+      "ランキング",
+      unitField("rankingSize", "rankingSize", "ランキングの表示人数", number("rankingSize", "10"), "人", "rankingSize"),
+    ),
+    group(
+      "同点決勝",
+      helpedSegment<"numeric" | "none">(
+        "tiebreak",
+        "tiebreak",
+        "同点の順位を決める",
+        "tiebreak",
+        [["numeric", "数値の予想で決める"], ["none", "行わない"]],
+        noTiebreak ? "none" : "numeric",
+        (value) => (draft.tiebreakRank = value === "none" ? "0" : "3"),
+      ),
+      rankField,
     ),
   );
-  if (draft.mode === "team") {
-    body.append(
-      segment<TeamScoring>("scoring", "チームの得点", [["average", "平均"], ["sum", "合計"]], draft.teamScoring, (value) => (draft.teamScoring = value)),
-    );
-  }
-  body.open = detailsOpen;
-  body.addEventListener("toggle", () => (detailsOpen = body.open));
-  const box = node("section", "card", body);
-  box.id = "details";
+
+  const summary = node("summary", "", node("h2", "", "進行の設定"), node("div", "chips"));
+  summary.querySelector(".chips")!.id = "progress-summary";
+  const details = node("details", "", summary, body);
+  details.open = progressOpen;
+  details.addEventListener("toggle", () => (progressOpen = details.open));
+  const box = node("section", "card progress", details);
+  box.id = "progress";
   return box;
 }
 
 function goTo(id: string) {
+  if (id === "progress" && !progressOpen) {
+    progressOpen = true;
+    render();
+  }
   element(id).scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
@@ -568,11 +884,11 @@ function renderOutline() {
     node("li", sub ? "sub" : "", button(label, "", () => goTo(id), `nav-${id}`));
   element("outline").replaceChildren(
     item("basic", "基本"),
+    item("progress", "進行の設定"),
     ...(draft.mode === "team" ? [item("teams", `チーム（${draft.teams.length}）`)] : []),
     item("questions", `問題（${draft.questions.length}）`),
     ...draft.questions.map((question, index) => item(`question-${index}`, `${index + 1}. ${questionTitle(question)}`, true)),
     item("tiebreaks", `同点決勝の問題（${draft.tiebreakQuestions.length}）`),
-    item("details", "詳しい設定"),
   );
 }
 
@@ -594,12 +910,13 @@ function showTitles() {
 function render() {
   element("form").replaceChildren(
     basicSection(),
+    progressSection(),
     ...(draft.mode === "team" ? [teamSection()] : []),
     questionSection(),
     tiebreakSection(),
-    detailSection(),
   );
   renderOutline();
+  showSummary();
   showErrors();
 }
 
@@ -610,8 +927,6 @@ function check() {
   errors = result.ok ? [] : fieldErrors(result.errors);
   return result;
 }
-
-const IN_DETAILS = ["defaultSeconds", "graceSeconds", "rankingSize", "revealDelaySeconds", "tiebreak.upToRank"];
 
 /** 誤りのある欄（問題を閉じていれば、その問題の見出し）に印を付ける */
 function target(path: string): HTMLElement | null {
@@ -627,11 +942,11 @@ function jump(error: FieldError) {
   const number = /^questions\[(\d+)\]/.exec(error.path)?.[1];
   const question = number ? draft.questions[Number(number) - 1] : undefined;
   if (question) opened.add(question);
-  if (IN_DETAILS.includes(error.path)) detailsOpen = true;
+  if (PROGRESS_PATHS.includes(error.path)) progressOpen = true;
   render();
   const found = target(error.path);
   found?.scrollIntoView({ block: "center" });
-  found?.querySelector<HTMLElement>("input, textarea, button")?.focus({ preventScroll: true });
+  found?.querySelector<HTMLElement>("input:not([type=file]), textarea, button")?.focus({ preventScroll: true });
 }
 
 function showErrors() {
@@ -673,11 +988,11 @@ function showRejected() {
   banner("auth", "failed", "キーが違います。入力はこの端末に残っています。", link("司会用画面で入り直す", adminUrl));
 }
 
-async function api(init: RequestInit = {}): Promise<Response> {
+async function api(path: "config" | "images", init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15_000);
   try {
-    const response = await fetch(`/api/events/${eventId}/config`, {
+    const response = await fetch(`/api/events/${eventId}/${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${store.keyFor(eventId) ?? ""}` },
       signal: abort.signal,
@@ -694,7 +1009,7 @@ async function api(init: RequestInit = {}): Promise<Response> {
 }
 
 async function fetchConfig(): Promise<ConfigResponse> {
-  const response = await api();
+  const response = await api("config");
   const result = (await response.json()) as ConfigResponse | { ok: false; error: string };
   if (!result.ok) throw new Refused(result.error);
   return result;
@@ -706,8 +1021,17 @@ function showBlocked(reason: string | null) {
 
 async function save() {
   if (saving) return;
+  if (uploading.size > 0) {
+    toast("画像を送っています。終わってから保存してください", true);
+    return;
+  }
   checking = true;
   const result = check();
+  // 閉じた「進行の設定」の中の誤りも見えるように開く
+  if (errors.some((error) => PROGRESS_PATHS.includes(error.path)) && !progressOpen) {
+    progressOpen = true;
+    render();
+  }
   showErrors();
   if (!result.ok) {
     element("errors").scrollIntoView({ block: "start" });
@@ -745,7 +1069,7 @@ async function save() {
       return;
     }
 
-    const response = await api({ method: "PUT", body });
+    const response = await api("config", { method: "PUT", body });
     const reply = (await response.json()) as ApiResult;
     if (!reply.ok) {
       toast([reply.error, ...(reply.details ?? [])].join("\n"), true);
