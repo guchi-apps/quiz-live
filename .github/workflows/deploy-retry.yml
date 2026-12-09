@@ -30,7 +30,7 @@ on:
 
 jobs:
   deploy-retry:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-deploy-retry.yml@workflows/v58
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-deploy-retry.yml@workflows/v59
     with:
       app-name: quiz-live
       # deploy.ymlのジョブ名に合わせる。tagは同じコミットなら再実行しても安全で、
