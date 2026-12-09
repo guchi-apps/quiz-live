@@ -4,7 +4,7 @@
  * - `<html data-theme>` は大会のテーマ（司会が選ぶ。`src/shared/protocol.ts` の `THEMES`）。無ければネイビー
  * - `<html data-scheme>` は参加者・司会の端末ごとのライト／ダーク（`src/client/common/theme.ts` が付ける）。
  *   スクリーンは付けず、テーマの基本の色（ホワイトだけ明るい色、他は暗い色）で映す
- * - 選択肢の色（A赤・B青・C黄・D緑）は意味を持つので、ここでは変えない
+ * - 選択肢の色（1青・2赤・3緑・4黄）は意味を持つので、ここでは変えない
  *
  * トークン: bg 背景／panel カード／raised 一段明るい面・ボタン／line 区切り線／border 枠線／
  * text 文字／sub 補足の文字／accent 強調の塗り／on-accent 強調の上の文字／ink 強調色の文字／
