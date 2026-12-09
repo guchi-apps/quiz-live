@@ -2,7 +2,8 @@
 body { margin: 0; background: var(--t-bg); }
 .about { container-type:inline-size; max-width:1120px; margin:0 auto; padding:0 20px 56px; font:16px/1.7 system-ui,-apple-system,sans-serif; color:var(--t-text); }
 .about * { box-sizing:border-box; }
-.about h1,.about h2,.about h3,.about p,.about ol,.about ul,.about dl,.about dd,.about figure { margin:0; padding:0; }
+/* 要素の初期化は :where() で詳細度をクラス1つ分に抑え、後ろの .options などの余白が効くようにする */
+.about :where(h1,h2,h3,p,ol,ul,dl,dd,figure) { margin:0; padding:0; }
 .about ul { list-style:none; }
 .about a { color:var(--t-link); }
 .top { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid var(--t-line); }
