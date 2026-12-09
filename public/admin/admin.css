@@ -442,6 +442,8 @@ header:has(+ .menu) { border-bottom: 0; }
 /* 選択肢のタイル。正解の選択肢は緑の枠 */
 .editor .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choice-row { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); align-items: center; gap: 8px 10px; background: var(--well); border: 1.5px solid transparent; border-radius: 12px; padding: 10px; }
+/* 画像の列が無いので、入力欄が残りの幅を使う（全ての画面幅） */
+.choice-row.no-image { grid-template-columns: 28px minmax(0, 1fr); }
 .choice-row:has(.correct-toggle input:checked) { border-color: #2fae6d; background: color-mix(in srgb, var(--t-ok) 12%, transparent); }
 .choice-row .mark { flex: none; }
 .choice-row.bad { border-color: var(--t-ng); }
@@ -506,7 +508,6 @@ header:has(+ .menu) { border-bottom: 0; }
   .qhead .mini { min-width: 32px; }
   .editor .choices { grid-template-columns: minmax(0, 1fr); }
   .choice-row { grid-template-columns: 28px 88px minmax(0, 1fr); }
-  .choice-row.no-image { grid-template-columns: 28px minmax(0, 1fr); }
   .slot { width: 88px; }
   .correct-toggle span { min-width: 56px; }
 }
