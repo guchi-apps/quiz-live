@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ja" data-modes>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>quiz-liveの使い方</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/about/about.css" />
+    <script src="/theme-boot.js"></script>
+  </head>
+  <body>
+<div class="about">
+  <header class="top"><p class="brand"><img src="/icons/icon.svg" alt="" width="28" height="28" />quiz-live</p><a href="/admin/">司会用画面へ</a></header>
+
+  <section class="hero">
+    <div>
+      <h1><span>問題はスクリーンに。</span><span>答えはスマホで。</span></h1>
+      <p class="lead">会場の全員が参加できる、選択式のクイズ大会のシステムです。約200人の大会を想定しています。参加する人はQRコードを読み取るだけで、アプリのインストールは要りません。</p>
+    </div>
+    <div class="stage">
+      <div class="sc" role="img" aria-label="スクリーンの出題画面。問題文、残り時間、色分けした4つの選択肢"><div>
+        <p class="hd"><span class="pill">第3問</span><span>全20問</span></p>
+        <p class="q">日本でいちばん面積が大きい湖は？<span class="ring">12</span></p>
+        <p class="ch"><span class="c1">A　琵琶湖</span><span class="c2">B　霞ヶ浦</span><span class="c3">C　サロマ湖</span><span class="c4">D　猪苗代湖</span></p>
+      </div></div>
+      <div class="ph" role="img" aria-label="スマホの回答画面。スクリーンと同じ色のA〜Dのボタン"><div><p class="sub">第3問</p><p class="btns"><span class="c1">A</span><span class="c2">B</span><span class="c3">C</span><span class="c4">D</span></p></div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>3つの画面</h2>
+    <div class="cards">
+      <article><h3>スクリーン</h3><p class="who">プロジェクターに映す</p><p>大会の主役です。参加用のQRコード、問題と残り時間、回答人数、正解と解説、ランキングを大きく映します。</p></article>
+      <article><h3>参加者の画面</h3><p class="who">各自のスマホ</p><p>ニックネームを入れて参加し、色と記号のボタンで回答します。正解発表では自分の正誤が、ランキングでは順位が分かります。</p></article>
+      <article><h3>司会用画面</h3><p class="who">司会のPC・タブレット・スマホ</p><p>出題・締め切り・正解発表を、大きなボタンで順に進めます。スクリーンの表示も切り替えます。</p></article>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>大会の流れ</h2>
+    <h3 class="part">準備</h3>
+    <ol class="list">
+      <li><b>大会を作る</b>配られた「大会を作るためのキー」で作り、その大会のアクセスキーを決めます。</li>
+      <li><b>問題を登録する</b>入力ページで問題と選択肢を入れます。ファイルの読み込みもできます。</li>
+      <li><b>QRコードを用意する</b>URLを事前に配るか、ポスターを印刷して会場に掲示します。</li>
+    </ol>
+
+    <h3 class="part">本番</h3>
+    <div class="step">
+      <div class="step-text"><span class="num">1</span><h3>参加してもらう</h3><p>スクリーンのQRコードを読み取り、ニックネームを登録します。途中からでも参加できます。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンの参加受付。参加用のQRコードと参加人数"><div><p class="mid">社内クイズ大会</p><div class="join"><svg viewBox="0 0 21 21" fill="#000"><path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM8 1h2v2H8zM11 3h2v3h-2zM8 8h3v2H8zM13 8h2v3h-2zM17 9h4v2h-4zM1 9h4v2H1zM9 12h3v3H9zM15 13h3v3h-3zM8 17h2v4H8zM12 18h4v2h-4zM18 18h3v3h-3z" fill-rule="evenodd"/></svg><p>スマホで読み取って参加<br>参加者<span class="big">128</span>人</p></div><p></p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホの登録画面。ニックネームの欄と参加するボタン"><div><div class="push"><p>社内クイズ大会</p><p class="sub">ニックネーム</p><p class="field">たろう</p><p class="go">参加する</p></div></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-text"><span class="num">2</span><h3>遊び方を映す</h3><p>最初の問題の前に、操作説明をスクリーンとスマホに出せます。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンの操作説明。4つの遊び方のカード"><div><p class="mid">まもなくクイズが始まります</p><p class="how"><span><b>1</b>問題はこのスクリーンに</span><span><b>2</b>スマホのボタンで回答</span><span><b>3</b>制限時間あり</span><span><b>4</b>速さは関係なし</span></p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホの操作説明。4つの遊び方の一覧"><div><p><span class="pill">遊び方</span></p><ul class="steps"><li>① 問題はスクリーンに出ます</li><li>② ボタンを押して回答</li><li>③ 制限時間があります</li><li>④ 速さは関係ありません</li></ul></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-text"><span class="num">3</span><h3>出題して締め切る</h3><p>スマホには同じ色のボタンが出ます。制限時間が過ぎると自動で締め切ります。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンの出題中。問題、残り時間、選択肢、回答した人数"><div><p class="hd"><span class="pill">第3問</span><span>全20問</span></p><p class="q">日本でいちばん面積が大きい湖は？<span class="ring">12</span></p><p class="ch"><span class="c1">A　琵琶湖</span><span class="c2">B　霞ヶ浦</span><span class="c3">C　サロマ湖</span><span class="c4">D　猪苗代湖</span></p><p>回答 <span class="pill">96</span> ／ 128人</p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホの回答中。Aを選んで送信済み"><div><p class="sub">第3問</p><p class="bar"></p><p class="btns"><span class="c1 sel">A 琵琶湖</span><span class="c2 off">B 霞ヶ浦</span><span class="c3 off">C サロマ湖</span><span class="c4 off">D 猪苗代湖</span></p><p class="ok">送信済み</p></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-text"><span class="num">4</span><h3>正解を発表する</h3><p>選んだ人数を見せてから、正解を強調します。解説も出せます。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンの正解発表。選択肢ごとの人数と、強調された正解、解説"><div><p class="hd"><span class="pill">第3問</span><span>全20問</span></p><p class="q">日本でいちばん面積が大きい湖は？<span class="ring">0</span></p><p class="ch done"><span class="c1 right">A　琵琶湖<em>101人</em></span><span class="c2">B　霞ヶ浦<em>14人</em></span><span class="c3">C　サロマ湖<em>8人</em></span><span class="c4">D　猪苗代湖<em>3人</em></span></p><p>解説　琵琶湖は滋賀県の面積の約6分の1です。</p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホの正解発表。正解の表示と回答の人数"><div><div class="push"><p class="huge ok">正解！</p><p class="sub">正解は A 琵琶湖</p><p class="card">A　101人<br><span class="sub">B 14人・C 8人・D 3人</span></p></div></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-text"><span class="num">5</span><h3>ランキングを映す</h3><p>問題の合間と最後に、順位を発表します。スマホでは自分の順位が分かります。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンのランキング。上位の名前と点数"><div><p class="mid">ランキング <span class="pill">途中経過</span></p><ul class="rank"><li>1　はなこ<i>3点</i></li><li>1　たろう<i>3点</i></li><li>3　けん<i>2点</i></li><li>3　みさき<i>2点</i></li></ul><p></p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホのランキング。自分の順位と点数"><div><div class="push"><p>途中経過</p><div class="card"><p class="sub">128人中</p><p class="huge">1位</p><p>3点</p></div></div></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-text"><span class="num">6</span><h3>同点を決着させる</h3><p>上位が同点なら、数値を予想する問題を出して、正解に近い順に決めます。</p></div>
+      <div class="shots">
+        <figure><div class="sc" role="img" aria-label="スクリーンの同点決勝。数値を予想する問題と残り時間"><div><p class="hd"><span class="pill">同点決勝</span><span>対象：1位の2人</span></p><p class="q">東京タワーの高さは何メートル？<span class="ring">24</span></p><p>数値で予想してください。正解に近い順に順位が決まります</p></div></div><figcaption>スクリーン</figcaption></figure>
+        <figure><div class="ph" role="img" aria-label="スマホの同点決勝。数値の入力欄と回答ボタン"><div><div class="push"><p><span class="pill">同点決勝</span></p><p class="sub">予想する数値</p><p class="field">330　m</p><p class="go">この数値で回答する</p></div></div></div><figcaption>スマホ</figcaption></figure>
+      </div>
+    </div>
+
+    <h3 class="part">終了後</h3>
+    <ol class="list">
+      <li><b>結果を保存する</b>順位と回答の一覧をCSVで取り出せます。</li>
+      <li><b>データを削除する</b>参加者と回答を消して、大会を終えます。</li>
+    </ol>
+  </section>
+
+  <section class="block">
+    <h2>大会ごとに決められること</h2>
+    <dl class="options">
+      <div><dt>戦い方</dt><dd>個人戦か、チーム戦。チームの得点は「平均点」「合計点」「1チームで1回答」から選びます。</dd></div>
+      <div><dt>チームの参加方法</dt><dd>チームごとに別のQRコードか、共通のQRコードで登録時にチームを選ぶか。</dd></div>
+      <div><dt>問題</dt><dd>2〜4択で200問まで。選択肢には画像も付けられます。問題ごとに点数・制限時間・解説を変えられます。</dd></div>
+      <div><dt>進め方</dt><dd>締め切りまで押し直せるか、正解の強調を自動にするか司会の操作にするか。</dd></div>
+      <div><dt>見た目</dt><dd>カラーテーマは6種類。ライトとダークは、各自の端末で切り替えられます。</dd></div>
+    </dl>
+  </section>
+
+  <section class="block">
+    <h2>参加する人が安心できること</h2>
+    <div class="cards two">
+      <article><h3>速さは関係ありません</h3><p>順位は正解した問題の点数で決まります。回線が遅くても不利になりません。</p></article>
+      <article><h3>電波が弱くても続けられます</h3><p>通信は最小限です。接続が切れると自動でつなぎ直し、押した回答は届くまで送り直します。</p></article>
+      <article><h3>閉じてしまっても戻れます</h3><p>同じ端末で開き直せば自動で復帰します。別の端末からは、ニックネームと6桁の復帰コードで戻れます。</p></article>
+      <article><h3>登録はニックネームだけ</h3><p>名前やメールアドレスは聞きません。</p></article>
+    </div>
+  </section>
+
+  <footer class="end"><a class="cta" href="/admin/">大会を作る・開く</a></footer>
+</div>
+  </body>
+</html>

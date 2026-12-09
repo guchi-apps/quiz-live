@@ -4,6 +4,7 @@
 
 - 仕様: [docs/spec.md](docs/spec.md)
 - 公開URL: `https://quiz-live.<アカウントのサブドメイン>.workers.dev`
+- アプリの使い方の説明画面: 公開URLの `/about/`
 - エージェント運用のルール: [CLAUDE.md](CLAUDE.md)
 
 いまは進行の仕組み・回答の受付と、参加者の画面（登録・復帰・回答・正解発表・ランキング）、
