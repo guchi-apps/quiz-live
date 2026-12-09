@@ -13,7 +13,7 @@ export interface IntroStep {
   /** 説明文。`strong`は太字で目立たせる部分（文の先頭に置く） */
   strong: string;
   text: string;
-  /** 回答ボタンの見本（A〜D）を添える */
+  /** 回答ボタンの見本（1〜4）を添える */
   buttons?: boolean;
 }
 

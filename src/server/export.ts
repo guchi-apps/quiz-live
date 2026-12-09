@@ -17,7 +17,7 @@ export interface ExportInput {
 
 /** 画像だけの選択肢は、文字の代わりに記号で書く */
 const choiceText = ({ choices }: Question, index: number): string | null =>
-  choices[index] === "" ? `${"ABCD"[index]}（画像）` : (choices[index] ?? null);
+  choices[index] === "" ? `${index + 1}（画像）` : (choices[index] ?? null);
 
 function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const { config, standings, participants, answers, guesses } = input;

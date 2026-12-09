@@ -197,9 +197,9 @@ describe("正誤と記号", () => {
     expect(verdict(2, null)).toBe("unanswered");
   });
 
-  it("〇×の問題は記号をそのまま使い、ほかはA〜D", () => {
+  it("〇×の問題は記号をそのまま使い、ほかは1〜4", () => {
     expect(choiceSymbols(["○", "✕"])).toEqual({ symbols: ["〇", "×"], marksOnly: true });
-    expect(choiceSymbols(["富士山", "北岳", "×"]).symbols).toEqual(["A", "B", "C"]);
+    expect(choiceSymbols(["富士山", "北岳", "×"]).symbols).toEqual(["1", "2", "3"]);
   });
 });
 

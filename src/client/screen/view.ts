@@ -10,6 +10,7 @@ import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
   formatScore,
+  isVerticalQuestion,
   joinUrl,
   TEAMS_PER_PAGE,
   paginate,
@@ -19,6 +20,7 @@ import {
   tiebreakTargets,
   timerSegments,
   timerView,
+  verticalRuns,
 } from "./logic.js";
 
 /** `/vendor/qrcode.js`（qrcode-generator）が定義する */
@@ -147,16 +149,39 @@ export function createScreen(
   const count = (label: string, value: HTMLElement, unit: string) =>
     h("p", "count", label, value, unit);
 
-  function header(state: ScreenState): HTMLElement {
+  function header(state: ScreenState, answers: HTMLElement): HTMLElement {
     const question = state.question!;
     return h(
       "header",
-      "head",
-      h("span", "no", `第${question.number}問`),
+      "qhead",
+      h("span", "chip", `第${question.number}問`),
       h("span", "", `全${question.total}問`),
       question.points > 1 ? h("span", "points", `${question.points}点問題`) : null,
-      h("span", "event", state.title),
+      answers,
     );
+  }
+
+  /**
+   * 右の問題パネルと残り時間。短い問題文はパネルに縦書きし、長い問題文は左の`wide`に横書きする
+   */
+  function questionPanel(text: string, timer: HTMLElement) {
+    const vertical = isVerticalQuestion(text);
+    const box = h(
+      "div",
+      "q-box",
+      h(
+        "span",
+        "",
+        ...(vertical
+          ? verticalRuns(text).map((run) => (run.upright ? h("span", "upright", run.text) : run.text))
+          : ["左の問題に答えてね"]),
+      ),
+    );
+    box.dataset.fit = "28";
+    return {
+      side: h("div", "side", h("p", "q-mark", "Q"), box, timer),
+      wide: vertical ? null : fitted("q-wide", text, 24),
+    };
   }
 
   /**
@@ -319,7 +344,7 @@ export function createScreen(
         h("h2", "", ...lines(step.title)),
         h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
         step.buttons
-          ? h("div", "intro-buttons", ...["A", "B", "C", "D"].map((letter, i) => h("span", `c${i + 1}`, letter)))
+          ? h("div", "intro-buttons", ...["1", "2", "3", "4"].map((number, i) => h("span", `c${i + 1}`, number)))
           : null,
       ),
     );
@@ -368,7 +393,7 @@ export function createScreen(
     const base = ring("base", count);
     const light = ring("light", count);
     const number = h("b");
-    const timer = h("div", "timer", base.root, light.root, number);
+    const timer = h("div", seconds >= 100 ? "timer long" : "timer", base.root, light.root, number);
     let deadline = 0;
     const tick = () => {
       const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
@@ -400,75 +425,68 @@ export function createScreen(
 
     const answered = h("b");
     const total = h("span");
-    const bar = h("i");
 
-    /** 人数を足す場所。画像の選択肢は、画像の下の見出しの中 */
-    const rows: HTMLElement[] = [];
     const cards = view.choices.map((choice, index) => {
-      const parts = [
-        h("span", "symbol", symbols[index]!),
-        marksOnly ? null : fitted("choice-text", choice, 28),
-      ];
-      const caption = view.images ? h("div", "caption", ...parts) : null;
-      const card = h(
+      // 画像のある問題は、画像の左上に番号、下に文字を重ねる
+      const text = marksOnly || (view.images && choice === "") ? null : fitted("choice-text", choice, 24);
+      return h(
         "div",
         `choice c${index + 1}`,
-        ...(caption ? [choicePicture(view.images![index], choice), caption] : parts),
+        view.images ? choicePicture(view.images[index], choice) : null,
+        h("span", "symbol", symbols[index]!),
+        text,
       );
-      rows.push(caption ?? card);
-      return card;
     });
     const choices = h(
       "div",
       view.images ? "choices pictures" : marksOnly ? "choices marks" : "choices",
       ...cards,
     );
-    const footer = h("footer", "progress", "回答", answered, total, h("div", "track", bar));
+    const panel = questionPanel(view.text, timer.element);
+    const main = h(
+      "div",
+      panel.wide ? "q-main compact" : "q-main",
+      header(state, h("p", "answers", "回答", answered, total)),
+      panel.wide,
+      choices,
+    );
 
+    /** 解説の枠。人数と同時に場所を空け、正解の強調と同時に文章を出す（強調のときに選択肢を動かさない） */
+    let note: HTMLElement | null = null;
     let counted = false;
     const unit = state.sharedAnswer ? "チーム" : "人";
-    const showCounts = (counts: number[]) => {
+    const showCounts = (counts: number[], text: string | null) => {
       if (counted) return;
       counted = true;
-      rows.forEach((row, index) =>
-        row.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
+      cards.forEach((card, index) =>
+        card.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
       );
-      // 人数の分だけ選択肢の文字の枠が狭くなる
-      fitText(choices);
+      if (text) {
+        note = fitted("note", `解説　${text}`, 24);
+        main.append(note);
+      }
+      // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
+      fitText(main);
     };
-    // 解説が無ければ、下は回答数のままにする
-    let answer: { choice: number; note: string | null };
+    let answer = 0;
     const highlight = highlighter(() => {
       choices.classList.add("answered");
-      const right = cards[answer.choice - 1];
-      right?.classList.add("right");
-      right?.append(h("span", "badge", "正解"));
-      if (answer.note) {
-        footer.classList.add("noted");
-        footer.replaceChildren(fitted("note", `解説　${answer.note}`, 28));
-        fitText(footer);
-      }
+      cards[answer - 1]?.classList.add("right");
+      note?.classList.add("shown");
     });
 
     update = (next) => {
       timer.sync(next.question?.remainingMs ?? 0);
       answered.textContent = String(next.answeredCount);
       total.textContent = `／ ${next.answerTargets}${next.sharedAnswer ? "チーム" : "人"}`;
-      const ratio = next.answeredCount / Math.max(1, next.answerTargets);
-      bar.style.width = `${Math.min(100, ratio * 100)}%`;
       if (next.reveal) {
-        answer = { choice: next.reveal.answer, note: next.reveal.note };
-        showCounts(next.reveal.counts);
+        answer = next.reveal.answer;
+        showCounts(next.reveal.counts, next.reveal.note);
         highlight(next.reveal.highlightInMs);
       }
     };
 
-    return [
-      header(state),
-      h("div", "ask", fitted("question", view.text, 40), timer.element),
-      choices,
-      footer,
-    ];
+    return [h("div", "onair", main, panel.side)];
   }
 
   function ranking(state: ScreenState) {
@@ -567,29 +585,38 @@ export function createScreen(
     // チーム戦はチームの同点を分ける（予想はチームで1つ）
     const team = state.mode === "team";
     const unit = team ? "チーム" : "人";
-    const head = tiebreakHeader("同点決勝", `対象：${tiebreakTargets(view.groups, unit)}`, state);
     const answered = h("b");
-    const progress = h("p", "count", "回答", answered, `／ ${targets}${unit}`);
 
     const timer = clock(view.seconds);
     update = (next) => {
       timer.sync(next.tiebreak?.remainingMs ?? 0);
       answered.textContent = String(next.answeredCount);
     };
+    const panel = questionPanel(view.text, timer.element);
     return [
-      head,
-      h("div", "ask", fitted("question", view.text, 40), timer.element),
       h(
-        "footer",
-        "tb-footer",
+        "div",
+        "onair",
         h(
-          "p",
-          "",
-          team
-            ? "チームで相談して、誰か1人が数値を送ってください。正解に近い順に順位が決まります"
-            : "数値で予想してください。正解に近い順に順位が決まります",
+          "div",
+          "q-main",
+          h(
+            "header",
+            "qhead",
+            h("span", "chip", "同点決勝"),
+            h("span", "targets", `対象：${tiebreakTargets(view.groups, unit)}`),
+            h("p", "answers", "回答", answered, `／ ${targets}${unit}`),
+          ),
+          panel.wide,
+          h(
+            "p",
+            "tb-guide",
+            team
+              ? "チームで相談して、誰か1人が数値を送ってください。正解に近い順に順位が決まります"
+              : "数値で予想してください。正解に近い順に順位が決まります",
+          ),
         ),
-        progress,
+        panel.side,
       ),
     ];
   }

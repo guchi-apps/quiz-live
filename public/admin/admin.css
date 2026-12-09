@@ -157,11 +157,11 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 
 .choices { list-style: none; margin: 10px 0 0; padding: 0; }
 .choices li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 64px; gap: 8px; align-items: center; margin: 5px 0; }
-.mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; font-weight: 800; }
-.k1 { background: #e5484d; color: #fff; }
-.k2 { background: #3b78e7; color: #fff; }
-.k3 { background: #e8a90c; color: #231900; }
-.k4 { background: #219a5b; color: #fff; }
+.mark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-weight: 800; }
+.k1 { background: #3b78e7; color: #fff; }
+.k2 { background: #e5484d; color: #fff; }
+.k3 { background: #219a5b; color: #fff; }
+.k4 { background: #e8a90c; color: #231900; }
 .bar { position: relative; background: var(--t-bg); border-radius: 7px; padding: 4px 10px; overflow: hidden; overflow-wrap: anywhere; }
 .bar i { position: absolute; inset: 0 auto 0 0; opacity: 0.45; }
 .bar span { position: relative; }
@@ -442,6 +442,8 @@ header:has(+ .menu) { border-bottom: 0; }
 /* 選択肢のタイル。正解の選択肢は緑の枠 */
 .editor .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choice-row { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); align-items: center; gap: 8px 10px; background: var(--well); border: 1.5px solid transparent; border-radius: 12px; padding: 10px; }
+/* 画像の列が無いので、入力欄が残りの幅を使う（全ての画面幅） */
+.choice-row.no-image { grid-template-columns: 28px minmax(0, 1fr); }
 .choice-row:has(.correct-toggle input:checked) { border-color: #2fae6d; background: color-mix(in srgb, var(--t-ok) 12%, transparent); }
 .choice-row .mark { flex: none; }
 .choice-row.bad { border-color: var(--t-ng); }
@@ -506,7 +508,6 @@ header:has(+ .menu) { border-bottom: 0; }
   .qhead .mini { min-width: 32px; }
   .editor .choices { grid-template-columns: minmax(0, 1fr); }
   .choice-row { grid-template-columns: 28px 88px minmax(0, 1fr); }
-  .choice-row.no-image { grid-template-columns: 28px minmax(0, 1fr); }
   .slot { width: 88px; }
   .correct-toggle span { min-width: 56px; }
 }
@@ -619,7 +620,7 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
 .p-number { color: var(--t-sub); font-size: 0.8rem; }
 .p-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .p-said { display: flex; align-items: center; justify-content: flex-end; gap: 5px; max-width: 11em; overflow-wrap: anywhere; }
-.p-said .mark { flex: none; width: 20px; height: 20px; border-radius: 5px; font-size: 0.75rem; }
+.p-said .mark { flex: none; width: 20px; height: 20px; font-size: 0.75rem; }
 
 @media (max-width: 700px) {
   .players-wrap { padding: 16px 12px; gap: 22px; }
