@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import {
+  isVerticalQuestion,
   joinUrl,
   paginate,
   parseEventId,
@@ -10,12 +11,30 @@ import {
   tiebreakTargets,
   timerSegments,
   timerView,
+  verticalRuns,
 } from "../src/client/screen/logic";
 import type { EventConfig } from "../src/shared/config";
 import type { PlayerState, RevealView, ScreenState } from "../src/shared/protocol";
 import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
 
 describe("スクリーン画面の計算", () => {
+  it("36文字を超える問題文と改行のある問題文は、縦書きにしない", () => {
+    expect(isVerticalQuestion("あ".repeat(36))).toBe(true);
+    expect(isVerticalQuestion("あ".repeat(37))).toBe(false);
+    expect(isVerticalQuestion("上\n下")).toBe(false);
+  });
+
+  it("縦書きでは、2桁までの数字だけを立てる", () => {
+    expect(verticalRuns("第12回は86,400秒!?")).toEqual([
+      { text: "第", upright: false },
+      { text: "12", upright: true },
+      { text: "回は", upright: false },
+      { text: "86,400", upright: false },
+      { text: "秒", upright: false },
+      { text: "!?", upright: true },
+    ]);
+  });
+
   it("区切りは30秒まで1秒ごとで、超えるとまとめて30個以内にする", () => {
     expect(timerSegments(15)).toEqual({ unit: 1, count: 15 });
     expect(timerSegments(30)).toEqual({ unit: 1, count: 30 });

@@ -58,7 +58,7 @@ body { margin: 0; background: var(--t-bg); }
 .ch.done span:not(.right) { opacity:.28; }
 .ch.done .right { outline:.9cqw solid #ffd23f; }
 .ch.done .right em { background:#ffd23f; color:#10142b; }
-.c1 { background:#c9303a; color:#fff; } .c2 { background:#2362d4; color:#fff; } .c3 { background:#f2b705; color:#1b1500; } .c4 { background:#17804a; color:#fff; }
+.c1 { background:#1566c4; color:#fff; } .c2 { background:#c4202c; color:#fff; } .c3 { background:#17804a; color:#fff; } .c4 { background:#f2b705; color:#1b1500; }
 .mid { text-align:center; font-size:5cqw; font-weight:900; }
 .join { display:flex; justify-content:center; align-items:center; gap:6cqw; }
 .join svg { width:28cqw; height:28cqw; background:#fff; border-radius:1cqw; padding:1.6cqw; }
