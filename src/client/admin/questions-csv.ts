@@ -1,0 +1,155 @@
+/** 問題（通常・同点決勝）とCSVの変換。テストできるようにDOMに触れない。 */
+import { IMAGE_ID } from "../../shared/config.js";
+import { parseCsv, toCsv, unescapeCell } from "../../shared/csv.js";
+import { choiceSymbols } from "../common/choices.js";
+import { MAX_QUESTIONS, type Draft, type DraftQuestion, type DraftTiebreak } from "./editor-model.js";
+
+const MAX_TIEBREAKS = 20;
+const CHOICE_COLUMNS = ["選択肢1", "選択肢2", "選択肢3", "選択肢4"];
+const HEADER = ["種類", "問題文", ...CHOICE_COLUMNS, "正解", "点数", "制限時間(秒)", "解説", "単位", "画像(編集しない)"];
+/** Excelが数値に直さないように、画像IDの前に付ける */
+const IMAGE_PREFIX = "img:";
+
+export type Questions = Pick<Draft, "questions" | "tiebreakQuestions">;
+
+export function questionsToCsv({ questions, tiebreakQuestions }: Questions): string {
+  return toCsv([
+    HEADER,
+    ...questions.map((question) => [
+      "選択",
+      question.q,
+      ...CHOICE_COLUMNS.map((_, index) => question.choices[index] ?? ""),
+      question.answer || "",
+      question.points,
+      question.seconds,
+      question.note,
+      "",
+      question.images ? IMAGE_PREFIX + question.images.map((id) => id ?? "").join(";") : "",
+    ]),
+    ...tiebreakQuestions.map((question) => [
+      "数値",
+      question.q,
+      ...CHOICE_COLUMNS.map(() => ""),
+      question.answer,
+      "",
+      question.seconds,
+      "",
+      question.unit,
+      "",
+    ]),
+  ]);
+}
+
+/**
+ * ファイルの中身を文字にする。Excelの「CSV（コンマ区切り）」はShift_JIS、
+ * 「CSV UTF-8」はUTF-8なので、UTF-8として読めなければShift_JISとみなす。
+ */
+export function decodeCsv(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("shift_jis").decode(bytes);
+  }
+}
+
+/** 列の名前は、全角・半角の違いと空白を無視して比べる */
+const columnName = (text: string) => text.normalize("NFKC").replace(/\s/g, "");
+
+const markOf = (text: string): string | null => {
+  const { symbols, marksOnly } = choiceSymbols([text]);
+  return marksOnly ? symbols[0]! : null;
+};
+
+const isLatinX = (text: string) => /^x$/i.test(text.normalize("NFKC").trim());
+
+/** `3,776`のように桁区切りで保存された数値を戻す */
+const plainNumber = (text: string) =>
+  /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text.trim()) ? text.trim().replaceAll(",", "") : text.trim();
+
+/** 正解の番号。番号のほか、〇×でも書ける。決められなければ0（未選択） */
+function answerNumber(text: string, choices: string[]): number {
+  const value = text.normalize("NFKC").trim();
+  const number = Number(value);
+  if (Number.isInteger(number)) return number >= 1 && number <= choices.length ? number : 0;
+  const mark = isLatinX(value) ? "×" : markOf(value);
+  return mark ? choices.findIndex((choice) => markOf(choice) === mark) + 1 : 0;
+}
+
+function choiceQuestion(cell: (name: string) => string, images: (string | null)[]): DraftQuestion {
+  let choices = CHOICE_COLUMNS.map((name) => (cell(name).trim() ? cell(name) : ""));
+  // 後ろの空欄は選択肢に数えない（画像だけの選択肢は残す）
+  let count = choices.length;
+  while (count > 2 && !choices[count - 1] && !images[count - 1]) count -= 1;
+  choices = choices.slice(0, count);
+  // 〇の相手の半角xは×とみなす
+  if (choices.length === 2 && choices.some((choice) => markOf(choice) === "〇")) {
+    choices = choices.map((choice) => (isLatinX(choice) ? "×" : choice));
+  }
+  const kept = choices.map((_, index) => images[index] ?? null);
+  return {
+    q: cell("問題文"),
+    choices,
+    ...(kept.some(Boolean) ? { images: kept } : {}),
+    answer: answerNumber(cell("正解"), choices),
+    points: cell("点数").trim(),
+    seconds: cell("制限時間(秒)").trim(),
+    note: cell("解説"),
+  };
+}
+
+export type CsvResult = ({ ok: true } & Questions) | { ok: false; error: string };
+
+/**
+ * CSVを下書きの問題にする。表として読めないものはここで断り、
+ * 値の誤り（正解が無い・文字が長いなど）は入力ページの検査に任せる。
+ */
+export function questionsFromCsv(text: string): CsvResult {
+  const fail = (error: string): CsvResult => ({ ok: false, error });
+  // .xlsxはZIPなので`PK`で始まる
+  if (text.startsWith("PK")) return fail("Excelブック（.xlsx）は読み込めません。CSV形式で保存してください");
+
+  const [header = [], ...rows] = parseCsv(text);
+  const columns = header.map(columnName);
+  const missing = ["問題文", "選択肢1", "選択肢2", "正解"].filter((name) => !columns.includes(name));
+  if (missing.length > 0) {
+    return fail(`1行目に列「${missing.join("」「")}」がありません。書き出したCSVの1行目は残してください`);
+  }
+
+  const questions: DraftQuestion[] = [];
+  const tiebreakQuestions: DraftTiebreak[] = [];
+  for (const [index, row] of rows.entries()) {
+    const cell = (name: string) => {
+      const at = columns.findIndex((column) => column === name || column.startsWith(`${name}(`));
+      return unescapeCell(row[at] ?? "");
+    };
+    const image = cell("画像").trim();
+    // 種類と点数だけの行は、空の行とみなす
+    if ([...CHOICE_COLUMNS, "問題文", "正解", "解説", "単位"].every((name) => !cell(name).trim()) && !image) continue;
+
+    const line = `${index + 2}行目`;
+    const kind = cell("種類").trim();
+    if (kind === "数値") {
+      tiebreakQuestions.push({
+        q: cell("問題文"),
+        answer: plainNumber(cell("正解")),
+        unit: cell("単位"),
+        seconds: cell("制限時間(秒)").trim(),
+      });
+      continue;
+    }
+    if (kind !== "" && kind !== "選択") return fail(`${line}: 「種類」は「選択」か「数値」にしてください`);
+
+    const ids = image ? image.slice(IMAGE_PREFIX.length).split(";") : [];
+    if (image && (!image.startsWith(IMAGE_PREFIX) || ids.length > 4 || !ids.every((id) => id === "" || IMAGE_ID.test(id)))) {
+      return fail(`${line}: 「画像」の列が壊れています。書き出した値に戻すか、空欄にしてください`);
+    }
+    questions.push(choiceQuestion(cell, ids.map((id) => id || null)));
+  }
+
+  if (questions.length === 0) return fail("通常の問題が1問もありません");
+  if (questions.length > MAX_QUESTIONS) return fail(`問題は${MAX_QUESTIONS}問までです（${questions.length}問あります）`);
+  if (tiebreakQuestions.length > MAX_TIEBREAKS) {
+    return fail(`同点決勝の問題は${MAX_TIEBREAKS}問までです（${tiebreakQuestions.length}問あります）`);
+  }
+  return { ok: true, questions, tiebreakQuestions };
+}
