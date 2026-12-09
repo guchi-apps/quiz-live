@@ -17,6 +17,16 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.12.1",
+    date: "2026-12-09",
+    changes: [
+      "クイズ表示画面を、テレビのクイズ番組のような見た目に一新しました。",
+      "選択肢の色と番号の割り当てを見直しました。",
+      "PCやiPadで選択肢の入力欄が小さくなってしまう不具合を直しました。",
+      "説明画面で余白の指定が効かない不具合を直しました。",
+    ],
+  },
+  {
     version: "0.12.0",
     date: "2026-12-09",
     changes: [
