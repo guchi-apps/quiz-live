@@ -319,9 +319,9 @@ header:has(+ .menu) { border-bottom: 0; }
 .grp > .sub-field { padding-left: 36px; }
 .sub-field.off { opacity: 0.45; }
 
-.editor input:not([type]), .editor input[type="text"], .editor textarea { background: var(--well); border-color: transparent; }
+.editor input:not([type]), .editor input[type="text"], .editor textarea { background: var(--field-bg, var(--well)); border-color: var(--field-line, transparent); }
 .editor input:focus-visible, .editor textarea:focus-visible { outline: none; border-color: #4d7df0; box-shadow: 0 0 0 3px rgb(77 125 240 / 25%); }
-.editor textarea { font: inherit; font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; color: inherit; width: 100%; resize: vertical; field-sizing: content; }
+.editor textarea { font: inherit; font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--field-line, transparent); color: inherit; width: 100%; resize: vertical; field-sizing: content; }
 .editor input { border-radius: 9px; }
 .editor .field { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
 .editor .field > span, .editor legend { display: block; font-size: 0.8rem; color: var(--t-sub); margin-bottom: 5px; padding: 0; }
@@ -422,7 +422,8 @@ header:has(+ .menu) { border-bottom: 0; }
 .qhead .mini:hover:not(:disabled) { background: var(--t-raised); }
 .qhead .mini[aria-expanded] { border-color: var(--t-border); color: var(--t-link); padding: 6px 12px; }
 .qhead .mini.del { border-color: transparent; }
-.qbody { padding: 16px 16px 4px; border-top: 1px solid var(--line); background: var(--t-bg); }
+/* 編集欄の地は入力欄の既定の色と同じなので、入力欄の方をカードの色と細い枠にする */
+.qbody { padding: 16px 16px 4px; border-top: 1px solid var(--line); background: var(--t-bg); --field-bg: var(--row); --field-line: var(--t-border); }
 .editor .mini { flex: none; min-width: 36px; min-height: 36px; }
 .editor .mini.del { background: transparent; border-color: #e5484d; color: var(--t-ng); }
 .editor .right { text-align: right; margin-bottom: 12px; }
@@ -440,7 +441,6 @@ header:has(+ .menu) { border-bottom: 0; }
 .slot { flex: none; width: 72px; }
 .slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 1.5px dashed var(--t-border); border-radius: 7px; font-size: 0.75rem; color: var(--t-link); }
 .choice-input { min-width: 0; }
-.choice-row .choice-input > input { background: var(--t-bg); }
 .choice-acts { grid-column: 2 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid var(--t-border); border-radius: 8px; padding: 7px 8px; font-size: 0.85rem; color: var(--t-sub); }
 .correct-toggle input:checked + span { border-color: #2fae6d; color: var(--t-ok); background: color-mix(in srgb, var(--t-ok) 18%, transparent); font-weight: bold; }
