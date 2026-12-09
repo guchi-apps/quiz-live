@@ -49,6 +49,7 @@ import {
 } from "./editor-model.js";
 import { adminStore, liveAlert } from "./model.js";
 import { setupMenu } from "./nav.js";
+import { decodeCsv, questionsFromCsv, questionsToCsv, type Questions } from "./questions-csv.js";
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -182,6 +183,8 @@ function persist() {
 /** 入力のたびに呼ぶ。欄は作り直さない（変換中の文字や入力の位置が失われないように） */
 function changed() {
   justSaved = false;
+  // 読み込んだ後に直し始めたら、取り消しは出さない（直した分まで消えるため）
+  banner("csv", null);
   persist();
   if (checking) {
     check();
@@ -765,7 +768,111 @@ function questionSection() {
     open.setAttribute("aria-controls", "ai-box");
     buttons.append(open);
   }
-  return section("questions", "問題", `${draft.questions.length}問`, list, buttons, aiBox());
+  return section("questions", "問題", `${draft.questions.length}問`, csvBar(), list, buttons, aiBox());
+}
+
+// ---- CSVの書き出しと読み込み ----
+
+/** CSVのファイルの上限。問題を上限まで入れても数百KBに収まる */
+const CSV_MAX_BYTES = 2 * 1024 * 1024;
+
+function exportCsv() {
+  const url = URL.createObjectURL(new Blob([questionsToCsv(draft)], { type: "text/csv" }));
+  const anchor = link("", url);
+  anchor.download = `${eventId}-questions.csv`;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+const countText = ({ questions, tiebreakQuestions }: Questions) =>
+  `通常${questions.length}問・同点決勝${tiebreakQuestions.length}問`;
+
+/** 送っている画像は元の問題に入るので、問題を入れ替えると失われる */
+function sendingImages(action: string) {
+  if (uploading.size === 0) return false;
+  toast(`画像を送っています。終わってから${action}ください`, true);
+  return true;
+}
+
+/** 通常の問題と同点決勝の問題を入れ替える */
+function replaceQuestions({ questions, tiebreakQuestions }: Questions) {
+  draft.questions = questions;
+  draft.tiebreakQuestions = tiebreakQuestions;
+  opened.clear();
+  withImages.clear();
+  restructured();
+}
+
+async function importCsv(file: File) {
+  if (sendingImages("読み込んで")) return;
+  if (file.size > CSV_MAX_BYTES) {
+    toast("ファイルが大きすぎます。書き出したCSVを編集して読み込んでください", true);
+    return;
+  }
+  let text: string;
+  try {
+    text = decodeCsv(new Uint8Array(await file.arrayBuffer()));
+  } catch {
+    toast("ファイルを読み込めませんでした。もう一度選んでください", true);
+    return;
+  }
+  const result = questionsFromCsv(text);
+  if (!result.ok) {
+    toast(result.error, true);
+    return;
+  }
+  const before: Questions = { questions: draft.questions, tiebreakQuestions: draft.tiebreakQuestions };
+  const confirmed = await ask(
+    "CSVの内容に置き換える",
+    `画面の問題（${countText(before)}）を、「${file.name}」の内容（${countText(result)}）に置き換えます。「保存する」を押すまで大会には反映されません。`,
+    "置き換える",
+  );
+  if (!confirmed) return;
+  // 誤りがあれば、すぐに示す
+  checking = true;
+  replaceQuestions(result);
+  banner(
+    "csv",
+    "info",
+    node("b", "", `CSVを読み込みました（${countText(result)}）。`),
+    "内容を確かめて「保存する」を押してください。 ",
+    button("読み込む前に戻す", "text-link", () => {
+      if (!sendingImages("戻して")) replaceQuestions(before);
+    }),
+  );
+  scrollTo({ top: 0 });
+}
+
+function csvBar() {
+  const input = node("input");
+  input.type = "file";
+  input.accept = ".csv,text/csv";
+  input.id = "csv-file";
+  input.setAttribute("aria-label", "CSVを読み込む");
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    // 同じファイルを選び直せるようにする
+    input.value = "";
+    if (file) void importCsv(file);
+  });
+  return node(
+    "div",
+    "grp csvbar",
+    node(
+      "div",
+      "csv-text",
+      node("b", "", "Excelでまとめて編集"),
+      node("small", "", "通常の問題と同点決勝の問題を、1つのCSVで出し入れします"),
+    ),
+    node(
+      "div",
+      "csv-buttons",
+      button("↓ CSVを書き出す", "btn", exportCsv, "csv-export"),
+      node("label", "file btn", input, node("span", "", "↑ CSVを読み込む")),
+    ),
+  );
 }
 
 // ---- AIで問題を作る（管理キーだけ） ----
@@ -1497,6 +1604,7 @@ async function save() {
     base = savedText(saved);
     clean = sent;
     justSaved = true;
+    banner("csv", null);
     banner("draft", null);
     banner("offline", null);
     banner("auth", null);
@@ -1573,6 +1681,7 @@ function restoredBanner() {
     " ",
     button("保存済みの内容に戻す", "text-link", async () => {
       if (!(await ask("保存済みの内容に戻す", "保存していない入力は消えます。", "戻す"))) return;
+      banner("csv", null);
       banner("draft", null);
       checking = false;
       errors = [];
