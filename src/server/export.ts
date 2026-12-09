@@ -1,5 +1,6 @@
-/** 結果の書き出し（CSV）。Excelで開く前提で、UTF-8のBOMとCRLFを付ける。 */
+/** 結果の書き出し（CSV）。 */
 import { isSharedAnswer, type EventConfig, type Question } from "../shared/config";
+import { toCsv, type Cell } from "../shared/csv";
 import type { ExportKind } from "../shared/protocol";
 import type { Standings } from "./scoring";
 import type { Participant } from "./views";
@@ -14,24 +15,9 @@ export interface ExportInput {
   guesses: Map<number, Map<string, number>>;
 }
 
-type Cell = string | number | null;
-
-/**
- * ニックネームは自由入力なので、`=`などで始まる値はExcelが数式として実行する。
- * 先頭に`'`を付けて文字列にする（負の数はそのまま）。
- */
-function escapeCell(value: Cell): string {
-  let text = value === null ? "" : String(value);
-  if (/^[=+\-@\t\r＝＋－＠]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
 /** 画像だけの選択肢は、文字の代わりに記号で書く */
 const choiceText = ({ choices }: Question, index: number): string | null =>
   choices[index] === "" ? `${"ABCD"[index]}（画像）` : (choices[index] ?? null);
-
-const toCsv = (rows: Cell[][]) =>
-  `﻿${rows.map((row) => row.map(escapeCell).join(",")).join("\r\n")}\r\n`;
 
 function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const { config, standings, participants, answers, guesses } = input;

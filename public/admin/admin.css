@@ -431,6 +431,14 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor .add:hover:not(:disabled) { background: var(--t-bg); }
 .qlist + .pair, .qlist + .add, .qlist + .field-error + .pair, .qlist + .field-error + .add { margin-top: 10px; }
 
+/* 問題のCSVの書き出し・読み込み */
+.csvbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; }
+.csv-text { flex: 1 1 240px; }
+.csv-text small { display: block; color: var(--t-sub); font-size: 0.8rem; }
+.csv-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 0 1 auto; }
+.csv-buttons .btn { padding: 10px 14px; white-space: nowrap; }
+@media (max-width: 700px) { .csv-buttons { flex: 1 1 100%; } }
+
 /* 選択肢のタイル。正解の選択肢は緑の枠 */
 .editor .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choice-row { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); align-items: center; gap: 8px 10px; background: var(--well); border: 1.5px solid transparent; border-radius: 12px; padding: 10px; }
