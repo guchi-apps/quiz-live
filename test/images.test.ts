@@ -116,8 +116,8 @@ describe("入力ページの画像の下書き", () => {
     expect(JSON.stringify(draft)).toBe(before);
   });
 
-  it("画像のある〇×は、記号をA・Bにして文字も出す", () => {
-    expect(choiceSymbols(["〇", "×"], [ID, null])).toEqual({ symbols: ["A", "B"], marksOnly: false });
+  it("画像のある〇×は、記号を1・2にして文字も出す", () => {
+    expect(choiceSymbols(["〇", "×"], [ID, null])).toEqual({ symbols: ["1", "2"], marksOnly: false });
   });
 
   it("縦横の比を保って縮小し、拡大はしない", () => {
@@ -170,7 +170,7 @@ describe("画像の保存と配信", () => {
     const csv = await request("/api/events/img-flow/export?kind=answers", {
       headers: { Authorization: `Bearer ${ADMIN_KEY}` },
     });
-    expect(await csv.text()).toContain("正解: A（画像）");
+    expect(await csv.text()).toContain("正解: 1（画像）");
 
     const removed = await request("/api/events/img-flow/data", {
       method: "DELETE",

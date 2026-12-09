@@ -100,3 +100,17 @@ export function tiebreakColumns(
     }));
   });
 }
+
+/** これより長い問題文は、右のパネルに縦書きせず、左に横書きする */
+export const VERTICAL_QUESTION_MAX = 36;
+
+export const isVerticalQuestion = (text: string) =>
+  [...text].length <= VERTICAL_QUESTION_MAX && !text.includes("\n");
+
+/** 縦書きの文章を、立てて組む部分（2桁までの数字と「!?」）とそのほかに分ける */
+export function verticalRuns(text: string): { text: string; upright: boolean }[] {
+  return text
+    .split(/([0-9]+(?:[.,][0-9]+)*|[!?]{2})/)
+    .map((run, index) => ({ text: run, upright: index % 2 === 1 && run.length <= 2 }))
+    .filter((run) => run.text !== "");
+}

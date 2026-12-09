@@ -103,10 +103,12 @@
       .pictures .label { font-size: 0.9375rem; }
       .pictures .mine { position: absolute; top: 8px; right: 8px; }
       #counts .picture { flex: none; width: 72px; }
-      .c1 { background: #c9303a; color: #fff; }
-      .c2 { background: #2362d4; color: #fff; }
-      .c3 { background: #f2b705; color: #1b1500; }
-      .c4 { background: #17804a; color: #fff; }
+      .c1 { background: #1566c4; color: #fff; }
+      .c2 { background: #c4202c; color: #fff; }
+      .c3 { background: #17804a; color: #fff; }
+      .c4 { background: #f2b705; color: #1b1500; }
+      #answers:not(.marks) .symbol { display: grid; place-items: center; width: 48px; height: 48px; border: 3px solid; border-radius: 50%; font-size: 1.75rem; }
+      #answers.pictures .symbol { width: 36px; height: 36px; font-size: 1.25rem; }
       #answer-status { display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 12px; color: var(--sub); font-size: 1.125rem; font-weight: 800; }
       #answer-status.sending, #answer-status.late { color: var(--warn); }
       #answer-status.sent { color: var(--ok); }

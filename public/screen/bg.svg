@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+<!-- スクリーンの背景。星・泡・光の帯（自作） -->
+<rect x="120" y="0" width="150" height="1080" fill="#fff" opacity="0.12"/>
+<rect x="360" y="0" width="60" height="1080" fill="#fff" opacity="0.07"/>
+<rect x="700" y="0" width="260" height="1080" fill="#fff" opacity="0.09"/>
+<rect x="1180" y="0" width="90" height="1080" fill="#fff" opacity="0.08"/>
+<rect x="1560" y="0" width="120" height="1080" fill="#fff" opacity="0.1"/>
+<polygon points="110,30 142,106 224,113 161,167 181,247 110,204 39,247 59,167 -4,113 78,106" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<polygon points="190,490 230,585 333,594 254,661 278,761 190,708 102,761 126,661 47,594 150,585" fill="#fff" fill-opacity="0.1" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<polygon points="1780,-90 1833,37 1970,48 1866,138 1898,272 1780,200 1662,272 1694,138 1590,48 1727,37" fill="#fff" fill-opacity="0.14" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<polygon points="1500,240 1524,297 1586,302 1539,343 1553,403 1500,370 1447,403 1461,343 1414,302 1476,297" fill="#fff" fill-opacity="0.1" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<polygon points="40,880 69,950 145,956 87,1005 105,1079 40,1040 -25,1079 -7,1005 -65,956 11,950" fill="#fff" fill-opacity="0.14" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<polygon points="1840,800 1866,864 1935,869 1883,914 1899,981 1840,945 1781,981 1797,914 1745,869 1814,864" fill="#fff" fill-opacity="0.1" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+<circle cx="680" cy="90" r="95" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<circle cx="355" cy="495" r="40" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<circle cx="175" cy="720" r="72" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<circle cx="1590" cy="640" r="60" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<circle cx="230" cy="265" r="20" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<circle cx="1790" cy="760" r="34" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+<path d="M70 74Q70 90 86 90Q70 90 70 106Q70 90 54 90Q70 90 70 74Z" fill="#fff" opacity=".9"/>
+<path d="M480 38Q480 60 502 60Q480 60 480 82Q480 60 458 60Q480 60 480 38Z" fill="#fff" opacity=".9"/>
+<path d="M1085 6Q1085 24 1103 24Q1085 24 1085 42Q1085 24 1067 24Q1085 24 1085 6Z" fill="#fff" opacity=".9"/>
+<path d="M1870 280Q1870 300 1890 300Q1870 300 1870 320Q1870 300 1850 300Q1870 300 1870 280Z" fill="#fff" opacity=".9"/>
+<path d="M105 386Q105 400 119 400Q105 400 105 414Q105 400 91 400Q105 400 105 386Z" fill="#fff" opacity=".9"/>
+<path d="M375 616Q375 640 399 640Q375 640 375 664Q375 640 351 640Q375 640 375 616Z" fill="#fff" opacity=".9"/>
+<path d="M1640 858Q1640 880 1662 880Q1640 880 1640 902Q1640 880 1618 880Q1640 880 1640 858Z" fill="#fff" opacity=".9"/>
+<path d="M220 992Q220 1010 238 1010Q220 1010 220 1028Q220 1010 202 1010Q220 1010 220 992Z" fill="#fff" opacity=".9"/>
+<path d="M1330 1046Q1330 1060 1344 1060Q1330 1060 1330 1074Q1330 1060 1316 1060Q1330 1060 1330 1046Z" fill="#fff" opacity=".9"/>
+</svg>
