@@ -627,7 +627,7 @@ function choiceRows(question: DraftQuestion, index: number) {
   const { symbols } = choiceSymbols(question.choices, question.images);
   const images = showsImages(question);
   const rows = question.choices.map((choice, at) => {
-    const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), "", 100);
+    const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), `選択肢${symbols[at] ?? at + 1}を入力`, 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
     const radio = node("input");
     radio.type = "radio";
@@ -718,7 +718,7 @@ function questionCard(question: DraftQuestion, index: number) {
     node(
       "div",
       "qbody",
-      field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value))),
+      field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value), "問題文を入力")),
       imageToggle(question, index),
       choiceRows(question, index),
       node(
