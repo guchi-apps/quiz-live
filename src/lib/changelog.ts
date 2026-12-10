@@ -17,6 +17,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.12.2",
+    date: "2026-12-10",
+    changes: [
+      "スクリーンの文字（ランキングのタグ、同点決勝の結果、開始前のカウントなど）を、テーマの色で読みやすく表示するようにしました。紹介ページ（about）のスクリーン例を、実際の出題画面に合わせて更新しました。",
+    ],
+  },
+  {
     version: "0.12.1",
     date: "2026-12-09",
     changes: [
