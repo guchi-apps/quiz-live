@@ -4,7 +4,7 @@ name: Claude Review Fix
 # 本リポジトリ側のトリガー定義。ジョブ本体は持たず、issue-deckの再利用可能ワークフローを
 # 参照する（guchi-apps/issue-deck#1066）。
 #
-# **issue-deckのフリート配布用の雛形（workflows/v58）から手で置いた**（#12。参照元にする修復callerが
+# **issue-deckのフリート配布用の雛形から手で置いた**（#12。参照元にする修復callerが
 # 無いリポジトリには画面から配れないため）。
 # （雛形の由来はguchi-apps/issue-deck#1948）。`with:`の値はci.ymlに合わせている。検証コマンド（verify-commands）や
 # ビルド用の環境変数（build-env）はリポジトリごとに違うため入っていない。
