@@ -7,7 +7,7 @@ name: Deploy Retry
 # **コードを直す仕組みではない。** やるのは同じmainの`gh run rerun --failed`だけで、
 # 修正が要る失敗は対象外。上限は1回で、GitHubの`run_attempt`をそのまま上限に使っている。
 #
-# **issue-deckのフリート配布用の雛形（workflows/v58）から手で置いた**（#12。参照元にする修復callerが
+# **issue-deckのフリート配布用の雛形から手で置いた**（#12。参照元にする修復callerが
 # 無いリポジトリには画面から配れないため）。
 # （guchi-apps/issue-deck#1948）。
 #

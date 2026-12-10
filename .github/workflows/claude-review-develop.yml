@@ -5,7 +5,7 @@ name: Claude Code Review (develop向けPR)
 # 持たず、issue-deckの再利用可能ワークフローを参照する
 # （guchi-apps/issue-deck#1078・#1090）。
 #
-# **issue-deckのフリート配布用の雛形（workflows/v58）から手で置いた**（#12。参照元にする修復callerが
+# **issue-deckのフリート配布用の雛形から手で置いた**（#12。参照元にする修復callerが
 # 無いリポジトリには画面から配れないため）。
 # （guchi-apps/issue-deck#1475）。このリポジトリ固有のリスクパスは
 # `wrangler.jsonc`だけを足している。認証・暗号化のように**パス名から判別できない領域**がある場合は、

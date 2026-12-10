@@ -4,7 +4,7 @@ name: Claude PR Repair
 # CI失敗またはコンフリクトで止まっているとき、Claude Codeによる自動修復を起動する
 # ワークフローの、本リポジトリ側のトリガー定義（guchi-apps/issue-deck#1293）。
 #
-# **issue-deckのフリート配布用の雛形（workflows/v58）から手で置いた**（#12。参照元にする修復callerが
+# **issue-deckのフリート配布用の雛形から手で置いた**（#12。参照元にする修復callerが
 # 無いリポジトリには画面から配れないため）。
 # （雛形の由来はguchi-apps/issue-deck#1948）。`with:`の値はci.ymlに合わせている。
 #
