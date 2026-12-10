@@ -44,11 +44,11 @@ body { margin: 0; background: var(--t-bg); }
 
 .about a:focus-visible { outline:3px solid var(--t-ink); outline-offset:3px; }
 
-/* 画面イメージ。実物のスクリーンと同じ暗い色で描き、大きさは枠の幅に合わせる */
+/* 画面イメージ。実物のスクリーンと同じ明るい青の背景と、右の縦書きパネル・縦に並ぶ帯で描き、大きさは枠の幅に合わせる */
 .sc, .ph { --t-bg:#10142b; --t-panel:#1a1f3d; --t-line:#2b3157; --t-sub:#b9bfe0; --t-accent:#ffd23f; color:#fff; font-weight:800; line-height:1.35; }
-.sc { container-type:inline-size; aspect-ratio:16/9; border:5px solid #05060c; border-radius:10px; overflow:hidden; background:radial-gradient(120% 90% at 50% 0%,#222b66,#10142b 62%,#0a0d1f); }
+.sc { container-type:inline-size; aspect-ratio:16/9; border:5px solid #05060c; border-radius:10px; overflow:hidden; background:linear-gradient(115deg,#35c6d4 0%,#1b8fcf 38%,#1560b4 70%,#2f86d0 100%); }
 .sc > div { height:100%; padding:3.5cqw 4cqw; display:flex; flex-direction:column; justify-content:space-between; gap:2cqw; font-size:2.8cqw; }
-.sc .hd { display:flex; justify-content:space-between; align-items:center; color:var(--t-sub); font-size:2.4cqw; }
+.sc .hd { display:flex; justify-content:space-between; align-items:center; color:#fff; font-size:2.4cqw; }
 .pill { display:inline-block; padding:0 2cqw; border-radius:99px; background:#ffd23f; color:#10142b; }
 .sc .q { display:flex; justify-content:space-between; align-items:center; gap:3cqw; font-size:4.6cqw; font-weight:900; }
 .ring { flex:none; display:grid; place-items:center; width:13cqw; height:13cqw; border-radius:50%; border:1.2cqw dashed #ffd23f; font-size:6cqw; }
@@ -58,6 +58,23 @@ body { margin: 0; background: var(--t-bg); }
 .ch.done span:not(.right) { opacity:.28; }
 .ch.done .right { outline:.9cqw solid #ffd23f; }
 .ch.done .right em { background:#ffd23f; color:#10142b; }
+/* 出題画面: 左に帯、右に縦書きの問題文と赤い丸の時計 */
+.tv > div { flex-direction:row; justify-content:flex-start; gap:3cqw; }
+.tv .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1.4cqw; }
+.tv .ch { flex:1; min-height:0; display:flex; flex-direction:column; gap:1cqw; }
+.tv .ch span { flex:1; min-height:0; padding:0 2.5cqw; border-radius:3cqw; border:.4cqw solid #7d92e6; background:linear-gradient(#171d5c,#101549 45%,#1c2f9e); color:#fff; font-size:3.2cqw; }
+.tv .ch i { flex:none; display:grid; place-items:center; width:5.2cqw; height:5.2cqw; border-radius:50%; font-style:normal; font-size:3.2cqw; color:#fff; border:.3cqw solid rgb(255 255 255 / 60%); }
+.tv .c1 i { background:#0b6fd0; } .tv .c2 i { background:#c8101c; } .tv .c3 i { background:#0b8f2f; } .tv .c4 i { background:#e5a800; color:#1b1500; }
+.tv .ch.done span:not(.right) { opacity:.5; }
+.tv .ch.done .right { outline:0; background:linear-gradient(#ff9fb1,#f4486a 50%,#ff8ea6); border-color:#ffd9e0; color:#ffe100; }
+.tv .ch.done .right em { background:#ffb347; color:#c20d18; }
+.tv .ans { font-size:2.4cqw; color:#fff; }
+.tv .note, .tv .guide { padding:.8cqw 2.5cqw; border-radius:2cqw; background:rgb(8 16 70 / 85%); font-size:2.4cqw; }
+.tv .guide { margin:auto 0; padding:4cqw 3cqw; text-align:center; font-size:3.2cqw; border:.4cqw solid #7d92e6; }
+.tv .side { flex:none; width:14cqw; display:flex; flex-direction:column; align-items:center; gap:1cqw; padding:0 0 1.4cqw; border-radius:2.6cqw; border:.6cqw solid #8f9be8; background:linear-gradient(#4a2493,#2a2aa8 60%,#2a55d8); }
+.tv .side b { font-size:7cqw; line-height:1; color:#4fe6e0; -webkit-text-stroke:.8cqw #fff; paint-order:stroke fill; }
+.tv .vq { flex:1; min-height:0; align-self:stretch; margin:0 1cqw; padding:.8cqw; border-radius:1.6cqw; background:linear-gradient(#eef0ff,#d3d9f6); color:#14185e; writing-mode:vertical-rl; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:2.4cqw; line-height:1.3; }
+.tv .ring { width:9cqw; height:9cqw; border:.6cqw solid #e8ecfb; background:radial-gradient(circle at 50% 28%,#ff8a8a,#d41f2c 42%,#8c0b16); color:#fff; font-size:4.6cqw; }
 .c1 { background:#1566c4; color:#fff; } .c2 { background:#c4202c; color:#fff; } .c3 { background:#17804a; color:#fff; } .c4 { background:#f2b705; color:#1b1500; }
 .mid { text-align:center; font-size:5cqw; font-weight:900; }
 .join { display:flex; justify-content:center; align-items:center; gap:6cqw; }
