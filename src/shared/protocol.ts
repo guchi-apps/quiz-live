@@ -389,6 +389,32 @@ export interface EventSummary extends EventSummaryData {
   updatedAt: number | null;
 }
 
+/**
+ * アクセスの記録の種類。`join`は参加登録、`recover`は復帰、`player`・`screen`・`admin`は各画面の接続
+ * （つなぎ直しを含む）、`auth_failed`はキーの間違い
+ */
+export type AccessKind = "join" | "recover" | "player" | "screen" | "admin" | "auth_failed";
+
+/** 1時間ぶんの件数。IPアドレスや端末の情報は持たない */
+export interface AccessCount {
+  /** その1時間の始まり */
+  hour: number;
+  /** 大会ID。大会を指さないキー（管理キー・大会を作るためのキー）の間違いは空文字 */
+  eventId: string;
+  kind: AccessKind;
+  count: number;
+  /** その1時間で最後に数えた時刻 */
+  lastAt: number;
+}
+
+/** `GET /api/access`（管理キーのみ） */
+export interface AccessLogResult {
+  ok: true;
+  counts: AccessCount[];
+  /** 記録にある大会の大会名。分からない大会は載らない */
+  titles: Record<string, string>;
+}
+
 /** `GET /api/events`（管理キーのみ）。作成の新しい順 */
 export interface EventListResult {
   ok: true;

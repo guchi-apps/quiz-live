@@ -1,5 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
-import type { EventSummary, EventSummaryData } from "../shared/protocol";
+import type {
+  AccessCount,
+  AccessKind,
+  AccessLogResult,
+  EventSummary,
+  EventSummaryData,
+} from "../shared/protocol";
+import { ACCESS_RETENTION_MS } from "./access-log";
 import { accessKeyHash, isValidAccessKey, sha256 } from "./auth";
 
 /** 台帳はサーバー全体で1つ。この名前のオブジェクトだけを使う */
@@ -46,6 +53,15 @@ export class EventRegistry extends DurableObject<Env> {
         ip_hash TEXT NOT NULL,
         failed_at INTEGER NOT NULL
       );
+      -- アクセスの件数（1時間・大会・種類ごと）。IPアドレスや端末の情報は持たない
+      CREATE TABLE IF NOT EXISTS access_counts (
+        hour INTEGER NOT NULL,
+        event_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        last_at INTEGER NOT NULL,
+        PRIMARY KEY (hour, event_id, kind)
+      );
     `);
   }
 
@@ -90,6 +106,51 @@ export class EventRegistry extends DurableObject<Env> {
     if (hash !== null && kv.get<StoredCreateKey>("createKey")?.hash === hash) return "ok";
     sql.exec("INSERT INTO create_key_failures (ip_hash, failed_at) VALUES (?, ?)", ipHash, now);
     return "denied";
+  }
+
+  // ---- アクセスの記録 ----
+
+  /** アクセスを1件数える */
+  countAccess(eventId: string, kind: AccessKind, now = Date.now()): void {
+    this.pruneAccess(now);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO access_counts (hour, event_id, kind, count, last_at) VALUES (?, ?, ?, 1, ?)
+       ON CONFLICT (hour, event_id, kind) DO UPDATE SET
+         count = count + 1,
+         last_at = excluded.last_at`,
+      now - (now % 3_600_000),
+      eventId,
+      kind,
+      now,
+    );
+  }
+
+  /** 残っている記録と、記録にある大会の大会名 */
+  accessLog(now = Date.now()): Omit<AccessLogResult, "ok"> {
+    this.pruneAccess(now);
+    const { sql } = this.ctx.storage;
+    const counts = sql
+      .exec<{ hour: number; event_id: string; kind: string; count: number; last_at: number }>(
+        "SELECT hour, event_id, kind, count, last_at FROM access_counts ORDER BY hour",
+      )
+      .toArray()
+      .map((row): AccessCount => ({
+        hour: row.hour,
+        eventId: row.event_id,
+        kind: row.kind as AccessKind,
+        count: row.count,
+        lastAt: row.last_at,
+      }));
+    const recorded = new Set(counts.map((row) => row.eventId));
+    const titles: Record<string, string> = {};
+    for (const event of this.list()) {
+      if (event.title !== null && recorded.has(event.eventId)) titles[event.eventId] = event.title;
+    }
+    return { counts, titles };
+  }
+
+  private pruneAccess(now: number): void {
+    this.ctx.storage.sql.exec("DELETE FROM access_counts WHERE hour < ?", now - ACCESS_RETENTION_MS);
   }
 
   /**
