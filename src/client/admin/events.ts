@@ -83,13 +83,12 @@ let createKeyEnabled: boolean | null = null;
 async function load(key: string): Promise<LoadResult> {
   try {
     const headers = { Authorization: `Bearer ${key}` };
-    const [response, keyResponse] = await Promise.all([
-      fetch("/api/events", { headers, cache: "no-store" }),
-      fetch("/api/create-key", { headers, cache: "no-store" }),
-    ]);
+    const response = await fetch("/api/events", { headers, cache: "no-store" });
     if (response.status === 401) return "denied";
     if (!response.ok) return "failed";
     events = ((await response.json()) as EventListResult).events;
+    // キーが違うときに失敗が2回記録されないように、一覧で通ってから読む
+    const keyResponse = await fetch("/api/create-key", { headers, cache: "no-store" });
     createKeyEnabled = keyResponse.ok
       ? ((await keyResponse.json()) as CreateKeyStatus).enabled
       : null;
