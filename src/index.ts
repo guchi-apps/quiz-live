@@ -2,6 +2,7 @@ import packageJson from "../package.json";
 import { isValidEventId, newEventId } from "./event-id";
 import { recordAccess } from "./server/access-log";
 import { isAdminKey, isValidAccessKey } from "./server/auth";
+import { DeniedCap } from "./server/denied-cap";
 import { generateAiQuestions, parseAiRequest } from "./server/ai-questions";
 import {
   isExportKind,
@@ -74,9 +75,16 @@ const notFound = () => failure(404, NOT_FOUND_MESSAGE);
 const count = (env: Env, ctx: ExecutionContext, eventId: string, kind: AccessKind) =>
   ctx.waitUntil(recordAccess(env, eventId, kind));
 
-/** 大会を指さないキー（管理キー・大会を作るためのキー）の間違いを数える。キーが無いものは数えない */
-function countDenied(request: Request, env: Env, ctx: ExecutionContext) {
-  if (bearer(request)) count(env, ctx, "", "auth_failed");
+const deniedCap = new DeniedCap();
+
+/**
+ * キーを送って断られた分を数える。大会を指さないキー（管理キー・大会を作るためのキー）は
+ * `eventId`を省く。キーが無いものと、記録の上限を超えた分は数えない
+ */
+function countDenied(request: Request, env: Env, ctx: ExecutionContext, eventId = "") {
+  if (bearer(request) && deniedCap.allow(clientIp(request))) {
+    count(env, ctx, eventId, "auth_failed");
+  }
 }
 
 // 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
@@ -238,7 +246,7 @@ async function authorize(
       return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
     case "denied":
       // キーがあるときの`denied`は、大会が存在するときだけ
-      if (key) count(env, ctx, eventId, "auth_failed");
+      countDenied(request, env, ctx, eventId);
       return failure(401, "アクセスキーが違います");
   }
 }
@@ -360,7 +368,10 @@ async function handleEvent(
 
     // 決める・変えるのは作成者（管理キー）だけ。手伝う人が締め出せないようにする
     case "PUT access-key": {
-      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      if (!(await isAdminRequest(request, env))) {
+        countDenied(request, env, ctx);
+        return failure(401, "管理キーが違います");
+      }
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const key = body?.accessKey;
       if (!isValidAccessKey(key)) {
@@ -374,7 +385,10 @@ async function handleEvent(
     // AIで問題を作る。費用がかかるので管理キーだけ（アクセスキー・通行証は通さない）
     case "GET ai-questions":
     case "POST ai-questions": {
-      if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+      if (!(await isAdminRequest(request, env))) {
+        countDenied(request, env, ctx);
+        return failure(401, "管理キーが違います");
+      }
       if ((await event().summary()) === null) return notFound();
       const apiKey = (env as { ANTHROPIC_API_KEY?: string }).ANTHROPIC_API_KEY;
       if (request.method === "GET") {
