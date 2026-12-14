@@ -554,6 +554,19 @@ header:has(+ .menu) { border-bottom: 0; }
   .events-list.narrow-only { display: block; }
 }
 
+/* ---- アクセスの記録（/admin/access。管理キーのみ。並びと表は大会の一覧と共通） ---- */
+.access-page .seg { justify-self: start; width: min(100%, 26rem); background: var(--row); }
+.access-page .event-count { cursor: default; }
+.access-page .event-count small + small, .access-page .event-count strong + small { min-height: 1em; }
+.access-failed strong, .access-ng { color: var(--t-ng); font-weight: bold; }
+.zero { color: var(--t-sub); }
+.day-toggle { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--t-link); cursor: pointer; touch-action: manipulation; }
+.hour-row td { color: var(--t-sub); font-size: 0.85rem; }
+.hour-row td.grow { padding-left: 2em; }
+.access-page table.no-rows { display: none; }
+.access-page .events-list li { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.access-page .events-list .hour-row { padding-left: 1.2em; }
+
 /* AIで問題を作る（管理キーで入っているときだけ出る） */
 .chip.ai { flex: none; border-color: #a78bfa; color: var(--t-text); padding: 1px 8px; font-size: 0.75rem; font-weight: bold; }
 .btn.ai { background: linear-gradient(90deg, #4c2f9e, #2c3d93); border-color: #7c5cff; color: #fff; }

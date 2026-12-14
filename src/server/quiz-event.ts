@@ -20,6 +20,7 @@ import {
   type Role,
   type ServerMessage,
   type ThemeId,
+  type AccessKind,
 } from "../shared/protocol";
 import {
   accessKeyHash,
@@ -39,6 +40,7 @@ import {
 } from "./participants";
 import { computeStandings, EMPTY_STANDINGS, type RankGroup, type Standings } from "./scoring";
 import { Throttle } from "./throttle";
+import { recordAccess } from "./access-log";
 import {
   buildPlayers,
   buildState,
@@ -113,6 +115,8 @@ const INITIAL_PROGRESS: Progress = {
 
 /** ソケットに添付する情報。休止しても残る */
 interface Attachment {
+  /** アクセスの記録に使う大会ID */
+  eventId?: string;
   role: Role;
   /** `hello`・`auth`が済んでいて、状態を送ってよい */
   ready: boolean;
@@ -291,14 +295,19 @@ export class QuizEvent extends DurableObject<Env> {
     return this.verifyAccessKey(key, await hashIp(ip));
   }
 
-  async register(input: RegisterInput): Promise<JoinResponse> {
+  /** `eventId`はアクセスの記録用（大会のDurable Objectは自分の大会IDを知らない） */
+  async register(input: RegisterInput, eventId?: string): Promise<JoinResponse> {
     if (!this.exists()) return notFound();
     if (this.ended()) return ended();
     return register(
       this.ctx.storage.sql,
       input,
       () => this.config(),
-      (participant) => this.addParticipant(participant),
+      (participant) => {
+        // 登録の送り直しは追加にならないので、ここで数えれば二重にならない
+        if (eventId !== undefined) this.countAccess(eventId, "join");
+        return this.addParticipant(participant);
+      },
     );
   }
 
@@ -467,7 +476,9 @@ export class QuizEvent extends DurableObject<Env> {
   // ---- WebSocket ----
 
   override async fetch(request: Request): Promise<Response> {
-    const params = new URL(request.url).searchParams;
+    const { pathname, searchParams: params } = new URL(request.url);
+    // Workerが渡すパスは`/api/events/<大会ID>/ws`。アクセスの記録に使う
+    const eventId = pathname.split("/")[3] ?? "";
     const role = params.get("role") ?? "player";
     if (!isRole(role)) return new Response("invalid role", { status: 400 });
 
@@ -483,14 +494,18 @@ export class QuizEvent extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [role]);
     // スクリーンは公開情報だけなので、すぐ送る
     const ready = exists && role === "screen";
+    const preview = role === "screen" && params.get("preview") === "1";
     server.serializeAttachment({
+      eventId,
       role,
       ready,
       participantId: null,
       connectedAt: Date.now(),
-      preview: role === "screen" && params.get("preview") === "1",
+      preview,
       ipHash,
     } satisfies Attachment);
+    // 司会は認証できてから数える。司会画面の小窓（preview）はスクリーンの接続に数えない
+    if (exists && role !== "admin" && !preview) this.countAccess(eventId, role);
     // HTTPのエラーで断ると画面は理由が分からず再接続を繰り返すので、つないでから閉じる
     if (!exists) {
       this.send(server, { type: "error", code: "not_found" });
@@ -534,6 +549,7 @@ export class QuizEvent extends DurableObject<Env> {
           return;
         }
         if (result !== "ok") {
+          if (data.key) this.countAccess(attachment.eventId, "auth_failed");
           this.send(ws, { type: "error", code: "unauthorized" });
           ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
           return;
@@ -541,6 +557,7 @@ export class QuizEvent extends DurableObject<Env> {
         viaAccessKey = true;
       }
       ws.serializeAttachment({ ...attachment, ready: true, viaAccessKey });
+      this.countAccess(attachment.eventId, "admin");
       if (this.expire()) this.broadcast();
       else this.sendState(ws);
       this.liveCounts.request();
@@ -622,6 +639,11 @@ export class QuizEvent extends DurableObject<Env> {
     return (
       this.ctx.storage.kv.get<boolean>("created") === true || this.config() !== null || this.ended()
     );
+  }
+
+  /** 応答を待たせずに数える。版の更新をまたいだ接続は大会IDを持たないので数えない */
+  private countAccess(eventId: string | undefined, kind: AccessKind): void {
+    if (eventId) this.ctx.waitUntil(recordAccess(this.env, eventId, kind));
   }
 
   private async verifyAccessKey(key: unknown, ipHash: string): Promise<AccessResult> {

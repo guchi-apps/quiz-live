@@ -1,5 +1,6 @@
 import packageJson from "../package.json";
 import { isValidEventId, newEventId } from "./event-id";
+import { recordAccess } from "./server/access-log";
 import { isAdminKey, isValidAccessKey } from "./server/auth";
 import { generateAiQuestions, parseAiRequest } from "./server/ai-questions";
 import {
@@ -16,6 +17,8 @@ import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
 import { REGISTRY_NAME } from "./server/event-registry";
 import {
   MAX_IMAGE_BYTES,
+  type AccessKind,
+  type AccessLogResult,
   type AiStatusResult,
   type ApiResult,
   type CreateEventResult,
@@ -67,6 +70,15 @@ function joinResponse(eventId: string, { status, body }: JoinResponse): Response
 
 const notFound = () => failure(404, NOT_FOUND_MESSAGE);
 
+/** 応答を待たせずに数える */
+const count = (env: Env, ctx: ExecutionContext, eventId: string, kind: AccessKind) =>
+  ctx.waitUntil(recordAccess(env, eventId, kind));
+
+/** 大会を指さないキー（管理キー・大会を作るためのキー）の間違いを数える。キーが無いものは数えない */
+function countDenied(request: Request, env: Env, ctx: ExecutionContext) {
+  if (bearer(request)) count(env, ctx, "", "auth_failed");
+}
+
 // 大会ID1つにつきDurable Object1つが担当する。日本の参加者に近い拠点へ置く
 // （locationHintが効くのは、そのオブジェクトを最初に作るときだけ）
 const eventOf = (env: Env, eventId: string) =>
@@ -113,13 +125,16 @@ async function imageResponse(env: Env, eventId: string, imageId: string): Promis
  * `/api/events`。POSTは大会の作成で、管理キーか作成用のキーで通す。
  * GETは大会の一覧で、管理キーだけ
  */
-async function handleEvents(request: Request, env: Env): Promise<Response> {
+async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== "POST" && request.method !== "GET") {
     return failure(405, "method not allowed");
   }
   const admin = await isAdminRequest(request, env);
   if (request.method === "GET") {
-    if (!admin) return failure(401, "管理キーが違います");
+    if (!admin) {
+      countDenied(request, env, ctx);
+      return failure(401, "管理キーが違います");
+    }
     const events = await registryOf(env).list();
     return json({ ok: true, events } satisfies EventListResult);
   }
@@ -129,7 +144,10 @@ async function handleEvents(request: Request, env: Env): Promise<Response> {
     if (result === "limited") {
       return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
     }
-    if (result === "denied") return failure(401, "アクセスキーが違います");
+    if (result === "denied") {
+      countDenied(request, env, ctx);
+      return failure(401, "アクセスキーが違います");
+    }
   }
   const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
   const accessKey = body?.accessKey;
@@ -156,8 +174,15 @@ async function createEvent(env: Env, admin: boolean, accessKey?: string): Promis
 }
 
 /** `/api/create-key`。大会を作るためだけのキーを、管理キーで見る・決める・止める */
-async function handleCreateKey(request: Request, env: Env): Promise<Response> {
-  if (!(await isAdminRequest(request, env))) return failure(401, "管理キーが違います");
+async function handleCreateKey(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  if (!(await isAdminRequest(request, env))) {
+    countDenied(request, env, ctx);
+    return failure(401, "管理キーが違います");
+  }
   const registry = registryOf(env);
   switch (request.method) {
     case "GET":
@@ -179,6 +204,16 @@ async function handleCreateKey(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/** `/api/access`。アクセスの記録。管理キーだけ */
+async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (request.method !== "GET") return failure(405, "method not allowed");
+  if (!(await isAdminRequest(request, env))) {
+    countDenied(request, env, ctx);
+    return failure(401, "管理キーが違います");
+  }
+  return json({ ok: true, ...(await registryOf(env).accessLog()) } satisfies AccessLogResult);
+}
+
 /**
  * 大会の司会の操作は、管理キーか、その大会のアクセスキーで通す。
  * 管理キーを先に確かめるので、失敗回数の上限に掛かっていても管理キーは使える。
@@ -186,6 +221,7 @@ async function handleCreateKey(request: Request, env: Env): Promise<Response> {
 async function authorize(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   eventId: string,
 ): Promise<{ viaAccessKey: boolean } | Response> {
   if (await isAdminRequest(request, env)) return { viaAccessKey: false };
@@ -201,6 +237,8 @@ async function authorize(
     case "limited":
       return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
     case "denied":
+      // キーがあるときの`denied`は、大会が存在するときだけ
+      if (key) count(env, ctx, eventId, "auth_failed");
       return failure(401, "アクセスキーが違います");
   }
 }
@@ -208,6 +246,7 @@ async function authorize(
 async function handleEvent(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   eventId: string,
   action: string,
 ): Promise<Response> {
@@ -225,7 +264,7 @@ async function handleEvent(
       if (!isRole(role)) return failure(400, "invalid role");
       let viaAccessKey = false;
       if (role === "admin") {
-        const auth = await authorize(request, env, eventId);
+        const auth = await authorize(request, env, ctx, eventId);
         if (auth instanceof Response) return auth;
         viaAccessKey = auth.viaAccessKey;
       }
@@ -244,7 +283,7 @@ async function handleEvent(
     }
 
     case "GET config": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const result = await event().getConfig();
       if (!result) return notFound();
@@ -254,7 +293,7 @@ async function handleEvent(
     }
 
     case "PUT config": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const body = await readJson(request);
       if (body === undefined) return failure(400, "JSONとして読めません");
@@ -265,7 +304,7 @@ async function handleEvent(
     }
 
     case "POST images": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       if (Number(request.headers.get("Content-Length")) > MAX_IMAGE_BYTES) {
         return failure(413, "画像が大きすぎます");
@@ -276,7 +315,7 @@ async function handleEvent(
     }
 
     case "POST commands": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const command = parseCommand(await readJson(request));
       if (!command) return failure(400, "操作の形が正しくありません");
@@ -287,14 +326,14 @@ async function handleEvent(
     }
 
     case "GET players": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const result = await event().players();
       return result ? json(result) : notFound();
     }
 
     case "GET export": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const kind = new URL(request.url).searchParams.get("kind");
       if (!isExportKind(kind)) return failure(400, "invalid kind");
@@ -311,7 +350,7 @@ async function handleEvent(
     }
 
     case "DELETE data": {
-      const auth = await authorize(request, env, eventId);
+      const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const result = await event().deleteData();
       if (!result) return notFound();
@@ -355,7 +394,8 @@ async function handleEvent(
       const nickname = normalizeNickname(body?.nickname);
       if (!nickname) return failure(400, "ニックネームは1〜16文字で入力してください");
       const teamCode = typeof body?.teamCode === "string" ? body.teamCode : null;
-      return joinResponse(eventId, await event().register({ requestId, nickname, teamCode }));
+      const input = { requestId, nickname, teamCode };
+      return joinResponse(eventId, await event().register(input, eventId));
     }
 
     case "POST recover": {
@@ -366,7 +406,9 @@ async function handleEvent(
         return failure(400, "ニックネームと6桁の復帰コードを入力してください");
       }
       const ip = clientIp(request);
-      return joinResponse(eventId, await event().recover({ nickname, code, ip }));
+      const recovered = await event().recover({ nickname, code, ip });
+      if (recovered.body.ok) count(env, ctx, eventId, "recover");
+      return joinResponse(eventId, recovered);
     }
 
     default:
@@ -375,7 +417,7 @@ async function handleEvent(
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     // 稼働中の版の確認。deploy.ymlがshaを今回のコミットと突き合わせる
@@ -384,8 +426,9 @@ export default {
       return json({ version: packageJson.version, sha });
     }
 
-    if (pathname === "/api/events") return handleEvents(request, env);
-    if (pathname === "/api/create-key") return handleCreateKey(request, env);
+    if (pathname === "/api/events") return handleEvents(request, env, ctx);
+    if (pathname === "/api/create-key") return handleCreateKey(request, env, ctx);
+    if (pathname === "/api/access") return handleAccessLog(request, env, ctx);
 
     const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
     if (imageEventId !== undefined && imageId !== undefined) {
@@ -397,7 +440,7 @@ export default {
     const [, eventId, action] = EVENT_PATH.exec(pathname) ?? [];
     if (eventId !== undefined && action !== undefined) {
       if (!isValidEventId(eventId)) return failure(400, "invalid event id");
-      return handleEvent(request, env, eventId, action);
+      return handleEvent(request, env, ctx, eventId, action);
     }
 
     return failure(404, "not found");
