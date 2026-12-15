@@ -30,6 +30,7 @@ import {
   sha256,
   type StoredAccessKey,
 } from "./auth";
+import { DeniedCap } from "./denied-cap";
 import { buildCsv } from "./export";
 import { isRole, parseAnswer, parseParticipantId } from "./input";
 import {
@@ -168,6 +169,8 @@ const ended = (): JoinResponse => ({ status: 410, body: { ok: false, error: ENDE
  */
 export class QuizEvent extends DurableObject<Env> {
   private cache: Data | null = null;
+  /** 司会のWebSocketの認証の失敗を記録する回数の上限 */
+  private readonly deniedCap = new DeniedCap();
   private readonly liveCounts = new Throttle(COUNTS_INTERVAL_MS, () =>
     this.broadcast(["screen", "admin"]),
   );
@@ -549,7 +552,9 @@ export class QuizEvent extends DurableObject<Env> {
           return;
         }
         if (result !== "ok") {
-          if (data.key) this.countAccess(attachment.eventId, "auth_failed");
+          if (data.key && this.deniedCap.allow(attachment.ipHash ?? "")) {
+            this.countAccess(attachment.eventId, "auth_failed");
+          }
           this.send(ws, { type: "error", code: "unauthorized" });
           ws.close(CLOSE_UNAUTHORIZED, "unauthorized");
           return;
