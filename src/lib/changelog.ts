@@ -17,6 +17,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.13.1",
+    date: "2026-12-15",
+    changes: [
+      "内部の不具合修正です。認証に失敗したアクセスの記録に上限を設け、記録漏れと使用量の見積もりのずれを直しました。画面上の操作は変わりません。",
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2026-12-15",
     changes: [
