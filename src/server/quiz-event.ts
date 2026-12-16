@@ -799,6 +799,11 @@ export class QuizEvent extends DurableObject<Env> {
 
         const cutAfter = progress.cuts?.at(-1)?.after ?? 0;
         const number = command.number ?? nextQuestionNumber(config.questions.length, progress.asked, cutAfter);
+        // 番号なしの`open`を送るのは、先出しより前の版から開いたままの司会画面。その画面は「出した最大の番号の次」を
+        // 表示しているので、番号が食い違うときは始めない（表示と違う問題で受付が始まると戻せない）
+        if (command.type === "open" && command.number === undefined && number !== Math.max(0, ...progress.asked) + 1) {
+          if (number !== null) return fail("表示と違う問題が始まるため、出題しませんでした。司会画面を読み込み直してください");
+        }
         const question = number === null ? undefined : config.questions[number - 1];
         if (number === null || !question) {
           return fail(command.number === undefined ? "次の問題はありません" : "その番号の問題はありません");

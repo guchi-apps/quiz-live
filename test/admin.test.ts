@@ -15,6 +15,7 @@ import {
   posterPages,
   remaining,
   screenChoice,
+  skipAction,
   stepBrowsing,
   textColorOn,
   viewOf,
@@ -393,7 +394,9 @@ describe("問題の先出し", () => {
     expect(await countRows("adm-standby-again", "answers")).toBe(1);
 
     const standing = await adminState("adm-standby-again");
-    expect(screenChoice(standing)).toBe("resume");
+    // 直前の締め切りへ戻せるので、「進行中」は選択済みにしない
+    expect(screenChoice(standing)).toBeNull();
+    expect(isAvailable("resume", standing)).toBe(true);
     expect(confirmationFor({ type: "start", number: 1 }, standing, 0)?.ok).toBe("出し直す");
     expect(isAvailable("idle", standing)).toBe(true);
 
@@ -434,6 +437,42 @@ describe("問題の先出し", () => {
     expect(mainAction(standing, 1)?.command).toEqual({ type: "ready", number: 1 });
   });
 
+  it("先出し中に「進行中」で、直前の正解発表へ戻れる", async () => {
+    await setup("adm-standby-resume");
+    await run("adm-standby-resume", { type: "ready" });
+    expect(screenChoice(await adminState("adm-standby-resume"))).toBe("resume");
+
+    await run("adm-standby-resume", { type: "start", number: 1 }, { type: "close" }, { type: "reveal" }, { type: "ready" });
+    expect(screenChoice(await adminState("adm-standby-resume"))).toBeNull();
+    await run("adm-standby-resume", { type: "resume" });
+    const back = await state("adm-standby-resume", "screen");
+    expect(back).toMatchObject({ phase: "reveal", question: { number: 1 } });
+    expect(back.standby).toBeNull();
+  });
+
+  it("締め切り後・正解を出す前に選んだ問題は、2つ目のボタンで出せる", async () => {
+    await setup("adm-pick-closed", { revealHighlight: "manual" });
+    const current = () => adminState("adm-pick-closed");
+    await run("adm-pick-closed", { type: "open" });
+    expect(skipAction(await current(), 2)).toBeNull();
+
+    await run("adm-pick-closed", { type: "close" });
+    expect(skipAction(await current(), null)).toBeNull();
+    expect(mainAction(await current(), 2)?.command).toEqual({ type: "reveal" });
+    expect(skipAction(await current(), 2)).toMatchObject({
+      label: "発表せずに第2問を出す（問題だけ）",
+      command: { type: "ready", number: 2 },
+    });
+
+    await run("adm-pick-closed", { type: "reveal" });
+    expect(mainAction(await current(), 2)?.command).toEqual({ type: "highlight" });
+    expect(skipAction(await current(), 2)?.label).toBe("正解を出さずに第2問を出す（問題だけ）");
+
+    await run("adm-pick-closed", { type: "highlight" });
+    expect(skipAction(await current(), 2)).toBeNull();
+    expect(mainAction(await current(), 2)?.command).toEqual({ type: "ready", number: 2 });
+  });
+
   it("次の画面は、締め切り・人数・正解の順に進む", async () => {
     await setup("adm-next-screen", { revealHighlight: "manual" });
     const next = async () => nextScreen(await adminState("adm-next-screen"), null);
@@ -459,8 +498,17 @@ describe("次に出す問題の番号", () => {
     await setup("adm-skip");
     await run("adm-skip", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" });
     expect(nextNumber(await state<AdminState>("adm-skip", "admin"))).toBe(1);
-    await run("adm-skip", { type: "open" });
-    expect((await state("adm-skip", "screen")).question?.number).toBe(1);
+    await run("adm-skip", { type: "ready" });
+    expect((await state("adm-skip", "screen")).standby?.number).toBe(1);
+  });
+
+  it("古い司会画面の番号なしの出題は、表示と違う問題になるなら断る", async () => {
+    await setup("adm-old-open");
+    await run("adm-old-open", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" });
+    expect((await command("adm-old-open", { type: "open" })).status).toBe(409);
+    expect((await state("adm-old-open", "screen")).phase).toBe("reveal");
+    await run("adm-old-open", { type: "open", number: 1 });
+    expect((await state("adm-old-open", "screen")).question?.number).toBe(1);
   });
 });
 

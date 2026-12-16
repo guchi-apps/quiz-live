@@ -44,6 +44,7 @@ import {
   pickedNumber,
   remaining,
   screenChoice,
+  skipAction,
   stepBrowsing,
   tiePanel,
   viewOf,
@@ -649,6 +650,11 @@ function renderOps(current: AdminState) {
   const step = cutting ? null : mainAction(current, picked);
   main.classList.toggle("ready", !!step?.ready);
   main.classList.toggle("go", !!step?.go);
+  const skip = cutting ? null : skipAction(current, picked);
+  const skipButton = element<HTMLButtonElement>("skip-action");
+  skipButton.hidden = !skip;
+  skipButton.textContent = skip?.label ?? "";
+  skipButton.disabled = locked;
   const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -1028,7 +1034,7 @@ function open(id: string) {
   }
   element<HTMLAnchorElement>("poster-button").href = `/admin/poster?event=${id}`;
   // 届くまでは、前の大会の内容と操作を残さない
-  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-view button[data-command], #main-action")) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-view button[data-command], #main-action, #skip-action")) {
     button.disabled = true;
   }
   for (const part of ["question", "number", "phase", "note", "connections", "participants"]) {
@@ -1350,6 +1356,10 @@ element("main-action").addEventListener("click", () => {
     return;
   }
   const action = state && mainAction(state, picked);
+  if (action) void send(action.command);
+});
+element("skip-action").addEventListener("click", () => {
+  const action = state && skipAction(state, picked);
   if (action) void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {

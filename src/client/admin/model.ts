@@ -136,6 +136,21 @@ export function mainAction(state: AdminState, picked: number | null = null): Mai
   }
 }
 
+/**
+ * 締め切り後・正解を出す前に、一覧で「次に出す」を選んだときの2つ目のボタン。選んでいなければ`null`。
+ * 大きなボタンは正解発表のままにする（出題中に次の問題を選んでおいても、発表を飛ばさないように）
+ */
+export function skipAction(state: AdminState, picked: number | null): MainAction | null {
+  if (!state.configured || picked === null) return null;
+  const closed = state.phase === "closed";
+  if (!closed && !awaitingHighlight(state)) return null;
+  return {
+    command: { type: "ready", number: picked },
+    label: `${closed ? "発表せずに" : "正解を出さずに"}第${picked}問を出す（問題だけ）`,
+    sub: "",
+  };
+}
+
 // ---- 次の画面 ----
 
 /** 「次の画面」に出すもの。`screen`が無ければ、`note`の文だけを出す */
@@ -433,10 +448,11 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
 /** スクリーンの表示の4択。出題・締め切り・正解発表は「進行中」、操作説明は待機中の「説明」 */
 export type ScreenChoice = "resume" | "intro" | "ranking" | "idle";
 
-/** スクリーンの表示の4択で、今選ばれているもの */
-export function screenChoice(state: AdminState): ScreenChoice {
+/** スクリーンの表示の4択で、今選ばれているもの。どれでもなければ`null` */
+export function screenChoice(state: AdminState): ScreenChoice | null {
   if (state.intro) return "intro";
-  if (state.standby) return "resume";
+  // 先出し中も進行中のうち。ただし直前の締め切り・正解発表へ戻せるときは、選択済みにすると押せなくなる
+  if (state.standby) return state.resumable ? null : "resume";
   if (state.phase === "ranking" || state.phase === "idle") return state.phase;
   return "resume";
 }
