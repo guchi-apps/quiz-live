@@ -4,10 +4,11 @@
  * 同じ状態は何度も届く（参加者が再接続するたびに配られる）ため、画面の組み直しと演出は
  * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
  */
+import { nextDeadline } from "../common/sound-model.js";
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
-import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
+import { imageUrl as eventImageUrl, picture, preloadPictures } from "../common/picture.js";
 import { formatTotalSeconds } from "../common/seconds.js";
 import {
   cutCondition,
@@ -125,7 +126,14 @@ export function createScreen(
     eventId,
     origin,
     imageUrl = (imageId) => eventImageUrl(eventId, imageId),
-  }: { eventId: string; origin: string; imageUrl?: (imageId: string) => string },
+    still = false,
+  }: {
+    eventId: string;
+    origin: string;
+    imageUrl?: (imageId: string) => string;
+    /** 残り時間を進めず、届いた値のまま出す（司会画面の「次の画面」） */
+    still?: boolean;
+  },
 ): ScreenView {
   const stage = h("div", "stage");
   const scene = h("main", "scene", h("div", "center", h("p", "lead", "接続中…")));
@@ -147,6 +155,8 @@ export function createScreen(
   let update: (state: ScreenState) => void = () => {};
   let timers: ReturnType<typeof setTimeout>[] = [];
   let intervals: ReturnType<typeof setInterval>[] = [];
+  /** 毎フレームの描画を止める関数 */
+  let frames: (() => void)[] = [];
 
   const count = (label: string, value: HTMLElement, unit: string) =>
     h("p", "count", label, value, unit);
@@ -414,20 +424,30 @@ export function createScreen(
     const light = ring("light", count);
     const number = h("b");
     const timer = h("div", seconds >= 100 ? "timer long" : "timer", base.root, light.root, number);
-    let deadline = 0;
+    let deadline: number | null = null;
+    let shown = -1;
+    let held = 0;
     const tick = () => {
-      const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
+      const { number: left, lit, low } = timerView(still ? held : (deadline ?? 0) - performance.now(), seconds);
+      if (left === shown) return;
+      shown = left;
       number.textContent = String(left);
       timer.classList.toggle("low", low);
       light.arcs.forEach((arc, index) => arc.classList.toggle("off", index >= lit));
     };
 
-    intervals.push(setInterval(tick, 100));
+    // 効果音と揃うように、数字は変わる瞬間のフレームで書き換える
+    let frame = requestAnimationFrame(function loop() {
+      tick();
+      frame = requestAnimationFrame(loop);
+    });
+    frames.push(() => cancelAnimationFrame(frame));
     return {
       element: h("div", "clock", timer),
-      // 届いた「残り」で合わせ直す（端末の時計には頼らない）
+      // 届いた「残り」で合わせ直す（端末の時計には頼らない）。通信の揺れの分は、効果音と同じく追わない
       sync(remainingMs: number) {
-        deadline = performance.now() + remainingMs;
+        held = remainingMs;
+        deadline = nextDeadline(deadline, remainingMs, performance.now());
         tick();
       },
     };
@@ -507,6 +527,42 @@ export function createScreen(
     };
 
     return [h("div", "onair", main, panel.side)];
+  }
+
+  /** 問題文と回答時間だけの画面。選択肢は出さず、画像だけ読み込んでおく */
+  function standby(state: ScreenState) {
+    const view = state.standby!;
+    update = () => {};
+    preloadPictures((view.images ?? []).flatMap((id) => (id ? [imageUrl(id)] : [])));
+    const { count } = timerSegments(view.seconds);
+    const timer = h(
+      "div",
+      view.seconds >= 100 ? "timer long" : "timer",
+      ring("base", count).root,
+      ring("light", count).root,
+      h("b", "", String(view.seconds)),
+    );
+    const panel = questionPanel(view.text, h("div", "clock", timer));
+    return [
+      h(
+        "div",
+        "onair",
+        h(
+          "div",
+          panel.wide ? "q-main compact" : "q-main",
+          h(
+            "header",
+            "qhead",
+            h("span", "chip", `第${view.number}問`),
+            h("span", "", `全${view.total}問`),
+            view.points > 1 ? h("span", "points", `${view.points}点問題`) : null,
+          ),
+          panel.wide,
+          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`), h("p", "", "選択肢はまもなく")),
+        ),
+        panel.side,
+      ),
+    ];
   }
 
   function ranking(state: ScreenState) {
@@ -719,6 +775,7 @@ export function createScreen(
       case "idle":
         if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
         if (state.cut) return JSON.stringify(["cut", state.cut]);
+        if (state.standby) return JSON.stringify(["standby", state.standby]);
         return JSON.stringify([
           "idle",
           state.configured,
@@ -746,8 +803,10 @@ export function createScreen(
     sceneKey = "";
     timers.forEach(clearTimeout);
     intervals.forEach(clearInterval);
+    frames.forEach((stop) => stop());
     timers = [];
     intervals = [];
+    frames = [];
     update = () => {};
   }
 
@@ -762,6 +821,8 @@ export function createScreen(
           ? intro
           : state.cut
           ? cut
+          : state.standby
+          ? standby
           : !state.tiebreak
           ? builders[state.phase]
           : state.phase === "reveal"

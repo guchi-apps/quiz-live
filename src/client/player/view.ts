@@ -460,6 +460,20 @@ function renderCut(state: PlayerState) {
   element("cut-next").textContent = passed ? "次の問題もがんばってください" : "このあとは、この画面で観戦できます";
 }
 
+/** 問題文と回答時間だけの画面。選択肢は司会の合図まで出さない */
+function renderStandby(state: PlayerState) {
+  const standby = state.standby!;
+  element("standby-number").textContent = `第${standby.number}問／全${standby.total}問`;
+  const points = element("standby-points");
+  points.hidden = standby.points === 1;
+  points.textContent = `${standby.points}点問題`;
+  element("standby-text").textContent = standby.text;
+  element("standby-seconds").textContent = `${standby.seconds}秒`;
+  element("standby-note").textContent = state.me?.eliminated
+    ? "観戦中（回答はできません）"
+    : "司会の合図で選択肢が出ます";
+}
+
 /** 作った説明の元。状態は何度も届くので、変わったときだけ作り直す */
 let introKey = "";
 
@@ -524,6 +538,8 @@ export function render(model: Model, choose: (choice: number) => void) {
     renderIntro(state);
   } else if (screen.name === "cut") {
     renderCut(state);
+  } else if (screen.name === "standby") {
+    renderStandby(state);
   } else if (screen.name === "question") {
     renderQuestion(state, state.question!, model, choose);
   } else if (screen.name === "reveal") {

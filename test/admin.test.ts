@@ -9,7 +9,9 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
-  nextCheck,
+  nextNumber,
+  nextScreen,
+  pickedNumber,
   posterPages,
   remaining,
   screenChoice,
@@ -17,6 +19,8 @@ import {
   textColorOn,
   viewOf,
 } from "../src/client/admin/model";
+import { createdStore } from "../src/client/admin/model";
+import { nextQuestionNumber } from "../src/shared/next";
 import { screenOf } from "../src/client/player/model";
 import { buildCsv } from "../src/server/export";
 import type { AdminState, PlayerState } from "../src/shared/protocol";
@@ -157,8 +161,10 @@ describe("司会用画面の判定", () => {
     // 1問目の前は遊び方を映し、映したら出題
     expect(await label()).toBe("操作説明を映す");
     await run("adm-flow", { type: "intro" });
-    expect(await label()).toBe("次の問題を開始");
-    await run("adm-flow", { type: "open" });
+    expect(await label()).toBe("第1問を出す（問題だけ）");
+    await run("adm-flow", { type: "ready" });
+    expect(await label()).toBe("選択肢を出してスタート");
+    await run("adm-flow", { type: "start", number: 1 });
     expect(await label()).toBe("締め切る");
     await run("adm-flow", { type: "close" });
     expect(await label()).toBe("回答人数を確認");
@@ -169,38 +175,15 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBeNull();
   });
 
-  it("次の問題を開始するボタンだけ色を分ける", async () => {
+  it("選択肢を出して開始するボタンだけ色を分ける", async () => {
     await setup("adm-go");
     expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
     await run("adm-go", { type: "intro" });
-    expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, sub: "第1問" });
-    await run("adm-go", { type: "open" });
+    expect(mainAction(await adminState("adm-go"))).toMatchObject({ ready: true, command: { type: "ready" } });
+    await run("adm-go", { type: "ready" });
+    expect(mainAction(await adminState("adm-go"))).toMatchObject({ go: true, command: { type: "start", number: 1 } });
+    await run("adm-go", { type: "start", number: 1 });
     expect(mainAction(await adminState("adm-go"))?.go).toBeFalsy();
-  });
-
-  it("次の問題がカードに出ていなければ、開始の前に確認を挟む", async () => {
-    await setup("adm-check");
-    const current = () => adminState("adm-check");
-    // 第1問の前は、カードに第1問が出ている
-    expect(nextCheck(await current(), null)).toBeNull();
-    // 開始の操作が無い間は挟まない
-    await run("adm-check", { type: "open" });
-    expect(nextCheck(await current(), null)).toBeNull();
-    await run("adm-check", { type: "close" });
-    expect(nextCheck(await current(), null)).toBeNull();
-
-    await run("adm-check", { type: "reveal" });
-    const revealed = await current();
-    expect(nextCheck(revealed, null)).toBe(2);
-    expect(nextCheck(revealed, 2)).toBeNull();
-    // 他の問題を下見している間は、次の問題の確認に戻る
-    expect(nextCheck(revealed, 1)).toBe(2);
-
-    // ランキング・待機は、カードに次の問題が出ている
-    for (const type of ["ranking", "idle"] as const) {
-      await run("adm-check", { type });
-      expect(nextCheck(await current(), null)).toBeNull();
-    }
   });
 
   it("操作説明はスクリーンの表示の「説明」で、待機へ戻すと消える", async () => {
@@ -215,7 +198,7 @@ describe("司会用画面の判定", () => {
     expect(screenChoice(await current())).toBe("idle");
     // 1問出した後の待機では、大きなボタンは次の問題
     await run("adm-intro", { type: "open" }, { type: "close" }, { type: "idle" });
-    expect(mainAction(await current())?.label).toBe("次の問題を開始");
+    expect(mainAction(await current())?.label).toBe("第2問を出す（問題だけ）");
   });
 
   it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {
@@ -236,7 +219,7 @@ describe("司会用画面の判定", () => {
     expect(back).toMatchObject({ phase: "reveal", resumable: false });
     expect(back.question?.number).toBe(1);
     // 強調は押し直さなくてよい
-    expect(mainAction(back)?.label).toBe("次の問題を開始");
+    expect(mainAction(back)?.label).toBe("第2問を出す（問題だけ）");
     expect((await state("adm-resume", "screen")).phase).toBe("reveal");
   });
 
@@ -271,7 +254,7 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBe("正解を出す");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(true);
     await run("adm-manual", { type: "highlight" });
-    expect(await label()).toBe("次の問題を開始");
+    expect(await label()).toBe("第2問を出す（問題だけ）");
     expect(isAvailable("highlight", await adminState("adm-manual"))).toBe(false);
   });
 
@@ -379,6 +362,108 @@ describe("司会用画面の判定", () => {
   });
 });
 
+describe("問題の先出し", () => {
+  const adminState = (eventId: string) => state<AdminState>(eventId, "admin");
+
+  it("問題文と回答時間だけを配り、正解・解説は送らず、回答も受け付けない", async () => {
+    const id = await setup("adm-standby");
+    await run("adm-standby", { type: "ready" });
+    for (const role of ["screen", "player"] as const) {
+      const got = await state("adm-standby", role, id);
+      expect(got.phase).toBe("idle");
+      expect(got.question).toBeNull();
+      expect(Object.keys(got.standby!).sort()).toEqual(["choices", "number", "points", "seconds", "text", "total"]);
+    }
+    const player = await state<PlayerState>("adm-standby", "player", id);
+    expect(screenOf({ state: player, hasIdentity: true, teamCode: null, recovering: false, showingCode: false }).name).toBe("standby");
+    expect((await adminState("adm-standby")).questions[0]!.asked).toBe(false);
+
+    await run("adm-standby", { type: "start", number: 1 });
+    const started = await state("adm-standby", "screen");
+    expect(started.phase).toBe("question");
+    expect(started.standby).toBeNull();
+  });
+
+  it("待機にすると引っ込み、出し直しの回答は開始するまで消さない", async () => {
+    const id = await setup("adm-standby-again");
+    await run("adm-standby-again", { type: "open" });
+    const { question } = await state("adm-standby-again", "screen");
+    await answer("adm-standby-again", id, "answer-0001", question!.round, 1);
+    await run("adm-standby-again", { type: "close" }, { type: "ready", number: 1 });
+    expect(await countRows("adm-standby-again", "answers")).toBe(1);
+
+    const standing = await adminState("adm-standby-again");
+    expect(screenChoice(standing)).toBe("resume");
+    expect(confirmationFor({ type: "start", number: 1 }, standing, 0)?.ok).toBe("出し直す");
+    expect(isAvailable("idle", standing)).toBe(true);
+
+    await run("adm-standby-again", { type: "idle" });
+    expect((await state("adm-standby-again", "screen")).standby).toBeNull();
+    expect((await command("adm-standby-again", { type: "start", number: 1 })).status).toBe(409);
+    expect(await countRows("adm-standby-again", "answers")).toBe(1);
+
+    await run("adm-standby-again", { type: "ready", number: 1 }, { type: "start", number: 1 });
+    expect(await countRows("adm-standby-again", "answers")).toBe(0);
+  });
+
+  it("別の問題に替わった後の開始は断り、始まった後の押し直しはそのまま通す", async () => {
+    await setup("adm-standby-stale");
+    await run("adm-standby-stale", { type: "ready", number: 1 }, { type: "ready", number: 2 });
+    expect((await command("adm-standby-stale", { type: "start", number: 1 })).status).toBe(409);
+    expect((await state("adm-standby-stale", "screen")).standby?.number).toBe(2);
+    await run("adm-standby-stale", { type: "start", number: 2 });
+    const { question } = await state("adm-standby-stale", "screen");
+    await run("adm-standby-stale", { type: "start", number: 2 });
+    expect((await state("adm-standby-stale", "screen")).question?.round).toBe(question!.round);
+  });
+
+  it("一覧で選んだ問題が、大きなボタンと次の画面に入る", async () => {
+    await setup("adm-pick");
+    const idle = await adminState("adm-pick");
+    expect(mainAction(idle, 2)).toMatchObject({ label: "第2問を出す（問題だけ）", command: { type: "ready", number: 2 } });
+    expect(nextScreen(idle, 2)).toMatchObject({ screen: { standby: { number: 2 } } });
+    // 選ばなければ、1問目の前は操作説明
+    expect(nextScreen(idle, null)).toMatchObject({ screen: { intro: { next: 1 } } });
+
+    await run("adm-pick", { type: "ready", number: 2 });
+    const standing = await adminState("adm-pick");
+    expect(pickedNumber(standing, 2)).toBeNull();
+    expect(homeNumber(standing)).toBe(2);
+    expect(nextScreen(standing, null)).toMatchObject({ screen: { phase: "question", question: { number: 2 } } });
+    // 出している問題とは別の問題を選び直せる
+    expect(mainAction(standing, 1)?.command).toEqual({ type: "ready", number: 1 });
+  });
+
+  it("次の画面は、締め切り・人数・正解の順に進む", async () => {
+    await setup("adm-next-screen", { revealHighlight: "manual" });
+    const next = async () => nextScreen(await adminState("adm-next-screen"), null);
+    await run("adm-next-screen", { type: "open" });
+    expect(await next()).toMatchObject({ screen: { phase: "closed", reveal: null } });
+    await run("adm-next-screen", { type: "close" });
+    expect(await next()).toMatchObject({ screen: { phase: "reveal", reveal: { highlightInMs: null } } });
+    await run("adm-next-screen", { type: "reveal" });
+    expect(await next()).toMatchObject({ screen: { phase: "reveal", reveal: { highlightInMs: 0 } } });
+  });
+});
+
+describe("次に出す問題の番号", () => {
+  it("まだ出していない一番小さい番号で、足切りした範囲は指さない", () => {
+    expect(nextQuestionNumber(8, [], 0)).toBe(1);
+    expect(nextQuestionNumber(8, [1, 5], 0)).toBe(2);
+    expect(nextQuestionNumber(8, [1, 2, 5], 5)).toBe(6);
+    expect(nextQuestionNumber(5, [1, 2, 5], 5)).toBeNull();
+    expect(nextQuestionNumber(3, [1, 2, 3], 0)).toBeNull();
+  });
+
+  it("サーバーも司会画面も、飛ばした問題を次にする", async () => {
+    await setup("adm-skip");
+    await run("adm-skip", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" });
+    expect(nextNumber(await state<AdminState>("adm-skip", "admin"))).toBe(1);
+    await run("adm-skip", { type: "open" });
+    expect((await state("adm-skip", "screen")).question?.number).toBe(1);
+  });
+});
+
 describe("問題のカードの下見", () => {
   /** 判定に使う項目だけを持つ状態。`asked`は問題ごとの出題済み */
   const of = (asked: boolean[], question: number | null = null, tiebreak = false) =>
@@ -423,5 +508,23 @@ describe("問題のカードの下見", () => {
 describe("司会画面のURL", () => {
   it("開いているサイトと大会IDから作り、キーは含めない", () => {
     expect(adminPageUrl("https://q.example", "k7mq3x")).toBe("https://q.example/admin/?event=k7mq3x");
+  });
+});
+
+describe("作った直後の小窓の内容", () => {
+  it("保存した内容を読み直せ、消した後と壊れた値では出さない", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+    createdStore(storage).save("abc234", "sample-key");
+    expect(createdStore(storage).read()).toEqual({ eventId: "abc234", accessKey: "sample-key" });
+    createdStore(storage).clear();
+    expect(createdStore(storage).read()).toBeNull();
+    for (const key of ["quiz-live:created"]) values.set(key, "{");
+    expect(createdStore(storage).read()).toBeNull();
+    expect(createdStore(null).read()).toBeNull();
   });
 });

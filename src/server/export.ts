@@ -41,7 +41,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
         entry.teamName,
         entry.score,
         entry.correct,
-        seconds(entry.time),
+        entry.untimed ? null : seconds(entry.time),
         ...(cut ? [eliminated(entry.eliminatedIn)] : []),
       ]),
     ];

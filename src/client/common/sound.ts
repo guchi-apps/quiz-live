@@ -5,7 +5,7 @@
  * ブラウザは操作があるまで音を出させないため、`enable`はボタンを押した中で呼ぶ。
  */
 import { SOUND_ZERO_HEADER } from "../../shared/protocol.js";
-import { playback, soundAction, type Cue } from "./sound-model.js";
+import { nextDeadline, playback, soundAction, type Cue } from "./sound-model.js";
 
 export type EnableResult = "ok" | "denied" | "missing" | "failed";
 
@@ -67,7 +67,9 @@ export function createCountdownSound() {
 
     /** 状態が届くたびに呼ぶ。鳴らす出題でなくなったら止める */
     update(cue: Cue | null) {
-      target = cue && { round: cue.round, deadline: performance.now() + cue.remainingMs };
+      // 鳴らしていない間も数字と同じ時刻を持つ（途中で「音を出す」を押しても揃う）
+      const previous = cue && target?.round === cue.round ? target.deadline : null;
+      target = cue && { round: cue.round, deadline: nextDeadline(previous, cue.remainingMs, performance.now()) };
       sync();
     },
 

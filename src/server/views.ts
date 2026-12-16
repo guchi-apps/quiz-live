@@ -18,12 +18,14 @@ import {
   type QuestionView,
   type RankingView,
   type RevealView,
+  type StandbyView,
   type Role,
   type ScreenState,
   type TiebreakResult,
   type TiebreakView,
   type ThemeId,
 } from "../shared/protocol";
+import { nextQuestionNumber } from "../shared/next";
 import { survivedCut, type Cut, type RankGroup, type Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
@@ -63,6 +65,8 @@ export interface Progress {
   cuts?: Cut[];
   /** 待機中に、最後の足切りの結果を映している。待機以外へ移る操作では消す */
   cutShown?: boolean;
+  /** 待機中に、この番号の問題の問題文と回答時間だけを出している。他の操作では消す */
+  ready?: number | null;
 }
 
 export interface Paused {
@@ -246,11 +250,25 @@ function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
 
 function introView({ config, progress }: Snapshot): IntroView | null {
   if (!config || progress.phase !== "idle" || !progress.intro) return null;
-  const next = Math.max(0, ...progress.asked) + 1;
   return {
     allowChange: config.allowChange,
     scoring: config.mode === "team" ? config.teamScoring : "individual",
-    next: next <= config.questions.length ? next : null,
+    next: nextQuestionNumber(config.questions.length, progress.asked, progress.cuts?.at(-1)?.after ?? 0),
+  };
+}
+
+function standbyView({ config, progress }: Snapshot): StandbyView | null {
+  if (!config || progress.phase !== "idle" || !progress.ready) return null;
+  const question = config.questions[progress.ready - 1];
+  if (!question) return null;
+  return {
+    number: progress.ready,
+    total: config.questions.length,
+    text: question.q,
+    choices: question.choices,
+    ...(question.images ? { images: question.images } : {}),
+    points: question.points,
+    seconds: question.seconds,
   };
 }
 
@@ -281,7 +299,7 @@ function rankingView({ config, progress, standings }: Snapshot, size: number, wi
   return {
     entries: standings.individuals
       .slice(0, size)
-      .map(({ participantId: _, eliminatedIn: __, time, ...entry }) => (withTime ? { ...entry, time } : entry)),
+      .map(({ participantId: _, eliminatedIn: __, time, untimed, ...entry }) => (withTime && !untimed ? { ...entry, time } : entry)),
     teams:
       config?.mode === "team"
         ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
@@ -326,7 +344,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
           total: (shared ? snapshot.standings.teams : snapshot.standings.individuals).length,
           score: mine.score,
           correct: mine.correct,
-          ...(showTime && !shared ? { time: (mine as { time: number }).time } : {}),
+          ...(showTime && !shared && !("untimed" in mine) ? { time: (mine as { time: number }).time } : {}),
         }
       : null,
   };
@@ -409,12 +427,17 @@ export function buildPlayers(
     );
   const teamChoices = byTeam(answers);
   const teamTimes = byTeam(times);
-  /** チームの回答で正解した問題の回答時間の合計 */
-  const teamTime = (teamCode: string | null) =>
-    questions.reduce((total, { number, answer }) => {
+  /** チームの回答で正解した問題の回答時間の合計。記録の無い正解があれば出さない */
+  const teamTime = (teamCode: string | null): number | undefined => {
+    let total = 0;
+    for (const { number, answer } of questions) {
+      if (teamChoices.get(number)?.get(teamCode) !== answer) continue;
       const time = teamTimes.get(number)?.get(teamCode);
-      return teamChoices.get(number)?.get(teamCode) === answer && time !== undefined ? total + time : total;
-    }, 0);
+      if (time === undefined) return undefined;
+      total += time;
+    }
+    return total;
+  };
   return {
     ok: true,
     questions,
@@ -432,11 +455,13 @@ export function buildPlayers(
         times: questions.map(({ number }) =>
           (shared ? teamTimes.get(number)?.get(teamCode) : times.get(number)?.get(id)) ?? null,
         ),
-        time: shared ? teamTime(teamCode) : (ranked.get(id)?.time ?? 0),
+        ...timeField(shared ? teamTime(teamCode) : ranked.get(id)?.untimed ? undefined : (ranked.get(id)?.time ?? 0)),
       };
     }),
   };
 }
+
+const timeField = (time: number | undefined) => (time === undefined ? {} : { time });
 
 export function buildState(
   snapshot: Snapshot,
@@ -475,6 +500,7 @@ export function buildState(
     ),
     intro: introView(snapshot),
     cut: progress.phase === "idle" && progress.cutShown ? lastCutView(snapshot) : null,
+    standby: standbyView(snapshot),
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 

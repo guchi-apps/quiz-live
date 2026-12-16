@@ -6,7 +6,7 @@ import type {
   RegisterRequest,
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
-import { imageUrl } from "../common/picture.js";
+import { imageUrl, preloadPictures } from "../common/picture.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
 import { outdated, parseGuess, receiptFromState, type Receipt } from "./model.js";
@@ -140,6 +140,11 @@ function start({ eventId, teamCode }: JoinUrl) {
     // 回答時間の上りの遅れは往復時間で見積もるので、問題が届いたらその時点の回線で測り直す
     if (next.phase === "question" && next.question && next.question.round !== state?.question?.round) {
       connection.measure();
+    }
+
+    // 選択肢を出す前に画像を読み込んでおき、開始した瞬間に出せるようにする
+    if (next.standby?.images && next.me) {
+      preloadPictures(next.standby.images.flatMap((id) => (id ? [imageUrl(eventId, id)] : [])));
     }
 
     state = next;

@@ -30,6 +30,23 @@ export function playback(remainingMs: number, zeroMs: number, durationMs: number
 /** 届いた「残り」との差がこれを超えたら鳴らし直す。下回る分は通信の揺れとして追わない */
 export const RESYNC_MS = 150;
 
+/**
+ * 届いた「残り」が、今の相手（`deadline`）のままでよい範囲か。
+ * 効果音とスクリーンの数字が同じ基準で合わせ直すように、両方から使う
+ */
+export function holdsDeadline(deadline: number, remainingMs: number, now: number): boolean {
+  return Math.abs(deadline - (now + remainingMs)) <= RESYNC_MS;
+}
+
+/**
+ * 届いた「残り」を受けた後の、制限時間が0になる時刻。同じ出題の`previous`が無ければ`null`を渡す。
+ * 残り0（締め切り）は揺れとして扱わず、すぐ0にする
+ */
+export function nextDeadline(previous: number | null, remainingMs: number, now: number): number {
+  if (previous !== null && remainingMs > 0 && holdsDeadline(previous, remainingMs, now)) return previous;
+  return now + remainingMs;
+}
+
 interface Target {
   round: number;
   /** 制限時間が0になる時刻 */
@@ -48,6 +65,6 @@ export function soundAction(
   if (!cue) return "stop";
   const same = playing?.round === cue.round;
   if (cue.remainingMs <= 0) return same ? "keep" : "stop";
-  if (same && Math.abs(playing.deadline - (now + cue.remainingMs)) <= RESYNC_MS) return "keep";
+  if (same && holdsDeadline(playing.deadline, cue.remainingMs, now)) return "keep";
   return "start";
 }

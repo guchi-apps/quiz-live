@@ -8,6 +8,19 @@ export const imageUrl = (eventId: string, imageId: string) =>
 /** 読み込みに失敗したときに取り直すまでの間。弱い回線で空のままにしないため */
 const RETRY_MS = [1000, 3000, 6000];
 
+/** 先読み中の画像。参照を手放すと、読み終える前に回収されることがある */
+let preloading: { key: string; boxes: HTMLElement[] } = { key: "", boxes: [] };
+
+/**
+ * 出す前の選択肢の画像を読み込んでおく。画面には置かない。
+ * 状態は何度も届くので、同じ画像の組は読み直さない
+ */
+export function preloadPictures(urls: string[]): void {
+  const key = JSON.stringify(urls);
+  if (key === preloading.key) return;
+  preloading = { key, boxes: urls.map((url) => picture(url, "")) };
+}
+
 export function picture(url: string, alt: string): HTMLElement {
   const image = document.createElement("img");
   image.alt = alt;

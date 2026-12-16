@@ -107,6 +107,8 @@ let justSaved = false;
 let part: EditorPart = "all";
 /** モーダルで編集している問題。並べ替えても変わらないように、中身そのもので覚える */
 let editing: DraftQuestion | DraftTiebreak | null = null;
+/** モーダルで開いているのが、`editing`の問題ではなく、その後のセクションの区切り */
+let editingCut = false;
 /** 「進行の設定」を開いているか。既定は閉じる */
 let progressOpen = false;
 /** 説明を開いている項目 */
@@ -724,6 +726,7 @@ function itemRow(
 ) {
   const edit = button("編集", "mini edit", () => {
     editing = item;
+    editingCut = false;
     render();
   }, `${prefix}-${index}-edit`);
   edit.setAttribute("aria-label", `${name}を編集`);
@@ -775,7 +778,7 @@ function renderDialog() {
   const body = element("q-dialog-body");
   const question = draft.questions.find((item) => item === editing);
   const tiebreak = draft.tiebreakQuestions.find((item) => item === editing);
-  if (!question && !tiebreak) {
+  if ((!question && !tiebreak) || (editingCut && !question?.cut)) {
     editing = null;
     body.replaceChildren();
     if (dialog.open) dialog.close();
@@ -784,9 +787,10 @@ function renderDialog() {
   }
   const index = question ? draft.questions.indexOf(question) : draft.tiebreakQuestions.indexOf(tiebreak!);
   element("q-dialog-no").textContent = String(index + 1);
-  element("q-dialog-title").textContent = question ? `第${index + 1}問を編集` : `同点決勝${index + 1}を編集`;
+  element("q-dialog-title").textContent = !question ? `同点決勝${index + 1}を編集` : editingCut ? `第${index + 1}問の後の区切り` : `第${index + 1}問を編集`;
+  element("q-dialog-delete").textContent = editingCut ? "区切りを外す" : "この問題を削除";
   const scroll = body.scrollTop;
-  body.replaceChildren(...(question ? questionFields(question, index) : tiebreakFields(tiebreak!, index)));
+  body.replaceChildren(...(!question ? tiebreakFields(tiebreak!, index) : editingCut ? cutFields(question, index) : questionFields(question, index)));
   if (!dialog.open) dialog.showModal();
   body.scrollTop = scroll;
 }
@@ -794,7 +798,11 @@ function renderDialog() {
 async function removeEditing() {
   const question = draft.questions.find((item) => item === editing);
   const tiebreak = draft.tiebreakQuestions.find((item) => item === editing);
-  if (question) {
+  if (question && editingCut) {
+    delete question.cut;
+    editing = null;
+    restructured(`q-${draft.questions.indexOf(question)}-cut-add`);
+  } else if (question) {
     await removeQuestion(draft.questions, question, `第${draft.questions.indexOf(question) + 1}問`, "add-question");
   } else if (tiebreak) {
     await removeQuestion(draft.tiebreakQuestions, tiebreak, `同点決勝${draft.tiebreakQuestions.indexOf(tiebreak) + 1}`, "add-tiebreak");
@@ -809,52 +817,65 @@ function setupDialog() {
   // 「完了」・×・Escのどれで閉じても、一覧の同じ問題へ戻る
   dialog.addEventListener("close", () => {
     const item = editing;
+    const cut = editingCut;
     if (!item || dialog.open) return;
     editing = null;
     render();
     const question = draft.questions.findIndex((other) => other === item);
     const tiebreak = draft.tiebreakQuestions.findIndex((other) => other === item);
-    element(question >= 0 ? `q-${question}-edit` : `t-${tiebreak}-edit`)?.focus();
+    element(question < 0 ? `t-${tiebreak}-edit` : cut ? `q-${question}-cut-open` : `q-${question}-edit`)?.focus();
   });
 }
 
-/** 問題の後の、セクションの区切り（足切り）。区切っていなければ、区切るためのボタン */
+const CUT_TYPES: [DraftCut["type"], string][] = [["live", "当日に決める"], ["points", "◯点以上で通過"], ["percent", "下位◯%が脱落"]];
+
+const sectionNumber = (index: number) => draft.questions.slice(0, index + 1).filter((item) => item.cut).length;
+
+/** 一覧に出す、区切りの今の条件 */
+function cutSummary(cut: DraftCut) {
+  if (cut.type === "live") return "当日に決める";
+  const value = cut.value.trim() || "◯";
+  return cut.type === "points" ? `${value}点以上で通過` : `下位${value}%が脱落`;
+}
+
+/** 問題の後の、セクションの区切り（足切り）。一覧では1行で、条件はモーダルで決める */
 function cutRow(question: DraftQuestion, index: number) {
   const id = `q-${index}-cut`;
   const cut = question.cut;
   if (!cut) {
     const add = button("＋ ここでセクションを区切る", "cut-add", () => {
       question.cut = { type: "live", value: "" };
-      restructured(`${id}-remove`);
+      restructured(`${id}-open`);
     }, `${id}-add`);
     add.setAttribute("aria-label", `第${index + 1}問の後でセクションを区切る`);
     return add;
   }
 
-  const section = draft.questions.slice(0, index + 1).filter((item) => item.cut).length;
+  const open = button("", "cut-row", () => {
+    editing = question;
+    editingCut = true;
+    render();
+  }, `${id}-open`);
+  const more = node("i", "", "›");
+  more.setAttribute("aria-hidden", "true");
+  open.append(node("b", "", `✂ 第${sectionNumber(index)}セクションはここまで`), node("span", "", cutSummary(cut)), more);
+  open.setAttribute("aria-haspopup", "dialog");
+  open.dataset.path = `questions[${index + 1}].cut`;
+  return open;
+}
+
+function cutFields(question: DraftQuestion, index: number) {
+  const id = `q-${index}-cut`;
+  const cut = question.cut!;
   const path = `questions[${index + 1}].cut`;
-  const box = node(
-    "div",
-    "cut-box",
-    node(
-      "div",
-      "cut-head",
-      node("b", "", `✂ ここまでが第${section}セクション（足切り）`),
-      button("外す", "mini", () => {
-        delete question.cut;
-        restructured(`${id}-add`);
-      }, `${id}-remove`),
-    ),
-    segment<DraftCut["type"]>(
-      id,
-      "条件",
-      [["live", "当日に決める"], ["points", "◯点以上で通過"], ["percent", "下位◯%が脱落"]],
-      cut.type,
-      (type) => {
-        if (type !== cut.type) cut.value = type === "percent" ? "30" : type === "points" ? "3" : "";
-        cut.type = type;
-      },
-    ),
+  const type = segment<DraftCut["type"]>(id, "条件", CUT_TYPES, cut.type, (type) => {
+    if (type !== cut.type) cut.value = type === "percent" ? "30" : type === "points" ? "3" : "";
+    cut.type = type;
+  });
+  type.dataset.path = path;
+  return [
+    node("p", "cut-title", `✂ ここまでが第${sectionNumber(index)}セクション（足切り）`),
+    type,
     ...(cut.type === "live"
       ? []
       : [
@@ -871,14 +892,13 @@ function cutRow(question: DraftQuestion, index: number) {
         ? "正解発表の後に、司会が得点を見て条件を決めます。"
         : "司会の画面に、この条件を入れた状態で出ます。当日に変えられます。",
     ),
-  );
-  box.dataset.path = path;
-  return box;
+  ];
 }
 
 function addQuestion(question: DraftQuestion) {
   draft.questions.push(question);
   editing = question;
+  editingCut = false;
   restructured(`q-${draft.questions.length - 1}-q`);
 }
 
@@ -1311,6 +1331,7 @@ function tiebreakSection() {
     const question = newTiebreakQuestion();
     draft.tiebreakQuestions.push(question);
     editing = question;
+    editingCut = false;
     restructured(`t-${draft.tiebreakQuestions.length - 1}-q`);
   }, "add-tiebreak");
   add.disabled = draft.tiebreakQuestions.length >= 20;
@@ -1657,8 +1678,11 @@ function target(path: string): HTMLElement | null {
 
 function jump(error: FieldError) {
   if (part !== "all" && part !== pathPart(error.path)) setPart(pathPart(error.path));
-  const item = /^(questions|tiebreakQuestions)\[(\d+)\](?!\.cut)/.exec(error.path);
-  if (item) editing = draft[item[1] as "questions" | "tiebreakQuestions"][Number(item[2]) - 1] ?? null;
+  const item = /^(questions|tiebreakQuestions)\[(\d+)\](\.cut)?/.exec(error.path);
+  if (item) {
+    editing = draft[item[1] as "questions" | "tiebreakQuestions"][Number(item[2]) - 1] ?? null;
+    editingCut = Boolean(item[3]);
+  }
   if (PROGRESS_PATHS.includes(error.path)) progressOpen = true;
   render();
   const found = target(error.path);
@@ -1683,7 +1707,7 @@ function showErrors() {
     if (found) {
       found.classList.add("bad");
       // 一覧の問題は行の印だけ
-      if (!found.classList.contains("qcard")) found.after(node("p", "field-error", error.message));
+      if (!found.matches(".qcard, .cut-row")) found.after(node("p", "field-error", error.message));
     }
     const item = /^(questions|tiebreakQuestions)\[(\d+)\]/.exec(error.path);
     if (!item) continue;
