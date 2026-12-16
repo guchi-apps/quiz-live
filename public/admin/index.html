@@ -61,7 +61,8 @@
         <div class="menu-panel">
           <a href="#live" data-view="live">進行<small>出題・締め切り・正解発表</small></a>
           <a href="#players" data-view="players">参加者<small>回答の正誤・正解率・回答率</small></a>
-          <a href="#settings" data-view="settings">問題・設定<small>問題の登録・設定の読み込み・QR</small></a>
+          <a id="menu-questions" data-view="questions">問題<small>問題の入力・CSV・同点決勝の問題</small></a>
+          <a href="#settings" data-view="settings">設定<small>大会名・進行の設定・QR・色</small></a>
           <a href="#results" data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
           <a class="screen-link narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
           <button type="button" class="switch narrow-only"></button>
@@ -87,7 +88,7 @@
           <p id="peek-live" class="peek-live" hidden></p>
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
-          <a id="ended-link" class="btn" href="#settings" hidden>問題・設定へ進む</a>
+          <a id="ended-link" class="btn" href="#settings" hidden>設定へ進む</a>
           <div id="setup" hidden>
             <div class="url-box url-share">
               <small>司会画面のURL</small>
@@ -253,10 +254,11 @@
 
       <div id="view-settings" class="page" hidden>
         <section class="sec">
-          <h2><span class="ic ic-basic" aria-hidden="true">✎</span>大会の設定と問題</h2>
+          <h2><span class="ic ic-basic" aria-hidden="true">✎</span>大会の設定</h2>
           <div class="grp">
-            <a id="edit-config" class="item"><span>設定を入力・修正する<small>大会名・個人戦とチーム戦・問題・同点決勝の問題を入力します。</small></span></a>
-            <button type="button" id="load-config" class="item">設定ファイルを読み込む</button>
+            <a id="edit-basic" class="item"><span>大会名・戦い方・チーム<small>大会名、個人戦かチーム戦か、チーム、スクリーンのQRコード</small></span></a>
+            <a id="edit-progress" class="item"><span>進行の設定<small>制限時間、猶予時間、正解の強調、ランキング、同点決勝</small></span></a>
+            <button type="button" id="load-config" class="item"><span>設定ファイルを読み込む<small>問題と設定をまとめて入れ替えます</small></span></button>
           </div>
         </section>
         <section class="sec">

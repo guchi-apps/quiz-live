@@ -966,8 +966,14 @@ function open(id: string) {
     text.textContent = adminPageUrl(location.origin, id);
   }
   resetCopyButtons();
-  for (const link of ["setup-edit", "edit-config"]) {
-    element<HTMLAnchorElement>(link).href = editorUrl(id);
+  const editorLinks = {
+    "setup-edit": editorUrl(id),
+    "menu-questions": `${editorUrl(id)}&part=questions`,
+    "edit-basic": `${editorUrl(id)}&part=settings`,
+    "edit-progress": `${editorUrl(id)}&part=settings#progress`,
+  };
+  for (const [link, href] of Object.entries(editorLinks)) {
+    element<HTMLAnchorElement>(link).href = href;
   }
   element<HTMLFormElement>("access-form").reset();
   element("key-card").hidden = true;
