@@ -15,7 +15,12 @@ export type TeamScoring = "average" | "sum" | "shared";
 export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
 export type TeamJoin = "url" | "select";
-export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
+/**
+ * 同点の順位の決め方。`numeric`は数値予想問題、`time`は正解した問題の回答時間の合計が短い順
+ * （チーム戦は戦い方に合わせて、平均はメンバーの平均・合計は総和・1チーム1回答はチームの回答の合計）
+ */
+export type TiebreakType = "numeric" | "time";
+export type Tiebreak = { type: TiebreakType; upToRank: number } | { type: "none" };
 
 export interface Team {
   code: string;
@@ -51,6 +56,11 @@ export interface TiebreakQuestion {
 
 /** 数値予想問題の制限時間の初期値。数値の入力は選択より時間がかかる */
 export const TIEBREAK_SECONDS = 30;
+
+/** 制限時間の初期値 */
+export const DEFAULT_SECONDS = 10;
+/** カウントダウンの効果音が鳴る制限時間。音源がこの長さに合わせて作られている */
+export const SOUND_SECONDS = 10;
 
 export interface EventConfig {
   title: string;
@@ -204,7 +214,7 @@ export function parseConfig(input: unknown): ConfigResult {
   ]);
 
   const mode = oneOf<EventMode>(input.mode, "mode", ["individual", "team"]);
-  const defaultSeconds = integer(input.defaultSeconds, "defaultSeconds", 1, 600, 15);
+  const defaultSeconds = integer(input.defaultSeconds, "defaultSeconds", 1, 600, DEFAULT_SECONDS);
 
   const teams =
     mode === "team"
@@ -242,14 +252,17 @@ export function parseConfig(input: unknown): ConfigResult {
   } else if (input.tiebreak !== undefined) {
     if (!isObject(input.tiebreak)) {
       errors.push("tiebreak: オブジェクトにしてください");
-    } else if (oneOf(input.tiebreak.type, "tiebreak.type", ["numeric", "none"]) === "none") {
-      tiebreak = { type: "none" };
     } else {
-      knownKeys(input.tiebreak, "tiebreak.", ["type", "upToRank"]);
-      tiebreak = {
-        type: "numeric",
-        upToRank: integer(input.tiebreak.upToRank, "tiebreak.upToRank", 1, 100, 3),
-      };
+      const type = oneOf(input.tiebreak.type, "tiebreak.type", ["numeric", "time", "none"]);
+      if (type === "none") {
+        tiebreak = { type: "none" };
+      } else {
+        knownKeys(input.tiebreak, "tiebreak.", ["type", "upToRank"]);
+        tiebreak = {
+          type,
+          upToRank: integer(input.tiebreak.upToRank, "tiebreak.upToRank", 1, 100, 3),
+        };
+      }
     }
   }
 

@@ -1,10 +1,13 @@
 /** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。大会を作るためのキーもここで決める。 */
-import type {
-  ApiResult,
-  CreateKeyRequest,
-  CreateKeyStatus,
-  EventListResult,
-  EventSummary,
+import {
+  MAX_SOUND_BYTES,
+  SOUND_ZERO_HEADER,
+  type ApiResult,
+  type CreateKeyRequest,
+  type CreateKeyStatus,
+  type EventListResult,
+  type EventSummary,
+  type SoundZeroRequest,
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
 import {
@@ -144,6 +147,79 @@ async function saveCreateKey(createKey: string | null): Promise<boolean> {
   }
 }
 
+// ---- カウントダウンの効果音 ----
+
+let soundUrl: string | null = null;
+
+function showSound(sound: { blob: Blob; zeroMs: number } | null, status: string) {
+  if (soundUrl) URL.revokeObjectURL(soundUrl);
+  soundUrl = sound && URL.createObjectURL(sound.blob);
+  element("sound-status").textContent = status;
+  element("sound-registered").hidden = !sound;
+  element("sound-delete").hidden = !sound;
+  element("sound-choose").textContent = sound ? "別のMP3に差し替える" : "MP3を選んで登録";
+  const player = element<HTMLAudioElement>("sound-player");
+  if (soundUrl) player.src = soundUrl;
+  else player.removeAttribute("src");
+  if (sound) element<HTMLInputElement>("sound-zero").value = String(sound.zeroMs / 1000);
+}
+
+async function loadSound() {
+  try {
+    const response = await fetch("/api/sound", {
+      headers: { Authorization: `Bearer ${store.key() ?? ""}` },
+      cache: "no-store",
+    });
+    if (response.status === 404) return showSound(null, "まだ登録していません。");
+    if (!response.ok) throw new Error(String(response.status));
+    const blob = new Blob([await response.arrayBuffer()], { type: "audio/mpeg" });
+    showSound({ blob, zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)) }, "登録してあります ✓");
+  } catch {
+    showSound(null, "登録してあるかを読み込めませんでした。「最新にする」でもう一度試せます。");
+  }
+}
+
+async function changeSound(init: RequestInit, done: string): Promise<void> {
+  const key = store.key();
+  if (!key) return showLogin();
+  try {
+    const response = await fetch("/api/sound", { ...init, headers: { Authorization: `Bearer ${key}` } });
+    if (response.status === 401) {
+      store.clearKey();
+      return showLogin("キーが違います");
+    }
+    const result = (await response.json()) as ApiResult;
+    if (!result.ok) return toast(result.error);
+    toast(done, false);
+    await loadSound();
+  } catch {
+    toast("通信できませんでした。もう一度お試しください");
+  }
+}
+
+element("sound-choose").addEventListener("click", () => element("sound-file").click());
+element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (file.size > MAX_SOUND_BYTES) return toast("ファイルが大きすぎます（1.5MBまで）");
+  void changeSound({ method: "PUT", body: file }, "効果音を登録しました");
+});
+element<HTMLFormElement>("sound-zero-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const zeroMs = Math.round(element<HTMLInputElement>("sound-zero").valueAsNumber * 1000);
+  void changeSound(
+    { method: "PATCH", body: JSON.stringify({ zeroMs } satisfies SoundZeroRequest) },
+    "位置を保存しました",
+  );
+});
+element("sound-delete").addEventListener("click", () => {
+  if (confirm("効果音を削除しますか？ すべての大会で鳴らなくなります")) {
+    void changeSound({ method: "DELETE" }, "効果音を削除しました");
+  }
+});
+
 const tag = (event: EventSummary, now: number) =>
   node("span", `tag event-${statusOf(event, now)}`, statusLabel(event, now));
 const openLink = (event: EventSummary) => {
@@ -227,6 +303,7 @@ async function open(key: string): Promise<void> {
     element("list-view").hidden = false;
     render();
     renderCreateKey();
+    void loadSound();
   } finally {
     loading = false;
     reload.disabled = false;

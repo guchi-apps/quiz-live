@@ -15,6 +15,8 @@ import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
+import { createCountdownSound, ENABLE_ERRORS } from "../common/sound.js";
+import { cueOf } from "../common/sound-model.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import {
@@ -289,6 +291,29 @@ async function deleteEvent() {
   } catch {
     toast("通信できませんでした。削除できたかを画面で確かめてください", true);
   }
+}
+
+// ---- カウントダウンの効果音 ----
+
+const sound = createCountdownSound();
+
+function renderSoundButton(loading = false) {
+  const button = element<HTMLButtonElement>("sound-button");
+  button.disabled = loading;
+  button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
+}
+
+async function toggleSound() {
+  if (sound.enabled) {
+    sound.disable();
+    return renderSoundButton();
+  }
+  renderSoundButton(true);
+  const target = eventId;
+  const result = await sound.enable(target, store.keyFor(target));
+  if (target !== eventId) return;
+  renderSoundButton();
+  if (result !== "ok") toast(ENABLE_ERRORS[result], true);
 }
 
 // ---- 司会画面のURL ----
@@ -899,6 +924,7 @@ function showPreview() {
 function showLogin(message = "") {
   connection?.close();
   connection = null;
+  sound.disable();
   showPreview();
   element("app-view").hidden = true;
   element("login-view").hidden = false;
@@ -925,6 +951,9 @@ function showLogin(message = "") {
 
 function open(id: string) {
   connection?.close();
+  sound.disable();
+  sound.update(null);
+  renderSoundButton();
   eventId = id;
   state = null;
   shownList = "";
@@ -1011,6 +1040,7 @@ function open(id: string) {
         store.remember(id);
         store.setLastOpened(id);
       }
+      sound.update(cueOf(state));
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (
         previous &&
@@ -1248,6 +1278,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
+element("sound-button").addEventListener("click", () => void toggleSound());
 for (const button of document.querySelectorAll(".copy-url")) {
   button.addEventListener("click", () => void copyAdminUrl(button));
 }

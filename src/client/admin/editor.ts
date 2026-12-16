@@ -1,12 +1,15 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
 import {
   parseConfig,
+  DEFAULT_SECONDS,
+  SOUND_SECONDS,
   TIEBREAK_SECONDS,
   type EventConfig,
   type EventMode,
   type RevealHighlight,
   type TeamJoin,
   type TeamScoring,
+  type TiebreakType,
 } from "../../shared/config.js";
 import type {
   AdminState,
@@ -58,6 +61,9 @@ import { decodeCsv, questionsFromCsv, questionsToCsv, type Questions } from "./q
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+
+/** 制限時間の欄の下に出す注記 */
+const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒のときだけ鳴ります（${SOUND_SECONDS}秒以外では鳴りません）。`;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -520,7 +526,7 @@ function questionMeta(question: DraftQuestion) {
   const items: [string, string][] = [
     [marks ? "〇×" : `${question.choices.length}択`, ""],
     [`${question.points.trim() || "1"}点`, ""],
-    [`${question.seconds.trim() || draft.defaultSeconds.trim() || "15"}秒`, ""],
+    [`${question.seconds.trim() || draft.defaultSeconds.trim() || DEFAULT_SECONDS}秒`, ""],
     question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
   ];
   const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
@@ -755,9 +761,10 @@ function questionFields(question: DraftQuestion, index: number) {
       field(
         `${path}.seconds`,
         "制限時間（秒）",
-        numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || 15}秒`),
+        numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || DEFAULT_SECONDS}秒`),
       ),
     ),
+    node("p", "hint", SOUND_NOTE),
     field(`${path}.note`, "解説（任意）", textArea(`q-${index}-note`, question.note, (value) => (question.note = value), "正解発表で表示します")),
   ];
 }
@@ -1286,6 +1293,7 @@ function tiebreakFields(question: DraftTiebreak, index: number) {
         numberInput(`t-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${TIEBREAK_SECONDS}秒`),
       ),
     ),
+    node("p", "hint", SOUND_NOTE),
   ];
 }
 
@@ -1321,6 +1329,7 @@ function tiebreakSection() {
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
     "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
+    `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒の問題だけで鳴ります。${SOUND_SECONDS}秒以外では鳴りません。`,
   ],
   graceSeconds: [
     "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",
@@ -1341,6 +1350,8 @@ const HELPS: Record<string, string[]> = {
     "指定した順位までに同じ点数の人がいるとき、その人たちだけに数値を予想する問題（例：東京タワーの高さは何m？）を出し、正解に近い順に順位を決めます。",
     "問題は「問題」の画面の「同点決勝の問題」で登録します。出すかどうかは、当日に司会用画面で決められます。",
     "チーム戦では、同じ点数のチームを分けます。予想はチームで1つで、チームの誰が送ってもかまいません。",
+    "回答時間：指定した順位までに同じ点数の人がいるとき、正解した問題の回答時間（出題から押すまでの秒数）の合計が短い順に並べます。問題は出しません。",
+    "チーム戦の回答時間は戦い方に合わせます。平均はメンバーの合計の平均、合計はメンバーの合計の総和、1チーム1回答はチームの回答の合計です。",
   ],
 };
 
@@ -1401,12 +1412,37 @@ function helpedSegment<T extends string>(
   return box;
 }
 
+const noTiebreakNow = () => draft.tiebreakRank.normalize("NFKC").trim() === "0";
+
+/** 同点の決め方の下に出す説明 */
+function tiebreakHints(team: boolean): HTMLElement[] {
+  if (draft.tiebreakBy === "time") {
+    return [
+      node(
+        "p",
+        "hint",
+        team
+          ? "同じ点数のチームを、正解した問題の回答時間（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）が短い順に並べます。個人の順位の同点は分けません。数値予想の問題は出しません。"
+          : "同じ点数の人を、正解した問題の回答時間の合計が短い順に並べます。数値予想の問題は出しません。",
+      ),
+    ];
+  }
+  if (!team) return [];
+  return [
+    node(
+      "p",
+      "hint",
+      "チーム戦では、同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。",
+    ),
+  ];
+}
+
 /** 閉じているときにも見せる、今の値の要約 */
 function summaryChips(): string[] {
   const seconds = (value: string, fallback: string) => (value.trim() || fallback) + "秒";
   const rank = draft.tiebreakRank.normalize("NFKC").trim();
   return [
-    `制限時間 ${seconds(draft.defaultSeconds, "15")}`,
+    `制限時間 ${seconds(draft.defaultSeconds, String(DEFAULT_SECONDS))}`,
     `猶予 ${seconds(draft.graceSeconds, "10")}`,
     `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
     draft.revealHighlight === "manual"
@@ -1414,7 +1450,9 @@ function summaryChips(): string[] {
       : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
     `ランキング ${draft.rankingSize.trim() || "10"}人`,
     ...(draft.showAnswerTime ? ["回答時間を表示"] : []),
-    rank === "0" ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
+    rank === "0"
+      ? "同点決勝 行わない"
+      : `同点決勝 ${draft.tiebreakBy === "time" ? "回答時間 " : ""}${rank || "3"}位まで`,
   ];
 }
 
@@ -1446,7 +1484,7 @@ function progressSection() {
     "progress-body",
     group(
       "時間",
-      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
+      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", String(DEFAULT_SECONDS)), "秒", "defaultSeconds"),
       unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
     ),
     group(
@@ -1480,28 +1518,28 @@ function progressSection() {
         draft.showAnswerTime === true,
         (value) => (draft.showAnswerTime = value),
         draft.showAnswerTime
-          ? "スクリーンのランキングと参加者のスマホに、回答にかかった秒数を出します。順位の決め方は変わりません。"
+          ? "スクリーンのランキングと参加者のスマホに、回答にかかった秒数を出します。表示するかどうかで順位の決め方は変わりません。"
           : "回答時間は司会用画面の「参加者」とCSVにだけ出します。オンにすると、スクリーンのランキングと参加者のスマホにも出します。",
       ),
-      helpedSegment<"numeric" | "none">(
+      helpedSegment<TiebreakType | "none">(
         "tiebreak",
         "tiebreak",
         "同点の順位を決める",
         "tiebreak",
-        [["numeric", "数値の予想で決める"], ["none", "行わない"]],
-        noTiebreak ? "none" : "numeric",
-        (value) => (draft.tiebreakRank = value === "none" ? "0" : "3"),
+        [["numeric", "数値の予想"], ["time", "回答時間"], ["none", "行わない"]],
+        noTiebreak ? "none" : draft.tiebreakBy,
+        (value) => {
+          if (value === "none") {
+            draft.tiebreakRank = "0";
+            return;
+          }
+          // 行わないから戻したときだけ初期値の順位にする（決め方の切り替えでは順位を残す）
+          if (noTiebreakNow()) draft.tiebreakRank = "3";
+          draft.tiebreakBy = value;
+        },
       ),
       rankField,
-      ...(team && !noTiebreak
-        ? [
-            node(
-              "p",
-              "hint",
-              "チーム戦では、同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。",
-            ),
-          ]
-        : []),
+      ...(noTiebreak ? [] : tiebreakHints(team)),
     ),
   );
 

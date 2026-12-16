@@ -827,7 +827,8 @@ export class QuizEvent extends DurableObject<Env> {
       case "openTiebreak": {
         if (!config) return fail("大会の設定が読み込まれていません");
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
-        if (config.tiebreak.type !== "numeric") return fail("同点決勝を行わない設定です");
+        if (config.tiebreak.type === "none") return fail("同点決勝を行わない設定です");
+        if (config.tiebreak.type !== "numeric") return fail("同点は回答時間で決める設定です");
         // ここで別の出題に移ると、締め切った問題を発表できなくなる
         if (progress.phase === "closed" && progress.number !== null) {
           return fail("締め切った問題の正解を発表してから出してください");

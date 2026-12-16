@@ -18,6 +18,9 @@ import { NOT_FOUND_MESSAGE } from "./server/quiz-event";
 import { REGISTRY_NAME } from "./server/event-registry";
 import {
   MAX_IMAGE_BYTES,
+  MAX_SOUND_BYTES,
+  MAX_SOUND_ZERO_MS,
+  SOUND_ZERO_HEADER,
   type AccessKind,
   type AccessLogResult,
   type AiStatusResult,
@@ -30,7 +33,7 @@ import {
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images|ai-questions)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images|ai-questions|sound)$/;
 /** 保存した画像1枚の場所 */
 const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
@@ -212,6 +215,63 @@ async function handleCreateKey(
   }
 }
 
+/** 効果音の応答。読める人が限られるので、キャッシュには残さない */
+async function soundResponse(env: Env): Promise<Response> {
+  const sound = await registryOf(env).getSound();
+  if (!sound) return failure(404, "効果音が登録されていません");
+  return new Response(sound.data, {
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      [SOUND_ZERO_HEADER]: String(sound.zeroMs),
+    },
+  });
+}
+
+/** MP3の先頭（ID3タグかフレームの同期語）か */
+function looksLikeMp3(data: ArrayBuffer): boolean {
+  const [a, b, c] = new Uint8Array(data);
+  return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && ((b ?? 0) & 0xe0) === 0xe0);
+}
+
+/** `/api/sound`。カウントダウンの効果音の登録・試聴・削除。管理キーだけ */
+async function handleSound(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (!(await isAdminRequest(request, env))) {
+    countDenied(request, env, ctx);
+    return failure(401, "管理キーが違います");
+  }
+  const registry = registryOf(env);
+  switch (request.method) {
+    case "GET":
+      return soundResponse(env);
+    case "PUT": {
+      if (Number(request.headers.get("Content-Length")) > MAX_SOUND_BYTES) {
+        return failure(413, "ファイルが大きすぎます（1.5MBまで）");
+      }
+      const data = await request.arrayBuffer();
+      if (data.byteLength > MAX_SOUND_BYTES) return failure(413, "ファイルが大きすぎます（1.5MBまで）");
+      if (!looksLikeMp3(data)) return failure(400, "MP3のファイルを選んでください");
+      await registry.setSound(data);
+      return json({ ok: true });
+    }
+    case "PATCH": {
+      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
+      const zeroMs = body?.zeroMs;
+      if (typeof zeroMs !== "number" || !Number.isInteger(zeroMs) || zeroMs < 0 || zeroMs > MAX_SOUND_ZERO_MS) {
+        return failure(400, "位置は0〜60秒で指定してください");
+      }
+      if (!(await registry.setSoundZero(zeroMs))) return failure(404, "効果音が登録されていません");
+      return json({ ok: true });
+    }
+    case "DELETE":
+      await registry.deleteSound();
+      return json({ ok: true });
+    default:
+      return failure(405, "method not allowed");
+  }
+}
+
 /** `/api/access`。アクセスの記録。管理キーだけ */
 async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== "GET") return failure(405, "method not allowed");
@@ -309,6 +369,14 @@ async function handleEvent(
       if (!result) return notFound();
       if (result.ok) await syncRegistry(env, eventId);
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
+    }
+
+    // 司会用画面を開ける人（管理キー・その大会のアクセスキー）だけが聴ける
+    case "GET sound": {
+      const auth = await authorize(request, env, ctx, eventId);
+      if (auth instanceof Response) return auth;
+      if ((await event().summary()) === null) return notFound();
+      return soundResponse(env);
     }
 
     case "POST images": {
@@ -443,6 +511,7 @@ export default {
     if (pathname === "/api/events") return handleEvents(request, env, ctx);
     if (pathname === "/api/create-key") return handleCreateKey(request, env, ctx);
     if (pathname === "/api/access") return handleAccessLog(request, env, ctx);
+    if (pathname === "/api/sound") return handleSound(request, env, ctx);
 
     const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
     if (imageEventId !== undefined && imageId !== undefined) {
