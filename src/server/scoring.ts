@@ -6,6 +6,7 @@
  * チーム戦ではチームの同点だけを分け（予想はチームで1つ）、個人の順位の同点は分けない。
  */
 import { isSharedAnswer, type EventConfig, type Question } from "../shared/config";
+import type { CutRule } from "../shared/cut";
 import type { RankingEntry, TeamRankingEntry } from "../shared/protocol";
 
 export interface ScoringInput {
@@ -18,6 +19,41 @@ export interface ScoringInput {
   answers: { participantId: string; question: number; choice: number }[];
   /** 正解発表が済んだ同点決勝（発表の順） */
   tiebreaks?: TiebreakRound[];
+  /** 発表済みの足切り（発表の順。個人戦だけ） */
+  cuts?: Cut[];
+}
+
+/** 発表した足切り1回分 */
+export interface Cut {
+  /** この番号の問題までがセクション */
+  after: number;
+  rule: CutRule;
+  /** 通過に必要だったセクションの得点 */
+  minScore: number;
+  /** 発表した時点で勝ち残っていた人の、セクションの得点。載っていない人は対象外 */
+  scores: Record<string, number>;
+}
+
+export const survivedCut = (cut: Cut, id: string): boolean =>
+  Object.hasOwn(cut.scores, id) && cut.scores[id]! >= cut.minScore;
+
+/** 第`from`問から第`to`問までの、発表済みの問題の得点 */
+export function sectionScores(
+  input: Pick<ScoringInput, "questions" | "revealed" | "answers">,
+  ids: Iterable<string>,
+  from: number,
+  to: number,
+): Record<string, number> {
+  const scores: Record<string, number> = {};
+  for (const id of ids) scores[id] = 0;
+  const revealed = new Set(input.revealed);
+  for (const { participantId, question, choice } of input.answers) {
+    if (!Object.hasOwn(scores, participantId)) continue;
+    if (question < from || question > to || !revealed.has(question)) continue;
+    const item = input.questions[question - 1];
+    if (item?.answer === choice) scores[participantId]! += item.points;
+  }
+  return scores;
 }
 
 export interface TiebreakRound {
@@ -53,7 +89,11 @@ export interface TeamStanding extends TeamRankingEntry {
 
 export interface Standings {
   /** 順位の順に全員分。チーム戦では同点決勝を反映しない（同点決勝はチームの順位を分ける） */
-  individuals: (RankingEntry & { participantId: string })[];
+  individuals: (RankingEntry & {
+    participantId: string;
+    /** 脱落したセクションの番号（1始まり）。最初の足切りより後に登録した人は0 */
+    eliminatedIn?: number;
+  })[];
   /** 順位の順。個人戦では空。`code`・`correct`はサーバーの中だけで使う */
   teams: TeamStanding[];
   /** 同点決勝が必要な組（`upToRank`位まで。`tiebreak`が`none`なら空）。チーム戦ではチームの組 */
@@ -139,7 +179,7 @@ function tiesOf(
 }
 
 export function computeStandings(input: ScoringInput): Standings {
-  const { config, questions, participants, answers, tiebreaks = [] } = input;
+  const { config, questions, participants, answers, tiebreaks = [], cuts = [] } = input;
   const revealed = new Set(input.revealed);
   // 1問も発表していないうちは、全員同点の順位を出さない
   if (revealed.size === 0) return EMPTY_STANDINGS;
@@ -157,16 +197,28 @@ export function computeStandings(input: ScoringInput): Standings {
     }
   }
 
+  // 勝ち残った回数が多い人が上、同じなら総得点の多い人が上。最初の足切りより後に登録した人は最後
+  const passed = (id: string): number => {
+    const first = cuts[0];
+    if (first && !Object.hasOwn(first.scores, id)) return -1;
+    const out = cuts.findIndex((cut) => !survivedCut(cut, id));
+    return out < 0 ? cuts.length : out;
+  };
   const individualGroups = groupBy(
     participants.map(({ id }) => id),
-    (id) => -totals.get(id)!.score,
+    // 得点の上限（200問 × 100点）より大きい幅で、段を分ける
+    (id) => -(passed(id) * 1e6 + totals.get(id)!.score),
   );
+  const eliminatedIn = (id: string): number | null => {
+    const count = passed(id);
+    return count === cuts.length ? null : count + 1;
+  };
 
   if (config.mode === "team") {
     // チーム戦では、同点決勝はチームの同点だけを分ける（個人の順位の同点は同じ順位のまま）
     const { teams, ties, outcomes } = teamStandings(config, participants, totals, answered, tiebreaks);
     // 1チーム1回答では、押した人に点が偏るだけなので個人の順位を出さない
-    const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, individualGroups);
+    const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, individualGroups, () => null);
     return { individuals, teams, ties, tiebreaks: outcomes };
   }
 
@@ -175,7 +227,7 @@ export function computeStandings(input: ScoringInput): Standings {
     return value === undefined ? undefined : { value, by: null };
   });
   return {
-    individuals: individualEntries(config, participants, totals, groups),
+    individuals: individualEntries(config, participants, totals, groups, eliminatedIn),
     teams: [],
     ties: tiesOf(config, groups),
     tiebreaks: outcomes,
@@ -187,13 +239,16 @@ function individualEntries(
   participants: ScoringInput["participants"],
   totals: Map<string, { score: number; correct: number }>,
   groups: string[][],
+  eliminatedIn: (id: string) => number | null,
 ): Standings["individuals"] {
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
   const byId = new Map(participants.map((participant) => [participant.id, participant]));
   return withRanks(groups).flatMap(({ rank, items }) =>
     items.map((id) => {
       const { nickname, teamCode } = byId.get(id)!;
+      const out = eliminatedIn(id);
       return {
+        ...(out === null ? {} : { eliminated: true as const, eliminatedIn: out }),
         participantId: id,
         rank,
         nickname,

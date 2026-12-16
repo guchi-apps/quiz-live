@@ -648,3 +648,43 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
   .p-label { position: static; width: auto; height: auto; clip-path: none; color: var(--t-sub); font-size: 0.8rem; }
   .p-answered { margin-left: 8px; }
 }
+
+/* ---- 足切り（進行） ---- */
+.cut [hidden] { display: none !important; }
+.seg.cut-tabs { grid-template-columns: 1fr 1fr; }
+.cut-pick { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0; }
+.cut-pick p { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin: 0; min-width: 0; flex: 1; font-weight: bold; }
+.cut-pick b { font-size: 3.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.cut-step { flex: none; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--t-raised); color: var(--t-text); font: inherit; font-size: 1.75rem; cursor: pointer; touch-action: manipulation; }
+.cut-step:disabled { opacity: 0.33; cursor: default; }
+.cut-dist { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 5px; font-size: 0.8rem; max-height: 14rem; overflow-y: auto; }
+.cut-dist li { display: grid; grid-template-columns: 3.5em 1fr 3.5em; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.cut-dist i { display: block; height: 14px; border-radius: 99px; background: var(--t-ok); min-width: 6px; }
+.cut-dist li.out i { background: var(--t-ng); }
+.cut-dist em { font-style: normal; text-align: right; }
+.cut-dist li.border { padding-top: 6px; border-top: 2px dashed var(--t-warn); }
+.cut-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cut-counts .stat { background: var(--t-raised); border-radius: 12px; padding: 9px 4px; text-align: center; }
+.cut-counts small { display: block; font-size: 0.75rem; color: var(--t-sub); }
+.cut-counts strong { font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+.cut-counts .in strong { color: var(--t-ok); }
+.cut-counts .out strong { color: var(--t-ng); }
+#cut-note:empty { display: none; }
+#cut-skip { margin-top: 12px; }
+.cut-summary { margin: 0; display: grid; }
+.cut-summary div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--t-line); }
+.cut-summary div:first-child { border-top: 0; padding-top: 0; }
+.cut-summary dd { margin: 0; font-weight: bold; }
+.cut-actions { display: grid; gap: 8px; margin-top: 8px; }
+.btn.cut-undo { color: var(--t-ng); }
+.out-label { display: inline-block; margin-left: 6px; font-size: 0.75em; color: var(--t-ng); }
+
+/* ---- 足切り（入力ページ） ---- */
+.editor .cut-add { display: block; width: 100%; padding: 8px; border: 0; background: none; color: var(--t-link); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.editor .cut-box { margin: 10px; padding: 12px 14px; border: 2px dashed var(--t-ng); border-radius: 14px; display: grid; gap: 10px; min-width: 0; }
+.editor .cut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.editor .cut-box .field { display: grid; gap: 6px; padding: 0; min-width: 0; }
+.editor .cut-box .seg { display: flex; }
+.editor .cut-box .seg label { flex: 1; min-width: 0; }
+.editor .cut-box .seg span { padding: 8px 6px; white-space: normal; }
+.editor .cut-box .hint { margin: 0; }

@@ -122,6 +122,8 @@ function renderQuestion(
   const view = answerView(state, model.pending, model.receipt, model.remainingMs);
   const { symbols, marksOnly } = choiceSymbols(question.choices, question.images);
 
+  const watching = state.me?.eliminated === true;
+  element("watching").hidden = !watching;
   element("number").textContent = `第${question.number}問／全${question.total}問`;
   const points = element("points");
   points.hidden = question.points === 1;
@@ -176,7 +178,8 @@ function renderQuestion(
 
   const status = element("answer-status");
   status.className = view.delivery;
-  status.textContent = answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols);
+  // 観戦中のことは、問題の上に出している
+  status.textContent = watching ? "" : answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols);
 }
 
 const VERDICTS = { correct: "⭕ 正解", wrong: "❌ 不正解", unanswered: "未回答" };
@@ -189,8 +192,9 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
   const label = (index: number) => (marksOnly ? "" : question.choices[index]!);
 
   const heading = element("verdict");
-  heading.className = result;
-  heading.textContent = VERDICTS[result];
+  const watching = state.me?.eliminated === true;
+  heading.className = watching ? "unanswered" : result;
+  heading.textContent = watching ? "👀 観戦中" : VERDICTS[result];
   element("correct").textContent =
     `第${question.number}問　正解は ${symbols[answer - 1]} ${label(answer - 1)}`;
 
@@ -301,7 +305,7 @@ function renderRanking(state: PlayerState) {
   const isMe = (entry: { rank: number; nickname: string }) =>
     entry.rank === standing?.rank && entry.nickname === me.nickname;
   const rows = entries.map((entry) =>
-    rankingRow(entry.rank, entry.nickname, scoreText(entry), isMe(entry)),
+    rankingRow(entry.rank, entry.nickname, entry.eliminated ? `${scoreText(entry)}・脱落` : scoreText(entry), isMe(entry)),
   );
   // 上位に入っていなければ、自分の行を最後に足す
   if (standing && !entries.some(isMe)) {
@@ -422,6 +426,27 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   );
 }
 
+/** 足切りの結果。自分が通過したか、脱落したか */
+function renderCut(state: PlayerState) {
+  const cut = state.cut!;
+  const me = state.me!;
+  const passed = !me.eliminated;
+  const score = me.sectionScore ?? null;
+  element("cut-emoji").textContent = score === null ? "👀" : passed ? "🎉" : "😢";
+  const heading = element("cut-heading");
+  heading.className = score === null ? "" : passed ? "passed" : "out";
+  heading.textContent = score === null ? "観戦中" : passed ? "通過！" : "ここで脱落";
+  element("cut-card").hidden = score === null;
+  if (score !== null) {
+    element("cut-label").textContent = `第${cut.section}セクションの得点`;
+    element("cut-score").textContent = `${score}点`;
+    element("cut-rule").textContent = `${cut.minScore}点以上で通過${passed ? "" : `（あと${cut.minScore - score}点）`}`;
+  }
+  element("cut-message").textContent =
+    score === null ? "足切りの後の参加のため、回答はできません" : passed ? `勝ち残り ${cut.survivors}人` : "ご参加ありがとうございました";
+  element("cut-next").textContent = passed ? "次の問題もがんばってください" : "このあとは、この画面で観戦できます";
+}
+
 /** 作った説明の元。状態は何度も届くので、変わったときだけ作り直す */
 let introKey = "";
 
@@ -484,6 +509,8 @@ export function render(model: Model, choose: (choice: number) => void) {
     element("count").textContent = String(state.participantCount);
   } else if (screen.name === "intro") {
     renderIntro(state);
+  } else if (screen.name === "cut") {
+    renderCut(state);
   } else if (screen.name === "question") {
     renderQuestion(state, state.question!, model, choose);
   } else if (screen.name === "reveal") {

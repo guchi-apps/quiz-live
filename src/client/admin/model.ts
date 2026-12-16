@@ -3,8 +3,11 @@ import type {
   AdminCommand,
   AdminState,
   AdminTiebreakQuestion,
+  CutCandidate,
+  CutView,
   QuestionView,
 } from "../../shared/protocol.js";
+import { cutCounts, type CutRule } from "../../shared/cut.js";
 import type { KeyValueStore } from "../common/connection.js";
 import { revealStats } from "../screen/logic.js";
 
@@ -105,6 +108,83 @@ export function mainAction(state: AdminState): MainAction | null {
       return open;
   }
 }
+
+// ---- 足切り ----
+
+/** 足切りのカードの入力。この司会画面の中だけで持つ */
+export interface CutForm {
+  /** どの区切りの入力か。区切りが変わったら作り直す */
+  key: string;
+  /** 条件を決めるカードを開いているか */
+  open: boolean;
+  rule: CutRule;
+  /** 種類を切り替えて戻ったときに、決めかけた値を残す */
+  points: number;
+  percent: number;
+}
+
+const DEFAULT_PERCENT = 30;
+
+/**
+ * 今の状態に合わせた足切りの入力。足切りできる正解発表の間だけ返す。
+ * 設定で区切った問題では最初から開き、条件には設定の値を入れておく
+ */
+export function cutFormFor(state: AdminState, form: CutForm | null): CutForm | null {
+  const candidate = state.cutting;
+  if (!candidate || state.phase !== "reveal") return null;
+  const key = `${candidate.section}:${candidate.to}`;
+  if (form?.key === key) return form;
+  const { planned } = candidate;
+  const points = planned?.type === "points" ? planned.value : Math.ceil(candidate.max / 2);
+  const percent = planned?.type === "percent" ? planned.value : DEFAULT_PERCENT;
+  return {
+    key,
+    open: planned !== null,
+    rule: planned?.type === "percent" ? { type: "percent", value: percent } : { type: "points", value: points },
+    points,
+    percent,
+  };
+}
+
+export function withCutType(form: CutForm, type: CutRule["type"]): CutForm {
+  return { ...form, rule: { type, value: type === "points" ? form.points : form.percent } };
+}
+
+/** ＋−で条件を動かす。点数は1点ずつ、割合は5%ずつ */
+export function stepCut(form: CutForm, candidate: CutCandidate, step: -1 | 1): CutForm {
+  if (form.rule.type === "points") {
+    const points = Math.min(candidate.max, Math.max(0, form.points + step));
+    return { ...form, points, rule: { type: "points", value: points } };
+  }
+  const percent = Math.min(95, Math.max(5, form.percent + step * 5));
+  return { ...form, percent, rule: { type: "percent", value: percent } };
+}
+
+/** 得点ごとの人数。点の高い順 */
+export function scoreDistribution(scores: readonly number[]): { score: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const score of scores) counts.set(score, (counts.get(score) ?? 0) + 1);
+  return [...counts].map(([score, count]) => ({ score, count })).sort((a, b) => b.score - a.score);
+}
+
+/** 足切りのカードを開いている間の、大きなボタン。勝ち残る人がいない条件では押せない */
+export function cutAction(candidate: CutCandidate, form: CutForm) {
+  const { survivors, eliminated } = cutCounts(candidate.scores, form.rule);
+  return {
+    command: { type: "cut", after: candidate.to, rule: form.rule } as AdminCommand,
+    label: "✂ 脱落を発表",
+    sub:
+      survivors === 0
+        ? "勝ち残る人がいません。条件を変えてください"
+        : form.rule.type === "points"
+          ? `${form.rule.value}点以上の${survivors}人が通過します`
+          : `下位の${eliminated}人が脱落します`,
+    disabled: survivors === 0,
+  };
+}
+
+/** 通過の条件の文。スクリーン・参加者画面と同じ言い方にする */
+export const cutRuleText = (cut: Pick<CutView, "minScore">) => `${cut.minScore}点以上で通過`;
 
 /**
  * 大きなボタンを「次の問題を確認」にするときの、確認する問題の番号。今の操作のままなら`null`。
@@ -218,6 +298,11 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
       return state.configured && state.phase !== "question" && state.intro === null;
     case "resume":
       return state.resumable && (state.phase === "ranking" || state.phase === "idle");
+    case "cut":
+      return !!state.cutting;
+    case "uncut":
+    case "showCut":
+      return !!state.lastCut && state.phase !== "question";
     case "theme":
       return true;
     case "resetAnswers":
@@ -285,6 +370,23 @@ export function confirmationFor(
         ok: "出し直す",
       };
     }
+    case "cut": {
+      if (!state.cutting) return null;
+      const { survivors, eliminated } = cutCounts(state.cutting.scores, command.rule);
+      return {
+        title: "脱落を発表する",
+        body: `${eliminated}人が脱落し、${survivors}人が勝ち残ります。結果はすぐにスクリーンと参加者のスマホに出ます。`,
+        ok: "発表する",
+      };
+    }
+    case "uncut":
+      return state.lastCut
+        ? {
+            title: "脱落を取り消す",
+            body: `第${state.lastCut.section}セクションで脱落した${state.lastCut.eliminated}人が、また答えられるようになります。`,
+            ok: "取り消す",
+          }
+        : null;
     case "idle":
       return state.phase === "question"
         ? { title: "出題を中止する", body: "出題中の問題を止めて、待機に戻します。", ok: "待機に戻す" }
