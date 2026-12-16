@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
-import type {
-  AccessCount,
-  AccessKind,
-  AccessLogResult,
-  EventSummary,
-  EventSummaryData,
+import {
+  DEFAULT_SOUND_ZERO_MS,
+  type AccessCount,
+  type AccessKind,
+  type AccessLogResult,
+  type EventSummary,
+  type EventSummaryData,
 } from "../shared/protocol";
 import { ACCESS_RETENTION_MS } from "./access-log";
 import { accessKeyHash, isValidAccessKey, sha256 } from "./auth";
@@ -52,6 +53,13 @@ export class EventRegistry extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS create_key_failures (
         ip_hash TEXT NOT NULL,
         failed_at INTEGER NOT NULL
+      );
+      -- カウントダウンの効果音。サーバー全体で1つ
+      CREATE TABLE IF NOT EXISTS countdown_sound (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        data BLOB NOT NULL,
+        -- 「0秒になる位置」（音の頭からのミリ秒）
+        zero_ms INTEGER NOT NULL
       );
       -- アクセスの件数（1時間・大会・種類ごと）。IPアドレスや端末の情報は持たない
       CREATE TABLE IF NOT EXISTS access_counts (
@@ -106,6 +114,37 @@ export class EventRegistry extends DurableObject<Env> {
     if (hash !== null && kv.get<StoredCreateKey>("createKey")?.hash === hash) return "ok";
     sql.exec("INSERT INTO create_key_failures (ip_hash, failed_at) VALUES (?, ?)", ipHash, now);
     return "denied";
+  }
+
+  // ---- カウントダウンの効果音 ----
+  // 公開リポジトリに置けない音源なので、ここに持つ。読めるかどうかはWorkerが確かめる
+
+  getSound(): { data: ArrayBuffer; zeroMs: number } | null {
+    const row = this.ctx.storage.sql
+      .exec<{ data: ArrayBuffer; zero_ms: number }>("SELECT data, zero_ms FROM countdown_sound")
+      .toArray()[0];
+    return row ? { data: row.data, zeroMs: row.zero_ms } : null;
+  }
+
+  /** 登録・差し替え。位置は音源ごとに違うので、初期値へ戻す */
+  setSound(data: ArrayBuffer): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO countdown_sound (id, data, zero_ms) VALUES (1, ?, ?)",
+      data,
+      DEFAULT_SOUND_ZERO_MS,
+    );
+  }
+
+  /** 音源が無ければ`false` */
+  setSoundZero(zeroMs: number): boolean {
+    return (
+      this.ctx.storage.sql.exec("UPDATE countdown_sound SET zero_ms = ? RETURNING id", zeroMs).toArray()
+        .length > 0
+    );
+  }
+
+  deleteSound(): void {
+    this.ctx.storage.sql.exec("DELETE FROM countdown_sound");
   }
 
   // ---- アクセスの記録 ----

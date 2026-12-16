@@ -226,3 +226,28 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .cut-foot { font-size: 50px; color: #fff; background: rgb(8 16 70 / 78%); border-radius: 99px; padding: 12px 60px; }
 .cut-foot b { color: #ffe45c; }
 @media (prefers-reduced-motion: reduce) { .cut-box b { animation: none; } }
+
+/* カウントダウンの効果音の切り替え。鳴らしている間は、映す内容の邪魔をしない */
+.sound-button {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sound-button.on {
+  opacity: 0.15;
+}
+
+.sound-button.on:hover,
+.sound-button.on:focus-visible {
+  opacity: 1;
+}

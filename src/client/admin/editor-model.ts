@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
+import { DEFAULT_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 import type { AiQuestion } from "../../shared/protocol.js";
@@ -156,7 +156,7 @@ export const emptyDraft = (): Draft => ({
   teamScoring: "average",
   teamJoin: "url",
   screenQr: true,
-  defaultSeconds: "15",
+  defaultSeconds: String(DEFAULT_SECONDS),
   graceSeconds: "10",
   allowChange: false,
   rankingSize: "10",

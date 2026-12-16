@@ -1,0 +1,31 @@
+/** カウントダウンの効果音の、鳴らす条件と位置。画面の部品（`sound.ts`）から分けてある */
+import { SOUND_SECONDS } from "../../shared/config.js";
+import type { EventState } from "../../shared/protocol.js";
+
+/** 音を合わせる相手。効果音を鳴らす出題中だけある */
+export interface Cue {
+  round: number;
+  remainingMs: number;
+}
+
+/** 効果音を鳴らす出題か。10秒の問題（同点決勝を含む）の出題中だけ */
+export function cueOf(state: Pick<EventState, "phase" | "question" | "tiebreak">): Cue | null {
+  if (state.phase !== "question") return null;
+  const asking = state.question ?? state.tiebreak;
+  if (!asking || asking.seconds !== SOUND_SECONDS) return null;
+  return { round: asking.round, remainingMs: asking.remainingMs };
+}
+
+/**
+ * 今から鳴らす位置。`delay`秒待ってから、音の頭から`offset`秒の所を鳴らす。
+ * 残りが0になる瞬間に`zeroMs`の位置が聞こえるように、出力の遅れの分だけ先を鳴らす。
+ * 鳴らす部分が残っていなければ`null`
+ */
+export function playback(remainingMs: number, zeroMs: number, durationMs: number, latencyMs = 0) {
+  const position = zeroMs - remainingMs + latencyMs;
+  if (position >= durationMs) return null;
+  return { delay: Math.max(0, -position) / 1000, offset: Math.max(0, position) / 1000 };
+}
+
+/** 届いた「残り」との差がこれを超えたら鳴らし直す。下回る分は通信の揺れとして追わない */
+export const RESYNC_MS = 150;
