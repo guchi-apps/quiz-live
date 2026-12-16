@@ -3,8 +3,10 @@
  *
  * - 選択肢の番号は1始まり。`counts`は`counts[0]`が選択肢1の回答数
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
+ * - 回答時間は、サーバーの出題時刻から押した瞬間までのミリ秒（`docs/spec.md`の「回答時間」）
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
+import type { CutRule, CutSetting } from "./cut.js";
 import type {
   EventConfig,
   EventMode,
@@ -60,6 +62,18 @@ export interface RevealView {
    * `null`は司会の操作（`highlight`）待ち（設定の`revealHighlight`が`manual`）
    */
   highlightInMs: number | null;
+}
+
+/** 保存できる効果音の大きさ。Durable ObjectsのSQLiteの1行（2MB）に収める */
+export const MAX_SOUND_BYTES = 1536 * 1024;
+/** 効果音の「0秒になる位置」（音の頭からのミリ秒）の初期値と上限 */
+export const DEFAULT_SOUND_ZERO_MS = 10_050;
+export const MAX_SOUND_ZERO_MS = 60_000;
+/** 効果音の応答で、「0秒になる位置」を返すヘッダー */
+export const SOUND_ZERO_HEADER = "X-Sound-Zero-Ms";
+
+export interface SoundZeroRequest {
+  zeroMs: number;
 }
 
 /** 正解発表で、選択肢ごとの人数だけを見せる時間。このあと`revealDelaySeconds`の間を置く */
@@ -119,6 +133,10 @@ export interface RankingEntry {
   score: number;
   /** 正解した問題数 */
   correct: number;
+  /** 正解した問題の回答時間の合計（ミリ秒）。同点を回答時間で分ける大会では順位にも使う。古いサーバーからは届かない */
+  time?: number;
+  /** 足切りで脱落した人。勝ち残っている人には付かない */
+  eliminated?: true;
 }
 
 export interface TeamRankingEntry {
@@ -136,6 +154,35 @@ export interface RankingView {
   teams: TeamRankingEntry[] | null;
   /** 全問の正解発表が済んでいれば`true`（途中経過は`false`） */
   final: boolean;
+}
+
+/** 発表した足切りの結果 */
+export interface CutView {
+  /** 第何セクションか（1始まり） */
+  section: number;
+  /** セクションの問題の範囲（両端を含む番号） */
+  from: number;
+  to: number;
+  /** セクションの満点 */
+  max: number;
+  rule: CutRule;
+  /** 通過に必要だったセクションの得点 */
+  minScore: number;
+  survivors: number;
+  eliminated: number;
+}
+
+/** 司会が今から行える足切り */
+export interface CutCandidate {
+  section: number;
+  from: number;
+  /** 区切る問題（最後に正解を発表した問題）。`cut`に添えて送る */
+  to: number;
+  max: number;
+  /** いま勝ち残っている人の、セクションの得点。並びに意味はない */
+  scores: number[];
+  /** 設定でこの問題の後に置いた区切り。置いていなければ`null` */
+  planned: CutSetting | null;
 }
 
 /**
@@ -170,6 +217,8 @@ interface BaseState {
   participantCount: number;
   /** 1チーム1回答の大会。回答・正解発表の内訳・順位はチーム単位で数える */
   sharedAnswer: boolean;
+  /** スクリーンのランキングと参加者の画面に回答時間を出す（設定の`showAnswerTime`）。古いサーバーからは届かない */
+  showAnswerTime?: boolean;
   /** 回答できる数。回答数の分母に使う（参加者数。1チーム1回答では参加者のいるチームの数） */
   answerTargets: number;
   question: QuestionView | null;
@@ -184,6 +233,11 @@ interface BaseState {
    * 待機として読めるように、段階は足さずに待機中の印にしている
    */
   intro: IntroView | null;
+  /**
+   * 足切りの結果を映している間だけ（`phase`は`idle`のまま。操作説明と同じ作り）。
+   * 古いサーバーからは届かない
+   */
+  cut?: CutView | null;
 }
 
 export interface PlayerSelf {
@@ -191,6 +245,8 @@ export interface PlayerSelf {
   team: TeamInfo | null;
   /** 今の問題に記録されている回答（1チーム1回答ではチームの回答） */
   answer: number | null;
+  /** 今の問題の自分の回答時間（ミリ秒）。1チーム1回答・未回答・古いサーバーでは`null`か無し */
+  answerTime?: number | null;
   /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
   teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
   /**
@@ -202,7 +258,11 @@ export interface PlayerSelf {
    * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
    * 1チーム1回答ではチームの順位（`total`はチームの数）
    */
-  standing: { rank: number; total: number; score: number; correct: number } | null;
+  standing: { rank: number; total: number; score: number; correct: number; time?: number } | null;
+  /** 足切りで脱落していて、観戦だけができる */
+  eliminated?: boolean;
+  /** 足切りの結果を映している間の、自分のセクションの得点。発表より後に登録した人は`null` */
+  sectionScore?: number | null;
 }
 
 export interface PlayerState extends BaseState {
@@ -273,6 +333,10 @@ export interface AdminState extends BaseState {
   tiebreakQuestions: AdminTiebreakQuestion[];
   /** 同点決勝が必要な順位と、その順位の人（チーム戦ではチーム。`color`はチームの色） */
   ties: { rank: number; members: { name: string; color: string | null }[] }[];
+  /** 今から足切りできる区切り。できないときは`null` */
+  cutting?: CutCandidate | null;
+  /** 発表済みの最後の足切り。まだ無ければ`null` */
+  lastCut?: CutView | null;
   /** 出題中の同点決勝の対象と予想値。`rank`は出題前の順位。項目は`TiebreakEntry`と同じ */
   tiebreakGuesses:
     | { rank: number; nickname: string; color: string | null; by: string | null; value: number | null }[]
@@ -301,6 +365,21 @@ export interface AnswerResult {
   value?: number | null;
 }
 
+/**
+ * 回答時間の計測に、回答へ添えて送る値（通常の問題だけ）。サーバーは
+ * 受け付けた時刻 − 出題した時刻 − `heldMs` − `rttMs`÷2 を回答時間として記録する。
+ * 付いていなければ、受け付けた時刻までを回答時間にする
+ */
+export interface AnswerTiming {
+  /** 押してから、この送信までの時間（切断中の待ちと送り直しを含む） */
+  heldMs?: number;
+  /** 直近に測った往復時間（`ping`から`pong`まで）。上りの遅れの見積もりに半分を使う */
+  rttMs?: number;
+}
+
+/** 回答時間の見積もりに使う往復時間の上限。大きすぎる値で回答時間を縮めさせない */
+export const MAX_RTT_MS = 3000;
+
 export type AnswerInput = {
   /** 端末で作る一意のID。届くまで同じIDで送り直す */
   answerId: string;
@@ -322,7 +401,7 @@ export const GUESS_LIMIT = 1_000_000_000;
 export type ClientMessage =
   | { type: "hello"; participantId: string | null }
   | { type: "auth"; key: string }
-  | ({ type: "answer" } & AnswerInput);
+  | ({ type: "answer" } & AnswerInput & AnswerTiming);
 
 export type ServerMessage =
   | { type: "state"; state: EventState }
@@ -446,6 +525,12 @@ export type AdminCommand =
   | { type: "intro" }
   /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
   | { type: "resume" }
+  /** 第`after`問までをセクションとして区切り、条件に届かない人を脱落させて結果を映す */
+  | { type: "cut"; after: number; rule: CutRule }
+  /** 最後の足切り（第`section`セクション）を取り消す */
+  | { type: "uncut"; section: number }
+  /** 最後の足切りの結果を、もう一度映す */
+  | { type: "showCut" }
   /** カラーテーマを変える。どの段階でも使える */
   | { type: "theme"; theme: ThemeId }
   | { type: "resetAnswers" }
@@ -470,6 +555,10 @@ export interface PlayerResult {
   score: number;
   /** `questions`と同じ並びの回答。未回答は`null` */
   choices: (number | null)[];
+  /** `questions`と同じ並びの回答時間（ミリ秒）。未回答・記録の無い回答は`null`。古いサーバーからは届かない */
+  times?: (number | null)[];
+  /** 正解した問題の回答時間の合計（ミリ秒） */
+  time?: number;
 }
 
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */

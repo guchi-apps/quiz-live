@@ -61,7 +61,8 @@
         <div class="menu-panel">
           <a href="#live" data-view="live">進行<small>出題・締め切り・正解発表</small></a>
           <a href="#players" data-view="players">参加者<small>回答の正誤・正解率・回答率</small></a>
-          <a href="#settings" data-view="settings">問題・設定<small>問題の登録・設定の読み込み・QR</small></a>
+          <a id="menu-questions" data-view="questions">問題<small>問題の入力・CSV・同点決勝の問題</small></a>
+          <a href="#settings" data-view="settings">設定<small>大会名・進行の設定・QR・色</small></a>
           <a href="#results" data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
           <a class="screen-link narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
           <button type="button" class="switch narrow-only"></button>
@@ -87,7 +88,7 @@
           <p id="peek-live" class="peek-live" hidden></p>
           <div class="phase"><span id="phase" class="tag"></span><span id="number"></span></div>
           <p id="question" class="qtext"></p>
-          <a id="ended-link" class="btn" href="#settings" hidden>問題・設定へ進む</a>
+          <a id="ended-link" class="btn" href="#settings" hidden>設定へ進む</a>
           <div id="setup" hidden>
             <div class="url-box url-share">
               <small>司会画面のURL</small>
@@ -124,6 +125,45 @@
         </div>
         </section>
 
+        <section class="sec cut" id="cut" aria-labelledby="cut-title" hidden>
+          <h2><span class="ic ic-tiebreaks" aria-hidden="true">✂</span><span id="cut-title"></span></h2>
+          <div class="card">
+            <div id="cut-closed" hidden>
+              <button type="button" id="cut-open" class="btn">✂ ここで区切って足切り</button>
+            </div>
+            <div id="cut-form" hidden>
+              <div class="seg cut-tabs" role="group" aria-label="決め方">
+                <button type="button" data-cut-type="points" aria-pressed="false">点数で決める</button>
+                <button type="button" data-cut-type="percent" aria-pressed="false">割合で決める</button>
+              </div>
+              <div class="cut-pick">
+                <button type="button" id="cut-minus" class="cut-step" aria-label="条件を下げる">−</button>
+                <p id="cut-rule" role="status"><span></span><b></b><span></span></p>
+                <button type="button" id="cut-plus" class="cut-step" aria-label="条件を上げる">＋</button>
+              </div>
+              <ul id="cut-dist" class="cut-dist"></ul>
+              <div class="cut-counts">
+                <div class="stat"><small>いま</small><strong id="cut-now"></strong></div>
+                <div class="stat in"><small>勝ち残り</small><strong id="cut-in"></strong></div>
+                <div class="stat out"><small>脱落</small><strong id="cut-out"></strong></div>
+              </div>
+              <p id="cut-note" class="hint"></p>
+              <button type="button" id="cut-skip" class="btn">足切りせずに進む</button>
+            </div>
+            <div id="cut-done" hidden>
+              <dl class="cut-summary">
+                <div><dt>通過の条件</dt><dd id="cut-done-rule"></dd></div>
+                <div><dt>勝ち残り</dt><dd id="cut-done-in"></dd></div>
+                <div><dt>脱落</dt><dd id="cut-done-out"></dd></div>
+              </dl>
+              <div class="cut-actions">
+                <button type="button" id="cut-show" class="btn">スクリーンに結果を出す</button>
+                <button type="button" id="cut-undo" class="btn cut-undo">脱落を取り消す</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="card tie" id="tie" aria-labelledby="tie-title" hidden>
           <p id="tie-title" class="tie-title"></p>
           <ul id="tie-groups" class="tie-groups"></ul>
@@ -145,6 +185,8 @@
             <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「出題」から（操作説明を飛ばすときも）。</p>
+          <button type="button" id="sound-button" class="btn"></button>
+          <p class="hint">10秒の問題の間、この端末からカウントダウンの音が鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
         </div>
         </section>
 
@@ -194,6 +236,7 @@
             <input type="search" id="players-search" placeholder="名前・チームで絞り込む" aria-label="名前・チームで絞り込む" autocomplete="off" />
             <select id="players-sort" aria-label="並び順">
               <option value="rank">順位順</option>
+              <option value="time">順位（同点は回答時間の短い順）</option>
               <option value="answered">回答率の低い順</option>
               <option value="joined">登録順</option>
             </select>
@@ -203,7 +246,7 @@
           <button type="button" id="players-retry" class="btn" hidden>もう一度読み込む</button>
           <div id="players-table" hidden>
             <div class="player-row player-head" aria-hidden="true">
-              <span class="p-rank">順位</span><span class="p-name">ニックネーム</span><span class="p-team">チーム</span><span class="p-score">得点</span><span class="p-correct">正解率</span><span class="p-answered">回答率</span><span class="p-marks">問題ごと</span>
+              <span class="p-rank">順位</span><span class="p-name">ニックネーム</span><span class="p-team">チーム</span><span class="p-score">得点</span><span class="p-correct">正解率</span><span class="p-answered">回答率</span><span class="p-time">回答時間</span><span class="p-marks">問題ごと</span>
             </div>
             <ul id="players-list" class="players-list"></ul>
           </div>
@@ -213,10 +256,11 @@
 
       <div id="view-settings" class="page" hidden>
         <section class="sec">
-          <h2><span class="ic ic-basic" aria-hidden="true">✎</span>大会の設定と問題</h2>
+          <h2><span class="ic ic-basic" aria-hidden="true">✎</span>大会の設定</h2>
           <div class="grp">
-            <a id="edit-config" class="item"><span>設定を入力・修正する<small>大会名・個人戦とチーム戦・問題・同点決勝の問題を入力します。</small></span></a>
-            <button type="button" id="load-config" class="item">設定ファイルを読み込む</button>
+            <a id="edit-basic" class="item"><span>大会名・戦い方・チーム<small>大会名、個人戦かチーム戦か、チーム、スクリーンのQRコード</small></span></a>
+            <a id="edit-progress" class="item"><span>進行の設定<small>制限時間、猶予時間、正解の強調、ランキング、同点決勝</small></span></a>
+            <button type="button" id="load-config" class="item"><span>設定ファイルを読み込む<small>問題と設定をまとめて入れ替えます</small></span></button>
           </div>
         </section>
         <section class="sec">

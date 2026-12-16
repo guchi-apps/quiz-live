@@ -137,6 +137,10 @@ function start({ eventId, teamCode }: JoinUrl) {
     // 次の問題が出たら、復帰コードの表示は閉じる
     const round = next.phase === "question" ? asking(next)?.round : undefined;
     if (state && round !== undefined && round !== asking(state)?.round) showingCode = false;
+    // 回答時間の上りの遅れは往復時間で見積もるので、問題が届いたらその時点の回線で測り直す
+    if (next.phase === "question" && next.question && next.question.round !== state?.question?.round) {
+      connection.measure();
+    }
 
     state = next;
     receipt = receiptFromState(next, receipt);

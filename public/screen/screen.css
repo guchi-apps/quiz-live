@@ -168,6 +168,8 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .row .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .row .of { font-size: 28px; color: var(--muted); }
 .row .score { margin-left: auto; font-variant-numeric: tabular-nums; }
+.row .time { flex: none; min-width: 170px; text-align: right; font-size: 30px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row.first .time { color: var(--on-gold); }
 .row.first { background: var(--gold); color: var(--on-gold); }
 .row.first .rank, .row.first .of { color: var(--on-gold); }
 .row.team-row { border-left: 24px solid; }
@@ -211,3 +213,43 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .intro-next b { color: var(--gold); }
 .intro-count { font-size: 40px; color: var(--t-text); }
 .intro-count b { color: var(--gold); font-size: 72px; margin: 0 8px; font-variant-numeric: tabular-nums; }
+
+/* 足切りの結果。待機中に映す */
+.center.cut { gap: 36px; font-weight: 900; }
+.cut-title { font-size: 92px; line-height: 1.25; text-shadow: 0 4px 16px rgb(0 0 40 / 45%); }
+.cut-rule { font-size: 48px; text-shadow: 0 2px 10px rgb(0 0 40 / 45%); }
+.cut-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; width: 100%; max-width: 1600px; color: #fff; }
+.cut-box { border-radius: 48px; padding: 28px 20px 32px; background: linear-gradient(#171d5c, #101549 45%, #1c2f9e); border: 7px solid #7d92e6; }
+.cut-box.out { background: linear-gradient(#5c1722, #490f18 45%, #9e1c2f); border-color: #e67d8c; }
+.cut-box p { font-size: 52px; }
+.cut-box b { display: block; font-size: 270px; line-height: 1.05; color: #7dffb0; font-variant-numeric: tabular-nums; animation: appear 0.6s both; }
+.cut-box.out b { color: #ff9aa2; }
+.cut-box b i { font-size: 72px; font-style: normal; color: #fff; margin-left: 12px; }
+.cut-foot { font-size: 50px; color: #fff; background: rgb(8 16 70 / 78%); border-radius: 99px; padding: 12px 60px; }
+.cut-foot b { color: #ffe45c; }
+@media (prefers-reduced-motion: reduce) { .cut-box b { animation: none; } }
+
+/* カウントダウンの効果音の切り替え。鳴らしている間は、映す内容の邪魔をしない */
+.sound-button {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sound-button.on {
+  opacity: 0.15;
+}
+
+.sound-button.on:hover,
+.sound-button.on:focus-visible {
+  opacity: 1;
+}

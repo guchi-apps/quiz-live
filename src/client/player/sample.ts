@@ -15,9 +15,9 @@ const question: QuestionView = {
   text: "日本で一番高い山は？",
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
-  seconds: 15,
+  seconds: 10,
   allowChange: false,
-  remainingMs: 11_000,
+  remainingMs: 7_000,
   graceRemainingMs: 10_000,
 };
 
@@ -111,7 +111,7 @@ const model: Model = {
   connected: true,
   pending: null,
   receipt: null,
-  remainingMs: 11_000,
+  remainingMs: 7_000,
   imageUrl: sampleImageUrl,
 };
 
@@ -120,7 +120,21 @@ const unregistered: Partial<Model> = {
   recoveryCode: null,
 };
 
+const cutState = (eliminated: boolean, sectionScore: number): PlayerState => ({
+  ...base,
+  mode: "individual",
+  cut: { section: 1, from: 1, to: 5, max: 5, rule: { type: "points", value: 3 }, minScore: 3, survivors: 146, eliminated: 41 },
+  me: { ...base.me!, team: null, eliminated, sectionScore },
+});
+
 const SAMPLES: [string, string, Partial<Model>][] = [
+  ["cut-passed", "足切り（通過）", { state: cutState(false, 4) }],
+  ["cut-out", "足切り（脱落）", { state: cutState(true, 2) }],
+  [
+    "cut-watching",
+    "出題中（脱落して観戦）",
+    { state: { ...asking, mode: "individual", me: { ...base.me!, team: null, eliminated: true } } },
+  ],
   ["register", "未登録（チーム戦）", unregistered],
   [
     "register-select",
@@ -208,6 +222,11 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["correct", "正解発表：正解", { state: revealed(1) }],
   ["wrong", "正解発表：不正解", { state: revealed(2) }],
   ["unanswered", "正解発表：未回答", { state: revealed(null) }],
+  [
+    "correct-time",
+    "正解発表：正解（回答時間を表示）",
+    { state: { ...revealed(1), showAnswerTime: true, me: { ...me(1), answerTime: 2340 } } },
+  ],
   ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
   ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
   [
@@ -270,6 +289,24 @@ const SAMPLES: [string, string, Partial<Model>][] = [
             entry(5, "あおい", 9),
           ],
           teams: [{ rank: 2, name: team.name, color: team.color, score: 6.4, members: 94 }],
+        },
+      },
+    },
+  ],
+  [
+    "ranking-time",
+    "ランキング（回答時間を表示）",
+    {
+      state: {
+        ...base,
+        mode: "individual",
+        showAnswerTime: true,
+        phase: "ranking",
+        me: { ...me(null), team: null, standing: { rank: 2, total: 48, score: 7, correct: 5, time: 18_020 } },
+        ranking: {
+          final: false,
+          entries: [entry(1, "はなこ", 8), entry(2, "たろう", 7), entry(2, "じろう", 7)],
+          teams: null,
         },
       },
     },

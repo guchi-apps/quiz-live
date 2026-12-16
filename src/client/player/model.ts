@@ -73,6 +73,8 @@ export function answerView(
     // 猶予時間は、押した回答が届くのを待つためのもの。制限時間が過ぎたら押せなくする
     canAnswer:
       state.phase === "question" &&
+      // 足切りで脱落した人は観戦だけ
+      !state.me?.eliminated &&
       remainingMs > 0 &&
       delivery !== "late" &&
       (delivery === "none" || state.question?.allowChange === true),
@@ -131,6 +133,7 @@ export type ScreenName =
   | "code"
   | "idle"
   | "intro"
+  | "cut"
   | "question"
   | "reveal"
   | "tiebreak"
@@ -183,6 +186,7 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   }
   if (state.phase !== "idle" && state.question) return only("question");
   if (state.intro) return only("intro");
+  if (state.cut && state.me) return only("cut");
   return only("idle");
 }
 

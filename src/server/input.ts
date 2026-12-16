@@ -1,5 +1,14 @@
 /** 外から届いた値の形の確認。 */
-import { GUESS_LIMIT, isThemeId, type AdminCommand, type AnswerInput, type ExportKind, type Role } from "../shared/protocol";
+import { MAX_CUT_POINTS, type CutRule } from "../shared/cut";
+import {
+  GUESS_LIMIT,
+  isThemeId,
+  type AdminCommand,
+  type AnswerInput,
+  type AnswerTiming,
+  type ExportKind,
+  type Role,
+} from "../shared/protocol";
 
 export const isRole = (value: unknown): value is Role =>
   value === "player" || value === "screen" || value === "admin";
@@ -13,8 +22,12 @@ export const parseParticipantId = (value: unknown): string | null =>
 export const parseRequestId = (value: unknown): string | null =>
   typeof value === "string" && /^[A-Za-z0-9-]{16,64}$/.test(value) ? value : null;
 
-export function parseAnswer(value: unknown): AnswerInput | null {
-  const { answerId, round, choice, value: guess } = (value ?? {}) as Record<string, unknown>;
+/** 0以上の有限の数（ミリ秒）。それ以外は無いものとして扱う（古い画面・壊れた値で回答を断らない） */
+const duration = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+export function parseAnswer(value: unknown): (AnswerInput & AnswerTiming) | null {
+  const { answerId, round, choice, value: guess, heldMs, rttMs } = (value ?? {}) as Record<string, unknown>;
   if (typeof answerId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(answerId)) return null;
   if (!Number.isInteger(round)) return null;
   const base = { answerId, round: round as number };
@@ -28,12 +41,31 @@ export function parseAnswer(value: unknown): AnswerInput | null {
 
   if (!Number.isInteger(choice)) return null;
   if ((choice as number) < 1 || (choice as number) > 4) return null;
-  return { ...base, choice: choice as number };
+  const timing: AnswerTiming = {};
+  if (duration(heldMs) !== undefined) timing.heldMs = duration(heldMs);
+  if (duration(rttMs) !== undefined) timing.rttMs = duration(rttMs);
+  return { ...base, choice: choice as number, ...timing };
+}
+
+function parseCutRule(value: unknown): CutRule | null {
+  const { type, value: amount } = (value ?? {}) as Record<string, unknown>;
+  if (!Number.isInteger(amount)) return null;
+  const n = amount as number;
+  if (type === "points") return n >= 0 && n <= MAX_CUT_POINTS ? { type, value: n } : null;
+  if (type === "percent") return n >= 1 && n <= 99 ? { type, value: n } : null;
+  return null;
 }
 
 export function parseCommand(value: unknown): AdminCommand | null {
-  const { type, number, theme } = (value ?? {}) as Record<string, unknown>;
+  const { type, number, theme, after, rule, section } = (value ?? {}) as Record<string, unknown>;
   switch (type) {
+    case "cut": {
+      const parsed = parseCutRule(rule);
+      return parsed && Number.isInteger(after) ? { type, after: after as number, rule: parsed } : null;
+    }
+    case "uncut":
+      return Number.isInteger(section) ? { type, section: section as number } : null;
+    case "showCut":
     case "open":
     case "openTiebreak":
       if (number === undefined) return { type };

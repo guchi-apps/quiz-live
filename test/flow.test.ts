@@ -114,8 +114,8 @@ describe("猶予時間と自動の締め切り", () => {
     await run("grace", { type: "open" });
     const round = await roundOf("grace");
 
-    // 制限時間15秒は過ぎ、猶予時間10秒のうち
-    await elapse("grace", 23_000);
+    // 制限時間10秒は過ぎ、猶予時間10秒のうち
+    await elapse("grace", 18_000);
     const during = (await state("grace", "screen")).question!;
     expect(during.remainingMs).toBe(0);
     expect(during.graceRemainingMs).toBeGreaterThan(0);

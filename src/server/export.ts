@@ -11,6 +11,8 @@ export interface ExportInput {
   participants: Participant[];
   /** 問題の番号 → 参加者ID → 選択肢 */
   answers: Map<number, Map<string, number>>;
+  /** 問題の番号 → 参加者ID → 回答時間（ミリ秒）。記録より前の回答は無い */
+  times?: Map<number, Map<string, number>>;
   /** 数値予想問題の番号 → 参加者ID → 予想値 */
   guesses: Map<number, Map<string, number>>;
 }
@@ -19,18 +21,28 @@ export interface ExportInput {
 const choiceText = ({ choices }: Question, index: number): string | null =>
   choices[index] === "" ? `${index + 1}（画像）` : (choices[index] ?? null);
 
+/** ミリ秒を秒（小数2桁）の文字列にする */
+const seconds = (ms: number): string => (ms / 1000).toFixed(2);
+
 function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const { config, standings, participants, answers, guesses } = input;
+  const times = input.times ?? new Map<number, Map<string, number>>();
 
   if (kind === "ranking") {
+    // 足切りで脱落した人がいる大会だけ、列を足す
+    const cut = standings.individuals.some((entry) => entry.eliminated);
+    const eliminated = (section: number | undefined) =>
+      section === undefined ? null : section === 0 ? "足切りの後に参加" : `第${section}セクション`;
     return [
-      ["順位", "ニックネーム", "チーム", "得点", "正解数"],
+      ["順位", "ニックネーム", "チーム", "得点", "正解数", "回答時間（正解の合計・秒）", ...(cut ? ["脱落"] : [])],
       ...standings.individuals.map((entry) => [
         entry.rank,
         entry.nickname,
         entry.teamName,
         entry.score,
         entry.correct,
+        seconds(entry.time),
+        ...(cut ? [eliminated(entry.eliminatedIn)] : []),
       ]),
     ];
   }
@@ -45,6 +57,8 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const header = config.questions.map(
     (question, index) => `第${index + 1}問（正解: ${choiceText(question, question.answer - 1)}）`,
   );
+
+  const timeHeader = config.questions.map((_, index) => `第${index + 1}問 回答時間（秒）`);
 
   const tiebreakHeader = config.tiebreakQuestions.map(
     ({ answer, unit }, index) => `数値予想問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
@@ -62,12 +76,16 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       return null;
     };
     return [
-      ["チーム", ...header, ...tiebreakHeader],
+      ["チーム", ...header, ...timeHeader, ...tiebreakHeader],
       ...config.teams.map((team) => [
         team.name,
         ...config.questions.map((question, index) => {
           const found = teamValue(answers.get(index + 1), team.code);
           return found && `${choiceText(question, found.value - 1)}（${found.by}）`;
+        }),
+        ...config.questions.map((_, index) => {
+          const found = teamValue(times.get(index + 1), team.code);
+          return found && seconds(found.value);
         }),
         ...config.tiebreakQuestions.map((_, index) => {
           const found = teamValue(guesses.get(index + 1), team.code);
@@ -85,6 +103,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       "ニックネーム",
       "チーム",
       ...header,
+      ...timeHeader,
       ...tiebreakHeader,
     ],
     ...participants.map((participant) => [
@@ -93,6 +112,10 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       ...config.questions.map((question, index) => {
         const choice = answers.get(index + 1)?.get(participant.id);
         return choice === undefined ? null : choiceText(question, choice - 1);
+      }),
+      ...config.questions.map((_, index) => {
+        const time = times.get(index + 1)?.get(participant.id);
+        return time === undefined ? null : seconds(time);
       }),
       ...config.tiebreakQuestions.map(
         (_, index) => guesses.get(index + 1)?.get(participant.id) ?? null,

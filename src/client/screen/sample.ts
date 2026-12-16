@@ -40,9 +40,9 @@ const question: QuestionView = {
   text: "日本で一番高い山は？",
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
-  seconds: 15,
+  seconds: 10,
   allowChange: false,
-  remainingMs: 15000,
+  remainingMs: 10000,
   graceRemainingMs: 10000,
 };
 
@@ -150,6 +150,14 @@ const samples: [string, string, ScreenState][] = [
   ],
   ["intro", "操作説明（個人戦・押し直し不可）", { ...base, intro: { allowChange: false, scoring: "individual", next: 1 } }],
   [
+    "cut",
+    "足切りの結果",
+    {
+      ...base,
+      cut: { section: 1, from: 1, to: 5, max: 5, rule: { type: "points", value: 3 }, minScore: 3, survivors: 146, eliminated: 41 },
+    },
+  ],
+  [
     "intro-shared",
     "操作説明（1チーム1回答・押し直し可）",
     {
@@ -242,6 +250,20 @@ const samples: [string, string, ScreenState][] = [
     "ranking",
     "ランキング（途中経過）",
     { ...base, phase: "ranking", ranking: { entries, teams: null, final: false } },
+  ],
+  [
+    "ranking-time",
+    "ランキング（回答時間を表示）",
+    {
+      ...base,
+      showAnswerTime: true,
+      phase: "ranking",
+      ranking: {
+        entries: entries.map((entry, index) => ({ ...entry, time: 9_710 + index * 1_537 })),
+        teams: null,
+        final: false,
+      },
+    },
   ],
   [
     "final",

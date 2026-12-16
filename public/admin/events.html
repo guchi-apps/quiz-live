@@ -56,6 +56,28 @@
         </section>
 
         <section class="sec">
+          <h2><span class="ic ic-tiebreaks" aria-hidden="true">♪</span>カウントダウンの効果音</h2>
+          <div class="grp sound-grp">
+            <p id="sound-status" class="hint" role="status"></p>
+            <div id="sound-registered" hidden>
+              <audio id="sound-player" controls></audio>
+              <form id="sound-zero-form" class="key-row">
+                <label for="sound-zero">0秒になる位置（秒）</label>
+                <input id="sound-zero" type="number" required min="0" max="60" step="0.05" inputmode="decimal" />
+                <button type="submit" class="btn blue">保存</button>
+              </form>
+              <p class="hint">画面の数字より音が早く終わるときは小さく、遅れて終わるときは大きくします。保存したら、司会用画面の「音を出す」を押し直すと変わります。</p>
+            </div>
+            <div class="sound-actions">
+              <button type="button" id="sound-choose" class="btn"></button>
+              <button type="button" id="sound-delete" class="btn" hidden>削除</button>
+            </div>
+            <input type="file" id="sound-file" accept=".mp3,audio/mpeg" hidden />
+          </div>
+          <p class="foot">MP3（1.5MBまで）を1つ登録すると、すべての大会の、制限時間が10秒の問題で鳴らせます。聴けるのは、その大会の司会用画面を開ける人だけです。参加者には配られません。</p>
+        </section>
+
+        <section class="sec">
           <h2 class="wide-only"><span class="ic ic-questions" aria-hidden="true">#</span>大会の件数</h2>
           <div class="event-counts" role="group" aria-label="状態で絞り込む">
             <button type="button" class="event-count" data-filter="all"><small>全部</small><strong></strong></button>

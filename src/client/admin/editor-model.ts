@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
+import { DEFAULT_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 import type { AiQuestion } from "../../shared/protocol.js";
@@ -7,7 +7,11 @@ import type { AiQuestion } from "../../shared/protocol.js";
 // 入力欄の値は、打ちかけ（空欄や「-」）も残せるように文字列で持つ。
 // 型にない項目は元の設定のまま引き継ぐので、組み立て直すときは必ず展開（...）する。
 
-export type DraftQuestion = Omit<Question, "points" | "seconds" | "note"> & {
+/** 問題の後のセクションの区切り。`value`は`live`では使わないが、切り替えて戻れるように持つ */
+export type DraftCut = { type: "live" | "points" | "percent"; value: string };
+
+export type DraftQuestion = Omit<Question, "points" | "seconds" | "note" | "cut"> & {
+  cut?: DraftCut;
   /** 0は、まだ選んでいない */
   answer: number;
   points: string;
@@ -41,6 +45,8 @@ export type Draft = Omit<
   revealHighlight: RevealHighlight;
   /** 同点決勝を行う順位。"0"は行わない */
   tiebreakRank: string;
+  /** 同点の順位の決め方（行うとき） */
+  tiebreakBy: TiebreakType;
   questions: DraftQuestion[];
   tiebreakQuestions: DraftTiebreak[];
 };
@@ -152,13 +158,15 @@ export const emptyDraft = (): Draft => ({
   teamScoring: "average",
   teamJoin: "url",
   screenQr: true,
-  defaultSeconds: "15",
+  defaultSeconds: String(DEFAULT_SECONDS),
   graceSeconds: "10",
   allowChange: false,
+  showAnswerTime: false,
   rankingSize: "10",
   revealDelaySeconds: "3",
   revealHighlight: "auto",
   tiebreakRank: "3",
+  tiebreakBy: "numeric",
   questions: [newQuestion()],
   tiebreakQuestions: [],
 });
@@ -170,6 +178,7 @@ export function fromConfig(config: EventConfig): Draft {
     // 前の版で保存した設定には無い
     teamJoin: config.teamJoin ?? "url",
     screenQr: config.screenQr ?? true,
+    showAnswerTime: config.showAnswerTime ?? false,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
@@ -177,8 +186,10 @@ export function fromConfig(config: EventConfig): Draft {
     revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     revealHighlight: config.revealHighlight ?? "auto",
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
-    questions: rest.questions.map((question) => ({
+    tiebreakBy: tiebreak.type === "time" ? "time" : "numeric",
+    questions: rest.questions.map(({ cut, ...question }) => ({
       ...question,
+      ...(cut ? { cut: { type: cut.type, value: cut.type === "live" ? "" : String(cut.value) } } : {}),
       points: String(question.points),
       // 初期値と同じ問題は空欄にして、初期値を変えたら追従するようにする
       seconds: question.seconds === config.defaultSeconds ? "" : String(question.seconds),
@@ -201,7 +212,7 @@ function numeric(value: string): number | undefined {
 
 /** 保存で送る形（`parseConfig`にかける前の入力） */
 export function toInput(draft: Draft): Record<string, unknown> {
-  const { tiebreakRank, ...rest } = draft;
+  const { tiebreakRank, tiebreakBy, ...rest } = draft;
   const rank = numeric(tiebreakRank);
   return {
     ...rest,
@@ -212,9 +223,15 @@ export function toInput(draft: Draft): Record<string, unknown> {
     revealDelaySeconds: numeric(draft.revealDelaySeconds),
     // 自動（既定）は送らない。前の版の設定と同じ形に保つ
     revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
-    tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
-    questions: draft.questions.map(({ ai: _ai, ...question }) => ({
+    // 出さない（既定）は送らない。前の版へ戻しても入力ページで保存し直せるように
+    showAnswerTime: draft.showAnswerTime ? true : undefined,
+    tiebreak: rank === 0 ? { type: "none" } : { type: tiebreakBy, upToRank: rank },
+    questions: draft.questions.map(({ ai: _ai, cut, ...question }) => ({
       ...question,
+      // 足切りは個人戦だけ
+      ...(cut && draft.mode === "individual"
+        ? { cut: cut.type === "live" ? { type: cut.type } : { type: cut.type, value: numeric(cut.value) } }
+        : {}),
       points: numeric(question.points),
       seconds: numeric(question.seconds),
     })),
@@ -264,6 +281,8 @@ const ITEM_LABELS: Record<string, string> = {
 };
 
 function label(path: string): string {
+  const cut = /^questions\[(\d+)\]\.cut/.exec(path);
+  if (cut) return `第${cut[1]}問の後の足切り`;
   const item = /^(questions|tiebreakQuestions|teams)\[(\d+)\](?:\.(\w+)(?:\[(\d+)\])?)?$/.exec(path);
   if (!item) return LABELS[path] ?? path;
   const [, list, number, key, choice] = item;
@@ -290,6 +309,7 @@ export const PROGRESS_PATHS = [
   "revealHighlight",
   "revealDelaySeconds",
   "rankingSize",
+  "showAnswerTime",
   "tiebreak",
   "tiebreak.type",
   "tiebreak.upToRank",
@@ -324,6 +344,21 @@ export function fieldErrors(errors: string[]): FieldError[] {
     );
 }
 
+// ---- 画面の分け方 ----
+
+/** 入力ページに出す範囲。`all`は問題と設定の全部（新しい大会の最初の入力） */
+export type EditorPart = "all" | "questions" | "settings";
+
+/** URLの`?part=`から、出す範囲を決める */
+export function partOf(search: string): EditorPart {
+  const part = new URLSearchParams(search).get("part");
+  return part === "questions" || part === "settings" ? part : "all";
+}
+
+/** `parseConfig`の項目の場所が、問題と設定のどちらの画面にあるか */
+export const pathPart = (path: string): "questions" | "settings" =>
+  /^(questions|tiebreakQuestions)/.test(path) ? "questions" : "settings";
+
 // ---- 下書き ----
 
 export const draftKey = (eventId: string) => `quiz-live:draft:${eventId}`;
@@ -336,7 +371,7 @@ export interface StoredDraft {
 
 /** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
 const comparable = (value: object | null) =>
-  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, showAnswerTime: false, ...value }, (_, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
       : item,

@@ -1,5 +1,5 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
-import type { TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
+import type { CutView, TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
 
 /** 残り時間の輪の区切りは、これより多くしない（細かくなりすぎるため） */
 const TIMER_MAX_SEGMENTS = 30;
@@ -66,6 +66,12 @@ export function paginate<T>(items: T[], size: number): T[][] {
     pages.push(items.slice(start, start + size));
   }
   return pages;
+}
+
+/** 足切りの通過の条件。どの問題も1点なら問題数で言う */
+export function cutCondition({ from, to, max, minScore }: CutView): string {
+  const questions = to - from + 1;
+  return `${max === questions ? `${questions}問中` : `${max}点満点中`} ${minScore}点以上で通過`;
 }
 
 /** チームの平均点は小数になる */

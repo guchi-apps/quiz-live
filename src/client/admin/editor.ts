@@ -1,12 +1,15 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
 import {
   parseConfig,
+  DEFAULT_SECONDS,
+  SOUND_SECONDS,
   TIEBREAK_SECONDS,
   type EventConfig,
   type EventMode,
   type RevealHighlight,
   type TeamJoin,
   type TeamScoring,
+  type TiebreakType,
 } from "../../shared/config.js";
 import type {
   AdminState,
@@ -36,6 +39,8 @@ import {
   newQuestion,
   newTeam,
   newTiebreakQuestion,
+  partOf,
+  pathPart,
   PROGRESS_PATHS,
   readDraft,
   removeChoice,
@@ -44,7 +49,10 @@ import {
   toInput,
   writeDraft,
   type Draft,
+  type DraftCut,
   type DraftQuestion,
+  type DraftTiebreak,
+  type EditorPart,
   type FieldError,
 } from "./editor-model.js";
 import { adminStore, liveAlert } from "./model.js";
@@ -53,6 +61,9 @@ import { decodeCsv, questionsFromCsv, questionsToCsv, type Questions } from "./q
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+
+/** 制限時間の欄の下に出す注記 */
+const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒のときだけ鳴ります（${SOUND_SECONDS}秒以外では鳴りません）。`;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -92,8 +103,10 @@ let errors: FieldError[] = [];
 let checking = false;
 let saving = false;
 let justSaved = false;
-/** 開いている問題。並べ替えても開いたままになるように、中身そのもので覚える */
-const opened = new Set<DraftQuestion>();
+/** 画面に出している範囲 */
+let part: EditorPart = "all";
+/** モーダルで編集している問題。並べ替えても変わらないように、中身そのもので覚える */
+let editing: DraftQuestion | DraftTiebreak | null = null;
 /** 「進行の設定」を開いているか。既定は閉じる */
 let progressOpen = false;
 /** 説明を開いている項目 */
@@ -115,6 +128,10 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function toast(message: string, failed = false) {
   const box = element("toast");
+  // 編集のモーダルより下にある知らせは見えないので、開いている間は中に出す
+  const modal = element<HTMLDialogElement>("q-dialog");
+  const host = modal.open ? modal : document.querySelector(".dock")!;
+  if (box.parentElement !== host) host.prepend(box);
   box.textContent = message;
   box.classList.toggle("failed", failed);
   box.hidden = false;
@@ -509,7 +526,7 @@ function questionMeta(question: DraftQuestion) {
   const items: [string, string][] = [
     [marks ? "〇×" : `${question.choices.length}択`, ""],
     [`${question.points.trim() || "1"}点`, ""],
-    [`${question.seconds.trim() || draft.defaultSeconds.trim() || "15"}秒`, ""],
+    [`${question.seconds.trim() || draft.defaultSeconds.trim() || DEFAULT_SECONDS}秒`, ""],
     question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
   ];
   const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
@@ -520,6 +537,7 @@ function questionMeta(question: DraftQuestion) {
 async function removeQuestion<T extends { q: string }>(list: T[], item: T, name: string, focus: string) {
   if (item.q.trim() && !(await ask(`${name}を削除`, item.q, "削除する"))) return;
   list.splice(list.indexOf(item), 1);
+  editing = null;
   restructured(focus);
 }
 
@@ -609,8 +627,8 @@ function imageActions(question: DraftQuestion, index: number, at: number) {
  */
 function refreshImages(question: DraftQuestion) {
   const index = draft.questions.indexOf(question);
-  const card = element(`question-${index}`);
-  if (index < 0 || !card) return;
+  if (index < 0 || editing !== question) return;
+  const card = element("q-dialog-body");
   const { symbols } = choiceSymbols(question.choices, question.images);
   // 送っている間は「付けない」にできない（送り終えた画像が付く先が無くなる）
   const off = element<HTMLInputElement>(`q-${index}-images-no`);
@@ -694,65 +712,186 @@ function imageToggle(question: DraftQuestion, index: number) {
   return withHint(box, "画像は自動で縮小します。画面では横4：縦3の枠に全体を表示します。画像があれば、文字は空欄でもかまいません。");
 }
 
-function questionCard(question: DraftQuestion, index: number) {
-  const path = `questions[${index + 1}]`;
-  const open = opened.has(question);
-  const toggle = button(open ? "閉じる" : "開く", "mini", () => {
-    if (open) opened.delete(question);
-    else opened.add(question);
+/** 一覧の1行。編集はモーダルで行う */
+function itemRow(
+  item: DraftQuestion | DraftTiebreak,
+  index: number,
+  prefix: "q" | "t",
+  name: string,
+  meta: HTMLElement,
+  move: HTMLButtonElement[],
+  marks: Node[] = [],
+) {
+  const edit = button("編集", "mini edit", () => {
+    editing = item;
     render();
-    element(`q-${index}-toggle`).focus();
-  }, `q-${index}-toggle`);
-  toggle.setAttribute("aria-expanded", String(open));
+  }, `${prefix}-${index}-edit`);
+  edit.setAttribute("aria-label", `${name}を編集`);
+  edit.setAttribute("aria-haspopup", "dialog");
   const head = node(
     "div",
     "qhead",
     node("span", "qno", String(index + 1)),
-    ...(question.ai ? [aiChip()] : []),
-    node("span", "qmain", node("span", "qtitle", questionTitle(question)), questionMeta(question)),
-    ...moveButtons(draft.questions, index, "q", `第${index + 1}問`),
-    toggle,
+    ...marks,
+    node("span", "qmain", node("span", "qtitle", questionTitle(item)), meta),
+    ...move,
+    edit,
   );
-  const card = node("div", open ? "qcard open" : "qcard", head);
-  card.id = `question-${index}`;
-  card.dataset.path = path;
-  if (!open) return card;
-  card.append(
+  const card = node("div", "qcard", head);
+  card.id = `${prefix === "q" ? "question" : "tiebreak"}-${index}`;
+  card.dataset.path = `${prefix === "q" ? "questions" : "tiebreakQuestions"}[${index + 1}]`;
+  return card;
+}
+
+function questionCard(question: DraftQuestion, index: number) {
+  const name = `第${index + 1}問`;
+  return itemRow(question, index, "q", name, questionMeta(question), moveButtons(draft.questions, index, "q", name), question.ai ? [aiChip()] : []);
+}
+
+function questionFields(question: DraftQuestion, index: number) {
+  const path = `questions[${index + 1}]`;
+  return [
+    field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value), "問題文を入力")),
+    imageToggle(question, index),
+    choiceRows(question, index),
     node(
       "div",
-      "qbody",
-      field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value), "問題文を入力")),
-      imageToggle(question, index),
-      choiceRows(question, index),
-      node(
-        "div",
-        "field-row",
-        field(`${path}.points`, "点数", numberInput(`q-${index}-points`, question.points, (value) => (question.points = value), "1")),
-        field(
-          `${path}.seconds`,
-          "制限時間（秒）",
-          numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || 15}秒`),
-        ),
-      ),
-      field(`${path}.note`, "解説（任意）", textArea(`q-${index}-note`, question.note, (value) => (question.note = value), "正解発表で表示します")),
-      node(
-        "div",
-        "right",
-        button("この問題を削除", "mini del", () => void removeQuestion(draft.questions, question, `第${index + 1}問`, "add-question")),
+      "field-row",
+      field(`${path}.points`, "点数", numberInput(`q-${index}-points`, question.points, (value) => (question.points = value), "1")),
+      field(
+        `${path}.seconds`,
+        "制限時間（秒）",
+        numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || DEFAULT_SECONDS}秒`),
       ),
     ),
+    node("p", "hint", SOUND_NOTE),
+    field(`${path}.note`, "解説（任意）", textArea(`q-${index}-note`, question.note, (value) => (question.note = value), "正解発表で表示します")),
+  ];
+}
+
+/** 編集している問題のモーダルを、今の下書きに合わせる。編集していなければ閉じる */
+function renderDialog() {
+  const dialog = element<HTMLDialogElement>("q-dialog");
+  const body = element("q-dialog-body");
+  const question = draft.questions.find((item) => item === editing);
+  const tiebreak = draft.tiebreakQuestions.find((item) => item === editing);
+  if (!question && !tiebreak) {
+    editing = null;
+    body.replaceChildren();
+    if (dialog.open) dialog.close();
+    document.querySelector(".dock")!.prepend(element("toast"));
+    return;
+  }
+  const index = question ? draft.questions.indexOf(question) : draft.tiebreakQuestions.indexOf(tiebreak!);
+  element("q-dialog-no").textContent = String(index + 1);
+  element("q-dialog-title").textContent = question ? `第${index + 1}問を編集` : `同点決勝${index + 1}を編集`;
+  const scroll = body.scrollTop;
+  body.replaceChildren(...(question ? questionFields(question, index) : tiebreakFields(tiebreak!, index)));
+  if (!dialog.open) dialog.showModal();
+  body.scrollTop = scroll;
+}
+
+async function removeEditing() {
+  const question = draft.questions.find((item) => item === editing);
+  const tiebreak = draft.tiebreakQuestions.find((item) => item === editing);
+  if (question) {
+    await removeQuestion(draft.questions, question, `第${draft.questions.indexOf(question) + 1}問`, "add-question");
+  } else if (tiebreak) {
+    await removeQuestion(draft.tiebreakQuestions, tiebreak, `同点決勝${draft.tiebreakQuestions.indexOf(tiebreak) + 1}`, "add-tiebreak");
+  }
+}
+
+function setupDialog() {
+  const dialog = element<HTMLDialogElement>("q-dialog");
+  element("q-dialog-close").addEventListener("click", () => dialog.close());
+  element("q-dialog-done").addEventListener("click", () => dialog.close());
+  element("q-dialog-delete").addEventListener("click", () => void removeEditing());
+  // 「完了」・×・Escのどれで閉じても、一覧の同じ問題へ戻る
+  dialog.addEventListener("close", () => {
+    const item = editing;
+    if (!item || dialog.open) return;
+    editing = null;
+    render();
+    const question = draft.questions.findIndex((other) => other === item);
+    const tiebreak = draft.tiebreakQuestions.findIndex((other) => other === item);
+    element(question >= 0 ? `q-${question}-edit` : `t-${tiebreak}-edit`)?.focus();
+  });
+}
+
+/** 問題の後の、セクションの区切り（足切り）。区切っていなければ、区切るためのボタン */
+function cutRow(question: DraftQuestion, index: number) {
+  const id = `q-${index}-cut`;
+  const cut = question.cut;
+  if (!cut) {
+    const add = button("＋ ここでセクションを区切る", "cut-add", () => {
+      question.cut = { type: "live", value: "" };
+      restructured(`${id}-remove`);
+    }, `${id}-add`);
+    add.setAttribute("aria-label", `第${index + 1}問の後でセクションを区切る`);
+    return add;
+  }
+
+  const section = draft.questions.slice(0, index + 1).filter((item) => item.cut).length;
+  const path = `questions[${index + 1}].cut`;
+  const box = node(
+    "div",
+    "cut-box",
+    node(
+      "div",
+      "cut-head",
+      node("b", "", `✂ ここまでが第${section}セクション（足切り）`),
+      button("外す", "mini", () => {
+        delete question.cut;
+        restructured(`${id}-add`);
+      }, `${id}-remove`),
+    ),
+    segment<DraftCut["type"]>(
+      id,
+      "条件",
+      [["live", "当日に決める"], ["points", "◯点以上で通過"], ["percent", "下位◯%が脱落"]],
+      cut.type,
+      (type) => {
+        if (type !== cut.type) cut.value = type === "percent" ? "30" : type === "points" ? "3" : "";
+        cut.type = type;
+      },
+    ),
+    ...(cut.type === "live"
+      ? []
+      : [
+          field(
+            `${path}.value`,
+            cut.type === "points" ? "通過に必要な、このセクションの得点" : "脱落する割合（1〜99%）",
+            numberInput(`${id}-value`, cut.value, (value) => (cut.value = value)),
+          ),
+        ]),
+    node(
+      "p",
+      "hint",
+      cut.type === "live"
+        ? "正解発表の後に、司会が得点を見て条件を決めます。"
+        : "司会の画面に、この条件を入れた状態で出ます。当日に変えられます。",
+    ),
   );
-  return card;
+  box.dataset.path = path;
+  return box;
 }
 
 function addQuestion(question: DraftQuestion) {
   draft.questions.push(question);
-  opened.add(question);
+  editing = question;
   restructured(`q-${draft.questions.length - 1}-q`);
 }
 
 function questionSection() {
-  const list = node("div", "grp qlist", ...draft.questions.map(questionCard));
+  const list = node(
+    "div",
+    "grp qlist",
+    ...draft.questions.flatMap((question, index) => [
+      questionCard(question, index),
+      // 足切りは個人戦だけ
+      ...(draft.mode === "individual" ? [cutRow(question, index)] : []),
+    ]),
+  );
   list.dataset.path = "questions";
   const add = button("＋ 問題を追加", "btn add", () => addQuestion(newQuestion()), "add-question");
   const marks = button("＋ 〇×問題を追加", "btn add", () => addQuestion(newQuestion(["〇", "×"])));
@@ -800,7 +939,7 @@ function sendingImages(action: string) {
 function replaceQuestions({ questions, tiebreakQuestions }: Questions) {
   draft.questions = questions;
   draft.tiebreakQuestions = tiebreakQuestions;
-  opened.clear();
+  editing = null;
   withImages.clear();
   restructured();
 }
@@ -1125,7 +1264,37 @@ function addPicked() {
   restructured();
   const first = draft.questions.indexOf(added[0]!);
   element(`question-${first}`)?.scrollIntoView({ block: "center" });
-  element(`q-${first}-toggle`)?.focus({ preventScroll: true });
+  element(`q-${first}-edit`)?.focus({ preventScroll: true });
+}
+
+function tiebreakMeta(question: DraftTiebreak) {
+  const answer = question.answer.trim();
+  const items: [string, string][] = [
+    [`${question.seconds.trim() || TIEBREAK_SECONDS}秒`, ""],
+    answer ? [`正解 ${answer}${question.unit.trim()}`, "ok"] : ["正解が未入力", "no"],
+  ];
+  const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
+  box.setAttribute("aria-hidden", "true");
+  return box;
+}
+
+function tiebreakFields(question: DraftTiebreak, index: number) {
+  const path = `tiebreakQuestions[${index + 1}]`;
+  return [
+    field(`${path}.q`, "問題文", textArea(`t-${index}-q`, question.q, (value) => (question.q = value), "例: 東京タワーの高さは何m？")),
+    node(
+      "div",
+      "field-row",
+      field(`${path}.answer`, "正解の数値", textInput(`t-${index}-answer`, question.answer, (value) => (question.answer = value))),
+      field(`${path}.unit`, "単位（任意）", textInput(`t-${index}-unit`, question.unit, (value) => (question.unit = value), "", 20)),
+      field(
+        `${path}.seconds`,
+        "制限時間（秒）",
+        numberInput(`t-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${TIEBREAK_SECONDS}秒`),
+      ),
+    ),
+    node("p", "hint", SOUND_NOTE),
+  ];
 }
 
 function tiebreakSection() {
@@ -1133,43 +1302,15 @@ function tiebreakSection() {
     "div",
     "grp qlist",
     ...draft.tiebreakQuestions.map((question, index) => {
-      const path = `tiebreakQuestions[${index + 1}]`;
-      const card = node(
-        "div",
-        "qcard open",
-        node(
-          "div",
-          "qhead",
-          node("span", "qno", String(index + 1)),
-          node("span", "qmain", node("span", "qtitle", questionTitle(question))),
-          ...moveButtons(draft.tiebreakQuestions, index, "t", `同点決勝${index + 1}`),
-          button("削除", "mini del", () => void removeQuestion(draft.tiebreakQuestions, question, `同点決勝${index + 1}`, "add-tiebreak")),
-        ),
-        node(
-          "div",
-          "qbody",
-          field(`${path}.q`, "問題文", textArea(`t-${index}-q`, question.q, (value) => (question.q = value), "例: 東京タワーの高さは何m？")),
-          node(
-            "div",
-            "field-row",
-            field(`${path}.answer`, "正解の数値", textInput(`t-${index}-answer`, question.answer, (value) => (question.answer = value))),
-            field(`${path}.unit`, "単位（任意）", textInput(`t-${index}-unit`, question.unit, (value) => (question.unit = value), "", 20)),
-            field(
-              `${path}.seconds`,
-              "制限時間（秒）",
-              numberInput(`t-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${TIEBREAK_SECONDS}秒`),
-            ),
-          ),
-        ),
-      );
-      card.id = `tiebreak-${index}`;
-      card.dataset.path = path;
-      return card;
+      const name = `同点決勝${index + 1}`;
+      return itemRow(question, index, "t", name, tiebreakMeta(question), moveButtons(draft.tiebreakQuestions, index, "t", name));
     }),
   );
   list.dataset.path = "tiebreakQuestions";
   const add = button("＋ 数値の問題を追加", "btn add", () => {
-    draft.tiebreakQuestions.push(newTiebreakQuestion());
+    const question = newTiebreakQuestion();
+    draft.tiebreakQuestions.push(question);
+    editing = question;
     restructured(`t-${draft.tiebreakQuestions.length - 1}-q`);
   }, "add-tiebreak");
   add.disabled = draft.tiebreakQuestions.length >= 20;
@@ -1188,6 +1329,7 @@ function tiebreakSection() {
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
     "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
+    `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒の問題だけで鳴ります。${SOUND_SECONDS}秒以外では鳴りません。`,
   ],
   graceSeconds: [
     "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",
@@ -1206,8 +1348,10 @@ const HELPS: Record<string, string[]> = {
   ],
   tiebreak: [
     "指定した順位までに同じ点数の人がいるとき、その人たちだけに数値を予想する問題（例：東京タワーの高さは何m？）を出し、正解に近い順に順位を決めます。",
-    "問題は下の「同点決勝の問題」で登録します。出すかどうかは、当日に司会用画面で決められます。",
+    "問題は「問題」の画面の「同点決勝の問題」で登録します。出すかどうかは、当日に司会用画面で決められます。",
     "チーム戦では、同じ点数のチームを分けます。予想はチームで1つで、チームの誰が送ってもかまいません。",
+    "回答時間：指定した順位までに同じ点数の人がいるとき、正解した問題の回答時間（出題から押すまでの秒数）の合計が短い順に並べます。問題は出しません。",
+    "チーム戦の回答時間は戦い方に合わせます。平均はメンバーの合計の平均、合計はメンバーの合計の総和、1チーム1回答はチームの回答の合計です。",
   ],
 };
 
@@ -1268,19 +1412,47 @@ function helpedSegment<T extends string>(
   return box;
 }
 
+const noTiebreakNow = () => draft.tiebreakRank.normalize("NFKC").trim() === "0";
+
+/** 同点の決め方の下に出す説明 */
+function tiebreakHints(team: boolean): HTMLElement[] {
+  if (draft.tiebreakBy === "time") {
+    return [
+      node(
+        "p",
+        "hint",
+        team
+          ? "同じ点数のチームを、正解した問題の回答時間（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）が短い順に並べます。個人の順位の同点は分けません。数値予想の問題は出しません。"
+          : "同じ点数の人を、正解した問題の回答時間の合計が短い順に並べます。数値予想の問題は出しません。",
+      ),
+    ];
+  }
+  if (!team) return [];
+  return [
+    node(
+      "p",
+      "hint",
+      "チーム戦では、同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。",
+    ),
+  ];
+}
+
 /** 閉じているときにも見せる、今の値の要約 */
 function summaryChips(): string[] {
   const seconds = (value: string, fallback: string) => (value.trim() || fallback) + "秒";
   const rank = draft.tiebreakRank.normalize("NFKC").trim();
   return [
-    `制限時間 ${seconds(draft.defaultSeconds, "15")}`,
+    `制限時間 ${seconds(draft.defaultSeconds, String(DEFAULT_SECONDS))}`,
     `猶予 ${seconds(draft.graceSeconds, "10")}`,
     `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
     draft.revealHighlight === "manual"
       ? "正解は司会の操作で強調"
       : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
     `ランキング ${draft.rankingSize.trim() || "10"}人`,
-    rank === "0" ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
+    ...(draft.showAnswerTime ? ["回答時間を表示"] : []),
+    rank === "0"
+      ? "同点決勝 行わない"
+      : `同点決勝 ${draft.tiebreakBy === "time" ? "回答時間 " : ""}${rank || "3"}位まで`,
   ];
 }
 
@@ -1312,7 +1484,7 @@ function progressSection() {
     "progress-body",
     group(
       "時間",
-      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
+      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", String(DEFAULT_SECONDS)), "秒", "defaultSeconds"),
       unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
     ),
     group(
@@ -1340,25 +1512,34 @@ function progressSection() {
     group(
       "ランキング・同点決勝",
       unitField("rankingSize", "rankingSize", "ランキングの表示人数", number("rankingSize", "10"), "人", "rankingSize"),
-      helpedSegment<"numeric" | "none">(
+      switchField(
+        "showAnswerTime",
+        "回答時間を表示",
+        draft.showAnswerTime === true,
+        (value) => (draft.showAnswerTime = value),
+        draft.showAnswerTime
+          ? "スクリーンのランキングと参加者のスマホに、回答にかかった秒数を出します。表示するかどうかで順位の決め方は変わりません。"
+          : "回答時間は司会用画面の「参加者」とCSVにだけ出します。オンにすると、スクリーンのランキングと参加者のスマホにも出します。",
+      ),
+      helpedSegment<TiebreakType | "none">(
         "tiebreak",
         "tiebreak",
         "同点の順位を決める",
         "tiebreak",
-        [["numeric", "数値の予想で決める"], ["none", "行わない"]],
-        noTiebreak ? "none" : "numeric",
-        (value) => (draft.tiebreakRank = value === "none" ? "0" : "3"),
+        [["numeric", "数値の予想"], ["time", "回答時間"], ["none", "行わない"]],
+        noTiebreak ? "none" : draft.tiebreakBy,
+        (value) => {
+          if (value === "none") {
+            draft.tiebreakRank = "0";
+            return;
+          }
+          // 行わないから戻したときだけ初期値の順位にする（決め方の切り替えでは順位を残す）
+          if (noTiebreakNow()) draft.tiebreakRank = "3";
+          draft.tiebreakBy = value;
+        },
       ),
       rankField,
-      ...(team && !noTiebreak
-        ? [
-            node(
-              "p",
-              "hint",
-              "チーム戦では、同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。",
-            ),
-          ]
-        : []),
+      ...(noTiebreak ? [] : tiebreakHints(team)),
     ),
   );
 
@@ -1388,12 +1569,20 @@ function renderOutline() {
   };
   const sub = (id: string, label: string) => node("li", "sub", button(label, "", () => goTo(id), `nav-${id}`));
   element("outline").replaceChildren(
-    item("basic", "基本"),
-    item("progress", "進行の設定"),
-    ...(draft.mode === "team" ? [item("teams", "チーム", draft.teams.length)] : []),
-    item("questions", "問題", draft.questions.length),
-    ...draft.questions.map((question, index) => sub(`question-${index}`, `${index + 1}. ${questionTitle(question)}`)),
-    item("tiebreaks", "同点決勝の問題", draft.tiebreakQuestions.length),
+    ...(part === "questions"
+      ? []
+      : [
+          item("basic", "基本"),
+          item("progress", "進行の設定"),
+          ...(draft.mode === "team" ? [item("teams", "チーム", draft.teams.length)] : []),
+        ]),
+    ...(part === "settings"
+      ? []
+      : [
+          item("questions", "問題", draft.questions.length),
+          ...draft.questions.map((question, index) => sub(`question-${index}`, `${index + 1}. ${questionTitle(question)}`)),
+          item("tiebreaks", "同点決勝の問題", draft.tiebreakQuestions.length),
+        ]),
   );
 }
 
@@ -1410,24 +1599,41 @@ function showTitles() {
     if (nav) nav.textContent = `${index + 1}. ${title}`;
   });
   draft.tiebreakQuestions.forEach((question, index) => {
-    const head = element(`tiebreak-${index}`)?.querySelector(".qtitle");
+    const card = element(`tiebreak-${index}`);
+    const head = card?.querySelector(".qtitle");
     if (head) head.textContent = questionTitle(question);
+    card?.querySelector(".meta")?.replaceWith(tiebreakMeta(question));
   });
+}
+
+const PART_TITLES: Record<EditorPart, string> = { all: "大会の設定", questions: "問題", settings: "設定" };
+
+function showPart() {
+  element("header-title").textContent = document.title = PART_TITLES[part];
+  for (const item of document.querySelectorAll<HTMLAnchorElement>("#menu a[data-view]")) {
+    // 全部を1枚で出している間は、入口の「設定」を今の画面にする
+    if (item.dataset.view === (part === "questions" ? "questions" : "settings")) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
 }
 
 function render() {
   element("form").replaceChildren(
-    basicSection(),
-    progressSection(),
-    ...(draft.mode === "team" ? [teamSection()] : []),
-    questionSection(),
-    tiebreakSection(),
+    ...(part === "questions"
+      ? []
+      : [basicSection(), progressSection(), ...(draft.mode === "team" ? [teamSection()] : [])]),
+    ...(part === "settings" ? [] : [questionSection(), tiebreakSection()]),
   );
+  renderDialog();
   renderOutline();
+  showPart();
   showTitles();
   showSummary();
   showErrors();
 }
+
+/** 新しい大会は大会名と問題の両方が要るので、保存するまでは分けない */
+const partFor = (next: EditorPart): EditorPart => (base === savedText(null) ? "all" : next);
 
 // ---- 誤り ----
 
@@ -1437,20 +1643,22 @@ function check() {
   return result;
 }
 
-/** 誤りのある欄（問題を閉じていれば、その問題の見出し）に印を付ける */
+/** 誤りのある欄。編集のモーダルの中、一覧の順に探す（開いていない問題は、一覧の行） */
 function target(path: string): HTMLElement | null {
-  const form = element("form");
+  const places = [element("q-dialog-body"), element("form")];
   for (let at = path; at; at = at.replace(/(\.\w+|\[\d+\])$|^\w+$/, "")) {
-    const found = form.querySelector<HTMLElement>(`[data-path="${CSS.escape(at)}"]`);
-    if (found) return found;
+    for (const place of places) {
+      const found = place.querySelector<HTMLElement>(`[data-path="${CSS.escape(at)}"]`);
+      if (found) return found;
+    }
   }
   return null;
 }
 
 function jump(error: FieldError) {
-  const number = /^questions\[(\d+)\]/.exec(error.path)?.[1];
-  const question = number ? draft.questions[Number(number) - 1] : undefined;
-  if (question) opened.add(question);
+  if (part !== "all" && part !== pathPart(error.path)) setPart(pathPart(error.path));
+  const item = /^(questions|tiebreakQuestions)\[(\d+)\](?!\.cut)/.exec(error.path);
+  if (item) editing = draft[item[1] as "questions" | "tiebreakQuestions"][Number(item[2]) - 1] ?? null;
   if (PROGRESS_PATHS.includes(error.path)) progressOpen = true;
   render();
   const found = target(error.path);
@@ -1463,20 +1671,27 @@ function jump(error: FieldError) {
 }
 
 function showErrors() {
-  const form = element("form");
-  for (const message of form.querySelectorAll(".field-error")) message.remove();
-  for (const marked of form.querySelectorAll(".bad")) marked.classList.remove("bad");
+  const places = [element("form"), element("q-dialog-body")];
+  for (const place of places) {
+    for (const message of place.querySelectorAll(".field-error")) message.remove();
+    for (const marked of place.querySelectorAll(".bad")) marked.classList.remove("bad");
+  }
   for (const marked of element("outline").querySelectorAll(".bad")) marked.classList.remove("bad");
 
   for (const error of errors) {
     const found = target(error.path);
     if (found) {
       found.classList.add("bad");
-      // 閉じている問題は見出しの印だけ
+      // 一覧の問題は行の印だけ
       if (!found.classList.contains("qcard")) found.after(node("p", "field-error", error.message));
     }
-    const index = /^questions\[(\d+)\]/.exec(error.path)?.[1];
-    if (index) element(`nav-question-${Number(index) - 1}`)?.classList.add("bad");
+    const item = /^(questions|tiebreakQuestions)\[(\d+)\]/.exec(error.path);
+    if (!item) continue;
+    const index = Number(item[2]) - 1;
+    if (item[1] === "questions") element(`nav-question-${index}`)?.classList.add("bad");
+    if (!error.path.includes(".cut")) {
+      element(`${item[1] === "questions" ? "question" : "tiebreak"}-${index}`)?.classList.add("bad");
+    }
   }
 
   const box = element("errors");
@@ -1630,13 +1845,16 @@ function watchLive() {
     adminKey: () => store.keyFor(eventId),
     onState: (state) => {
       const text = liveAlert(state as AdminState);
-      element("live-alert").hidden = text === null;
-      element("live-alert").querySelector("span")!.textContent = text ?? "";
+      // 編集のモーダルを開いている間も気付けるように、中にも同じ帯を出す
+      for (const id of ["live-alert", "q-dialog-alert"]) {
+        element(id).hidden = text === null;
+        element(id).querySelector("span")!.textContent = text ?? "";
+      }
     },
     // 保存したキーは消さない。同じキーで開いている司会用画面のタブも消すので、
     // 二重に消すと別に保存した管理キーまで失う
     onUnauthorized: () => {
-      element("live-alert").hidden = true;
+      element("live-alert").hidden = element("q-dialog-alert").hidden = true;
       showRejected();
       toast("アクセスキーが変わりました。司会用画面で入り直してください", true);
     },
@@ -1647,30 +1865,55 @@ function watchLive() {
   });
 }
 
+/** 問題と設定の画面を、読み込み直さずに切り替える */
+function setPart(next: EditorPart) {
+  const to = partFor(next);
+  if (to === part) return;
+  part = to;
+  history.pushState(null, "", `?event=${eventId}&part=${to}`);
+  render();
+  scrollTo({ top: 0 });
+}
+
 function showMenu() {
   setupMenu();
   const urls: Record<string, string> = {
     live: adminUrl,
     players: `${adminUrl}#players`,
+    questions: `/admin/config?event=${eventId}&part=questions`,
     settings: `${adminUrl}#settings`,
     results: `${adminUrl}#results`,
   };
   for (const item of document.querySelectorAll<HTMLAnchorElement>("#menu a[data-view]")) {
     item.href = urls[item.dataset.view!]!;
   }
+  document.querySelector('#menu a[data-view="questions"]')!.addEventListener("click", (event) => {
+    const click = event as MouseEvent;
+    if (!draft || click.ctrlKey || click.metaKey || click.shiftKey) return;
+    event.preventDefault();
+    if (part === "all") goTo("questions");
+    else setPart("questions");
+  });
+  addEventListener("popstate", () => {
+    if (!draft) return;
+    part = partFor(partOf(location.search));
+    editing = null;
+    render();
+  });
   element<HTMLAnchorElement>("screen-link").href = `/screen/?event=${eventId}`;
-  element<HTMLAnchorElement>("live-alert").href = adminUrl;
+  for (const id of ["live-alert", "q-dialog-alert"]) element<HTMLAnchorElement>(id).href = adminUrl;
 }
 
 function show(next: Draft) {
   draft = next;
-  opened.clear();
+  editing = null;
   withImages.clear();
-  if (draft.questions.length === 1) opened.add(draft.questions[0]!);
+  part = partFor(partOf(location.search));
   element("save-bar").hidden = false;
   element("outline-box").hidden = false;
   render();
   persist();
+  if (location.hash === "#progress" && part !== "questions") goTo("progress");
 }
 
 function restoredBanner() {
@@ -1751,6 +1994,7 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
 } else {
   element("event-id").textContent = eventId;
   showMenu();
+  setupDialog();
   watchLive();
   element("save").addEventListener("click", () => void save());
   // Enterで画面が再読み込みされないようにする

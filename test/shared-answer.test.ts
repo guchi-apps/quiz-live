@@ -130,9 +130,10 @@ describe("1チーム1回答", () => {
       });
 
     const answers = await (await csv("answers")).text();
-    expect(answers).toBe(
-      "チーム,第1問（正解: う）,第2問（正解: 〇）,数値予想問題1（正解: 333）\r\n" +
-        "赤組,う（あか1）,,\r\n青組,,,\r\n緑組,,,\r\n",
+    // 回答時間は押した人の行（チームの回答）のもの。値は実行時間で変わるので形だけを確かめる
+    expect(answers.replace(/\d+\.\d\d/g, "T")).toBe(
+      "チーム,第1問（正解: う）,第2問（正解: 〇）,第1問 回答時間（秒）,第2問 回答時間（秒）,数値予想問題1（正解: 333）\r\n" +
+        "赤組,う（あか1）,,T,,\r\n青組,,,,,\r\n緑組,,,,,\r\n",
     );
     expect((await csv("ranking")).status).toBe(409);
 

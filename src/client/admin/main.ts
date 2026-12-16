@@ -11,9 +11,12 @@ import type {
   ThemeId,
 } from "../../shared/protocol.js";
 import { THEMES } from "../../shared/protocol.js";
+import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
+import { createCountdownSound, ENABLE_ERRORS } from "../common/sound.js";
+import { cueOf } from "../common/sound-model.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import {
@@ -23,7 +26,14 @@ import {
   browsingNumber,
   confirmationFor,
   correctRate,
+  cutAction,
+  cutFormFor,
+  cutRuleText,
   homeNumber,
+  scoreDistribution,
+  stepCut,
+  withCutType,
+  type CutForm,
   isAvailable,
   liveAlert,
   mainAction,
@@ -87,6 +97,8 @@ let shownRanking = "";
 let shownTie = "";
 /** 問題のカードで他の問題を見ている番号（この画面だけ）。普段の表示は`null` */
 let browsing: number | null = null;
+/** 足切りの条件の入力（この画面だけ） */
+let cutForm: CutForm | null = null;
 
 /** 画面を描き直すたびに画像がちらつかないように、作った枠を使い回す */
 const thumbnails = new Map<string, HTMLElement>();
@@ -279,6 +291,29 @@ async function deleteEvent() {
   } catch {
     toast("通信できませんでした。削除できたかを画面で確かめてください", true);
   }
+}
+
+// ---- カウントダウンの効果音 ----
+
+const sound = createCountdownSound();
+
+function renderSoundButton(loading = false) {
+  const button = element<HTMLButtonElement>("sound-button");
+  button.disabled = loading;
+  button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
+}
+
+async function toggleSound() {
+  if (sound.enabled) {
+    sound.disable();
+    return renderSoundButton();
+  }
+  renderSoundButton(true);
+  const target = eventId;
+  const result = await sound.enable(target, store.keyFor(target));
+  if (target !== eventId) return;
+  renderSoundButton();
+  if (result !== "ok") toast(ENABLE_ERRORS[result], true);
 }
 
 // ---- 司会画面のURL ----
@@ -507,18 +542,96 @@ function renderLive(current: AdminState) {
   renderTimers();
 }
 
+/** 条件を決めている足切りのボタン。決めていなければ`null` */
+function cuttingAction(current: AdminState) {
+  return current.cutting && cutForm?.open && browsing === null ? cutAction(current.cutting, cutForm) : null;
+}
+
+function renderCut(current: AdminState) {
+  cutForm = cutFormFor(current, cutForm);
+  const candidate = cutForm && current.cutting;
+  const done = current.phase !== "question" && current.phase !== "closed" ? (current.lastCut ?? null) : null;
+  const editing = !!(candidate && cutForm!.open);
+  element("cut").hidden = browsing !== null || (!candidate && !done);
+  element("cut-closed").hidden = !candidate || editing;
+  element("cut-form").hidden = !editing;
+  element("cut-done").hidden = !done || editing;
+  const range = (from: number, to: number) => (from === to ? `第${from}問` : `第${from}〜${to}問`);
+  element("cut-title").textContent = editing
+    ? `足切り（第${candidate!.section}セクション・${range(candidate!.from, candidate!.to)}・満点${candidate!.max}点）`
+    : done
+      ? `足切り（第${done.section}セクション・${range(done.from, done.to)}）`
+      : "足切り";
+
+  const locked = sending || Date.now() < lockedUntil;
+  if (done) {
+    element("cut-done-rule").textContent = cutRuleText(done);
+    element("cut-done-in").textContent = `${done.survivors}人`;
+    element("cut-done-out").textContent = `${done.eliminated}人`;
+    element<HTMLButtonElement>("cut-show").hidden = !!current.cut;
+    element<HTMLButtonElement>("cut-show").disabled = locked;
+    element<HTMLButtonElement>("cut-undo").disabled = locked;
+  }
+  if (!editing) return;
+
+  const { rule } = cutForm!;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-cut-type]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.cutType === rule.type));
+  }
+  const [before, after] = element("cut-rule").querySelectorAll("span");
+  before!.textContent = rule.type === "percent" ? "下位" : "";
+  element("cut-rule").querySelector("b")!.textContent = String(rule.value);
+  after!.textContent = rule.type === "percent" ? "% が脱落" : "点以上なら通過";
+  const low = rule.type === "percent" ? rule.value <= 5 : rule.value <= 0;
+  const high = rule.type === "percent" ? rule.value >= 95 : rule.value >= candidate!.max;
+  element<HTMLButtonElement>("cut-minus").disabled = low;
+  element<HTMLButtonElement>("cut-plus").disabled = high;
+
+  const { minScore, survivors, eliminated } = cutCounts(candidate!.scores, rule);
+  const distribution = scoreDistribution(candidate!.scores);
+  const most = Math.max(1, ...distribution.map((row) => row.count));
+  const firstOut = distribution.find((row) => row.score < minScore);
+  element("cut-dist").replaceChildren(
+    ...distribution.map((row) => {
+      const bar = node("i");
+      bar.style.width = `${(row.count / most) * 100}%`;
+      return node(
+        "li",
+        [row.score < minScore ? "out" : "", row === firstOut ? "border" : ""].join(" ").trim(),
+        node("span", "", `${row.score}点`),
+        node("span", "", bar),
+        node("em", "", `${row.count}人`),
+      );
+    }),
+  );
+  element("cut-now").textContent = String(candidate!.scores.length);
+  element("cut-in").textContent = String(survivors);
+  element("cut-out").textContent = String(eliminated);
+  element("cut-note").textContent =
+    rule.type === "percent"
+      ? `ボーダーは${minScore}点になります。同点の人は落とさないので、ちょうど${rule.value}%にはならないことがあります。`
+      : "";
+}
+
+function setCutForm(update: (form: CutForm) => CutForm) {
+  if (!cutForm) return;
+  cutForm = update(cutForm);
+  render();
+}
+
 function renderOps(current: AdminState) {
-  const action = mainAction(current);
+  const cutting = cuttingAction(current);
+  const action = cutting ?? mainAction(current);
   const main = element<HTMLButtonElement>("main-action");
   const locked = sending || Date.now() < lockedUntil;
-  const check = nextCheck(current, browsing);
+  const check = cutting ? null : nextCheck(current, browsing);
   main.querySelector("span")!.textContent = check ? "次の問題を確認" : (action?.label ?? "—");
   main.querySelector("small")!.textContent = check
     ? `第${check}問・スクリーンには出ません`
     : (action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください"));
-  main.disabled = locked || !action;
+  main.disabled = locked || !action || !!cutting?.disabled;
   main.classList.toggle("check", !!check);
-  main.classList.toggle("go", !check && !!action?.go);
+  main.classList.toggle("go", !check && !cutting && !!mainAction(current)?.go);
   const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -658,7 +771,7 @@ function renderRanking(current: AdminState) {
         "tr",
         "",
         node("td", "", String(entry.rank)),
-        node("td", "grow", entry.nickname),
+        node("td", "grow", entry.nickname, ...(entry.eliminated ? [node("span", "out-label", "脱落")] : [])),
         node("td", "", entry.teamName ?? ""),
         node("td", "", `${entry.score}点`),
       ),
@@ -678,6 +791,7 @@ function render() {
   element("key-card").hidden = !state.canSetAccessKey;
   changeKey.textContent = state.hasAccessKey ? "アクセスキーを変える" : "アクセスキーを決める";
   renderLive(state);
+  renderCut(state);
   renderOps(state);
   renderQuestions(state);
   renderTie(state);
@@ -810,6 +924,7 @@ function showPreview() {
 function showLogin(message = "") {
   connection?.close();
   connection = null;
+  sound.disable();
   showPreview();
   element("app-view").hidden = true;
   element("login-view").hidden = false;
@@ -836,12 +951,16 @@ function showLogin(message = "") {
 
 function open(id: string) {
   connection?.close();
+  sound.disable();
+  sound.update(null);
+  renderSoundButton();
   eventId = id;
   state = null;
   shownList = "";
   shownRanking = "";
   shownTie = "";
   browsing = null;
+  cutForm = null;
   players.reset();
   // 参加者の画面のまま別の大会を開いたときも、`showView`が読み直すようにする
   view = "live";
@@ -876,13 +995,20 @@ function open(id: string) {
     text.textContent = adminPageUrl(location.origin, id);
   }
   resetCopyButtons();
-  for (const link of ["setup-edit", "edit-config"]) {
-    element<HTMLAnchorElement>(link).href = editorUrl(id);
+  const editorLinks = {
+    "setup-edit": editorUrl(id),
+    "menu-questions": `${editorUrl(id)}&part=questions`,
+    "edit-basic": `${editorUrl(id)}&part=settings`,
+    "edit-progress": `${editorUrl(id)}&part=settings#progress`,
+  };
+  for (const [link, href] of Object.entries(editorLinks)) {
+    element<HTMLAnchorElement>(link).href = href;
   }
   element<HTMLFormElement>("access-form").reset();
   element("key-card").hidden = true;
   element("ended-link").hidden = true;
   element("tie").hidden = true;
+  element("cut").hidden = true;
   element("guesses-table").hidden = true;
 
   connection = connect({
@@ -914,13 +1040,16 @@ function open(id: string) {
         store.remember(id);
         store.setLastOpened(id);
       }
+      sound.update(cueOf(state));
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (
         previous &&
         (previous.phase !== state.phase ||
           asking(previous)?.round !== asking(state)?.round ||
           // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
-          awaitingHighlight(previous) !== awaitingHighlight(state))
+          awaitingHighlight(previous) !== awaitingHighlight(state) ||
+          // 「脱落を発表」の後も、同じボタンが次の操作に替わる
+          previous.lastCut?.section !== state.lastCut?.section)
       ) {
         lockOps();
       }
@@ -1103,7 +1232,36 @@ document.addEventListener("keydown", (event) => {
   if (browse(step)) event.preventDefault();
 });
 element("preview").addEventListener("toggle", showPreview);
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-cut-type]")) {
+  button.addEventListener("click", () =>
+    setCutForm((form) => withCutType(form, button.dataset.cutType as CutRule["type"])),
+  );
+}
+for (const [id, step] of [["cut-minus", -1], ["cut-plus", 1]] as const) {
+  element(id).addEventListener("click", () => {
+    const candidate = state?.cutting;
+    if (candidate) setCutForm((form) => stepCut(form, candidate, step));
+  });
+}
+element("cut-open").addEventListener("click", () => {
+  lockOps();
+  setCutForm((form) => ({ ...form, open: true }));
+});
+element("cut-skip").addEventListener("click", () => {
+  // 同じ場所の大きなボタンが「次の問題を確認」に替わる
+  lockOps();
+  setCutForm((form) => ({ ...form, open: false }));
+});
+element("cut-show").addEventListener("click", () => void send({ type: "showCut" }));
+element("cut-undo").addEventListener("click", () => {
+  if (state?.lastCut) void send({ type: "uncut", section: state.lastCut.section });
+});
 element("main-action").addEventListener("click", () => {
+  const cutting = state && cuttingAction(state);
+  if (cutting) {
+    if (!cutting.disabled) void send(cutting.command);
+    return;
+  }
   const action = state && mainAction(state);
   if (!state || !action) return;
   const check = nextCheck(state, browsing);
@@ -1120,6 +1278,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
+element("sound-button").addEventListener("click", () => void toggleSound());
 for (const button of document.querySelectorAll(".copy-url")) {
   button.addEventListener("click", () => void copyAdminUrl(button));
 }

@@ -8,7 +8,9 @@ import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
+import { formatSeconds } from "../common/seconds.js";
 import {
+  cutCondition,
   formatScore,
   isVerticalQuestion,
   joinUrl,
@@ -361,6 +363,24 @@ export function createScreen(
     ];
   }
 
+  /** 足切りの結果。名前は出さず、人数と通過の条件だけを出す */
+  function cut(state: ScreenState) {
+    const view = state.cut!;
+    update = () => {};
+    const box = (className: string, label: string, value: number) =>
+      h("div", className, h("p", "", label), h("b", "", String(value), h("i", "", "人")));
+    return [
+      h(
+        "div",
+        "center cut",
+        h("h1", "cut-title", `✂ 第${view.section}セクション 終了`),
+        h("p", "cut-rule", cutCondition(view)),
+        h("div", "cut-cols", box("cut-box", "勝ち残り", view.survivors), box("cut-box out", "脱落", view.eliminated)),
+        h("p", "cut-foot", "次の問題からは ", h("b", "", `${view.survivors}人`), " で続けます"),
+      ),
+    ];
+  }
+
   /** 残り時間の輪の1周分。12時の位置から時計回りに、同じ長さの弧を並べる */
   function ring(className: string, count: number) {
     const svg = (name: string, attributes: Record<string, string | number>) => {
@@ -510,7 +530,10 @@ export function createScreen(
         h("span", "rank", String(entry.rank)),
         h("span", "name", entry.nickname),
         view.teams && entry.teamName ? h("span", "of", entry.teamName) : null,
+        entry.eliminated ? h("span", "of", "脱落") : null,
         h("span", "score", `${formatScore(entry.score)}点`),
+        // 正解した問題の回答時間の合計。並び順は点数のまま（設定でオンの大会だけ）
+        state.showAnswerTime && entry.time !== undefined ? h("span", "time", formatSeconds(entry.time)) : null,
       ),
     );
     const teams = view.teams?.map((team) => {
@@ -695,6 +718,7 @@ export function createScreen(
     switch (state.phase) {
       case "idle":
         if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
+        if (state.cut) return JSON.stringify(["cut", state.cut]);
         return JSON.stringify([
           "idle",
           state.configured,
@@ -736,6 +760,8 @@ export function createScreen(
         scene.className = `scene ${state.intro ? "intro" : state.phase}`;
         const build = state.intro
           ? intro
+          : state.cut
+          ? cut
           : !state.tiebreak
           ? builders[state.phase]
           : state.phase === "reveal"

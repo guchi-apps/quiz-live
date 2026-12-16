@@ -5,6 +5,7 @@
  * 選択肢の番号は、設定・通信・保存のすべてで **1始まり**（1 = 最初の選択肢）。
  */
 
+import { MAX_CUT_POINTS, type CutSetting } from "./cut.js";
 import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
@@ -14,7 +15,12 @@ export type TeamScoring = "average" | "sum" | "shared";
 export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
 export type TeamJoin = "url" | "select";
-export type Tiebreak = { type: "numeric"; upToRank: number } | { type: "none" };
+/**
+ * 同点の順位の決め方。`numeric`は数値予想問題、`time`は正解した問題の回答時間の合計が短い順
+ * （チーム戦は戦い方に合わせて、平均はメンバーの平均・合計は総和・1チーム1回答はチームの回答の合計）
+ */
+export type TiebreakType = "numeric" | "time";
+export type Tiebreak = { type: TiebreakType; upToRank: number } | { type: "none" };
 
 export interface Team {
   code: string;
@@ -34,6 +40,8 @@ export interface Question {
   points: number;
   seconds: number;
   note: string | null;
+  /** この問題の後でセクションを区切る（足切り。個人戦だけ）。区切らない問題には、項目自体を付けない */
+  cut?: CutSetting;
 }
 
 /** 画像ID。大会に保存した画像を指し、サーバーが乱数で決める */
@@ -49,6 +57,11 @@ export interface TiebreakQuestion {
 /** 数値予想問題の制限時間の初期値。数値の入力は選択より時間がかかる */
 export const TIEBREAK_SECONDS = 30;
 
+/** 制限時間の初期値 */
+export const DEFAULT_SECONDS = 10;
+/** カウントダウンの効果音が鳴る制限時間。音源がこの長さに合わせて作られている */
+export const SOUND_SECONDS = 10;
+
 export interface EventConfig {
   title: string;
   mode: EventMode;
@@ -61,6 +74,11 @@ export interface EventConfig {
   defaultSeconds: number;
   graceSeconds: number;
   allowChange: boolean;
+  /**
+   * スクリーンのランキングと参加者の画面に回答時間を出すか。順位の決め方は変わらない。
+   * 司会の「参加者」とCSVには設定にかかわらず出す
+   */
+  showAnswerTime: boolean;
   rankingSize: number;
   /** 正解発表で、人数が出てから正解を強調するまでの間 */
   revealDelaySeconds: number;
@@ -158,6 +176,24 @@ export function parseConfig(input: unknown): ConfigResult {
       return [build(value, itemPath)];
     });
 
+  const cutSetting = (value: unknown, path: string): CutSetting | null => {
+    if (value === undefined || value === null) return null;
+    if (!isObject(value)) {
+      errors.push(`${path}: オブジェクトにしてください`);
+      return null;
+    }
+    knownKeys(value, `${path}.`, value.type === "live" ? ["type"] : ["type", "value"]);
+    const type = oneOf(value.type, `${path}.type`, ["live", "points", "percent"]);
+    if (type === "live") return { type };
+    if (value.value === undefined) {
+      errors.push(`${path}.value: 数値を入れてください`);
+      return null;
+    }
+    return type === "points"
+      ? { type, value: integer(value.value, `${path}.value`, 0, MAX_CUT_POINTS) }
+      : { type, value: integer(value.value, `${path}.value`, 1, 99) };
+  };
+
   knownKeys(input, "", [
     "title",
     "mode",
@@ -168,6 +204,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "defaultSeconds",
     "graceSeconds",
     "allowChange",
+    "showAnswerTime",
     "rankingSize",
     "revealDelaySeconds",
     "revealHighlight",
@@ -177,7 +214,7 @@ export function parseConfig(input: unknown): ConfigResult {
   ]);
 
   const mode = oneOf<EventMode>(input.mode, "mode", ["individual", "team"]);
-  const defaultSeconds = integer(input.defaultSeconds, "defaultSeconds", 1, 600, 15);
+  const defaultSeconds = integer(input.defaultSeconds, "defaultSeconds", 1, 600, DEFAULT_SECONDS);
 
   const teams =
     mode === "team"
@@ -204,6 +241,9 @@ export function parseConfig(input: unknown): ConfigResult {
   if (input.screenQr !== undefined && typeof input.screenQr !== "boolean") {
     errors.push("screenQr: true か false にしてください");
   }
+  if (input.showAnswerTime !== undefined && typeof input.showAnswerTime !== "boolean") {
+    errors.push("showAnswerTime: true か false にしてください");
+  }
   const teamJoin = oneOf<TeamJoin>(input.teamJoin, "teamJoin", ["url", "select"]);
 
   let tiebreak: Tiebreak = { type: "numeric", upToRank: 3 };
@@ -212,14 +252,17 @@ export function parseConfig(input: unknown): ConfigResult {
   } else if (input.tiebreak !== undefined) {
     if (!isObject(input.tiebreak)) {
       errors.push("tiebreak: オブジェクトにしてください");
-    } else if (oneOf(input.tiebreak.type, "tiebreak.type", ["numeric", "none"]) === "none") {
-      tiebreak = { type: "none" };
     } else {
-      knownKeys(input.tiebreak, "tiebreak.", ["type", "upToRank"]);
-      tiebreak = {
-        type: "numeric",
-        upToRank: integer(input.tiebreak.upToRank, "tiebreak.upToRank", 1, 100, 3),
-      };
+      const type = oneOf(input.tiebreak.type, "tiebreak.type", ["numeric", "time", "none"]);
+      if (type === "none") {
+        tiebreak = { type: "none" };
+      } else {
+        knownKeys(input.tiebreak, "tiebreak.", ["type", "upToRank"]);
+        tiebreak = {
+          type,
+          upToRank: integer(input.tiebreak.upToRank, "tiebreak.upToRank", 1, 100, 3),
+        };
+      }
     }
   }
 
@@ -227,7 +270,9 @@ export function parseConfig(input: unknown): ConfigResult {
     list(input.questions, "questions", 1, 200),
     "questions",
     (question, path): Question => {
-      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note"]);
+      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note", "cut"]);
+      // 足切りは個人戦だけ。チーム戦へ切り替えた設定に残った区切りは落とす
+      const cut = mode === "individual" ? cutSetting(question.cut, `${path}.cut`) : null;
       const values = list(question.choices, `${path}.choices`, 2, 4);
       const given = question.images;
       if (given !== undefined && (!Array.isArray(given) || given.length !== values.length)) {
@@ -254,6 +299,7 @@ export function parseConfig(input: unknown): ConfigResult {
         points: integer(question.points, `${path}.points`, 1, 100, 1),
         seconds: integer(question.seconds, `${path}.seconds`, 1, 600, defaultSeconds),
         note: optionalText(question.note, `${path}.note`, 500),
+        ...(cut ? { cut } : {}),
       };
     },
   );
@@ -285,6 +331,7 @@ export function parseConfig(input: unknown): ConfigResult {
     defaultSeconds,
     graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
     allowChange: input.allowChange === true,
+    showAnswerTime: input.showAnswerTime === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
     revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
     ...(oneOf<RevealHighlight>(input.revealHighlight, "revealHighlight", ["auto", "manual"]) === "manual"

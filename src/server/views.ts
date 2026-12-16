@@ -7,6 +7,8 @@ import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question } fro
 import {
   REVEAL_COUNTS_MS,
   type AdminState,
+  type CutCandidate,
+  type CutView,
   type EventState,
   type Phase,
   type IntroView,
@@ -22,7 +24,7 @@ import {
   type TiebreakView,
   type ThemeId,
 } from "../shared/protocol";
-import type { RankGroup, Standings } from "./scoring";
+import { survivedCut, type Cut, type RankGroup, type Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
 const ADMIN_RANKING_SIZE = 15;
@@ -57,6 +59,10 @@ export interface Progress {
   paused?: Paused | null;
   /** 待機中に操作説明を映している。待機以外へ移る操作では消す。この項目より前に保存した進行には無い */
   intro?: boolean;
+  /** 発表済みの足切り（発表の順）。この項目より前に保存した進行には無い */
+  cuts?: Cut[];
+  /** 待機中に、最後の足切りの結果を映している。待機以外へ移る操作では消す */
+  cutShown?: boolean;
 }
 
 export interface Paused {
@@ -81,11 +87,15 @@ export interface Snapshot {
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢）。1チーム1回答では1チーム1件（押した人の行） */
   answers: Map<string, number>;
+  /** 今の問題の回答時間（参加者ID → ミリ秒） */
+  times: Map<string, number>;
   /** 今の同点決勝の予想値（参加者ID → 値）。チーム戦ではチームに1件（送った人の行） */
   guesses: Map<string, number>;
   /** 問題の番号 → 回答数 */
   answeredByQuestion: Map<number, number>;
   standings: Standings;
+  /** 今から足切りできる区切り。司会にだけ送る */
+  cutting: CutCandidate | null;
   connections: Record<Role, number>;
   /** アクセスキーを決めていなければ`null` */
   accessPass: string | null;
@@ -244,11 +254,34 @@ function introView({ config, progress }: Snapshot): IntroView | null {
   };
 }
 
-function rankingView({ config, progress, standings }: Snapshot, size: number): RankingView {
+/** 発表済みの最後の足切り */
+function lastCutView({ config, progress }: Snapshot): CutView | null {
+  const cuts = progress.cuts ?? [];
+  const cut = cuts[cuts.length - 1];
+  if (!config || !cut) return null;
+  const from = (cuts[cuts.length - 2]?.after ?? 0) + 1;
+  const scores = Object.values(cut.scores);
+  const survivors = scores.filter((score) => score >= cut.minScore).length;
+  const max = config.questions
+    .slice(from - 1, cut.after)
+    .reduce((sum, question, index) => sum + (progress.revealed.includes(from + index) ? question.points : 0), 0);
+  return {
+    section: cuts.length,
+    from,
+    to: cut.after,
+    max,
+    rule: cut.rule,
+    minScore: cut.minScore,
+    survivors,
+    eliminated: scores.length - survivors,
+  };
+}
+
+function rankingView({ config, progress, standings }: Snapshot, size: number, withTime: boolean): RankingView {
   return {
     entries: standings.individuals
       .slice(0, size)
-      .map(({ participantId: _, ...entry }) => entry),
+      .map(({ participantId: _, eliminatedIn: __, time, ...entry }) => (withTime ? { ...entry, time } : entry)),
     teams:
       config?.mode === "team"
         ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
@@ -267,15 +300,22 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
   // 順位・正解数の変化でも正誤が分かる
   const showStanding = (phase === "reveal" && !awaitingHighlight(snapshot)) || phase === "ranking";
   const teamAnswer = shared ? teamAnswerOf(snapshot, me) : null;
+  const showTime = snapshot.config?.showAnswerTime === true;
   const mine = !showStanding
     ? undefined
     : shared
       ? snapshot.standings.teams.find(({ code }) => code === me.teamCode)
       : snapshot.standings.individuals.find((entry) => entry.participantId === me.id);
+  const cut = snapshot.progress.cuts?.at(-1);
   return {
+    ...(cut ? { eliminated: !survivedCut(cut, me.id) } : {}),
+    ...(cut && snapshot.progress.cutShown
+      ? { sectionScore: Object.hasOwn(cut.scores, me.id) ? cut.scores[me.id]! : null }
+      : {}),
     nickname: me.nickname,
     team: team ? { name: team.name, color: team.color } : null,
     answer: shared ? (teamAnswer?.choice ?? null) : (snapshot.answers.get(me.id) ?? null),
+    ...(showTime ? { answerTime: shared ? null : (snapshot.times.get(me.id) ?? null) } : {}),
     teamAnswer,
     tiebreak: snapshot.progress.tiebreak && inTiebreak(snapshot.config, me, snapshot.progress.tiebreak.groups)
       ? tiebreakSelf(snapshot, me)
@@ -286,6 +326,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
           total: (shared ? snapshot.standings.teams : snapshot.standings.individuals).length,
           score: mine.score,
           correct: mine.correct,
+          ...(showTime && !shared ? { time: (mine as { time: number }).time } : {}),
         }
       : null,
   };
@@ -311,8 +352,10 @@ function teamAnswerOf(snapshot: Snapshot, me: Participant): PlayerSelf["teamAnsw
   return null;
 }
 
-/** 回答できる数。1チーム1回答では、参加者のいるチームの数 */
+/** 回答できる数。1チーム1回答では参加者のいるチームの数、足切りの後は勝ち残っている人数 */
 function answerTargets(snapshot: Snapshot): number {
+  const cut = snapshot.progress.cuts?.at(-1);
+  if (cut) return [...snapshot.participants.keys()].filter((id) => survivedCut(cut, id)).length;
   if (!isSharedAnswer(snapshot.config)) return snapshot.participants.size;
   const teams = new Set<string | null>();
   for (const { teamCode } of snapshot.participants.values()) teams.add(teamCode);
@@ -332,6 +375,8 @@ export function buildPlayers(
   { config, progress, participants, standings }: Snapshot,
   /** 問題の番号 → 参加者ID → 選択肢 */
   answers: Map<number, Map<string, number>>,
+  /** 問題の番号 → 参加者ID → 回答時間（ミリ秒） */
+  times: Map<number, Map<string, number>> = new Map(),
 ): PlayersResult {
   const questions = (config?.questions ?? []).flatMap((item, index) =>
     progress.revealed.includes(index + 1)
@@ -351,15 +396,25 @@ export function buildPlayers(
   // 1チーム1回答は個人の順位が無い。各人にチームの順位・得点・回答（押した人の行）を出す
   const shared = isSharedAnswer(config);
   const teamRanks = new Map(standings.teams.map((team) => [team.code, team]));
-  const teamChoices = new Map(
-    questions.map(({ number }) => {
-      const byTeam = new Map<string | null, number>();
-      for (const [id, choice] of answers.get(number) ?? []) {
-        byTeam.set(participants.get(id)?.teamCode ?? null, choice);
-      }
-      return [number, byTeam];
-    }),
-  );
+  /** 1チーム1回答のチームの回答と回答時間（押した人の行） */
+  const byTeam = (source: Map<number, Map<string, number>>) =>
+    new Map(
+      questions.map(({ number }) => {
+        const values = new Map<string | null, number>();
+        for (const [id, value] of source.get(number) ?? []) {
+          values.set(participants.get(id)?.teamCode ?? null, value);
+        }
+        return [number, values];
+      }),
+    );
+  const teamChoices = byTeam(answers);
+  const teamTimes = byTeam(times);
+  /** チームの回答で正解した問題の回答時間の合計 */
+  const teamTime = (teamCode: string | null) =>
+    questions.reduce((total, { number, answer }) => {
+      const time = teamTimes.get(number)?.get(teamCode);
+      return teamChoices.get(number)?.get(teamCode) === answer && time !== undefined ? total + time : total;
+    }, 0);
   return {
     ok: true,
     questions,
@@ -374,6 +429,10 @@ export function buildPlayers(
         choices: questions.map(({ number }) =>
           (shared ? teamChoices.get(number)?.get(teamCode) : answers.get(number)?.get(id)) ?? null,
         ),
+        times: questions.map(({ number }) =>
+          (shared ? teamTimes.get(number)?.get(teamCode) : times.get(number)?.get(id)) ?? null,
+        ),
+        time: shared ? teamTime(teamCode) : (ranked.get(id)?.time ?? 0),
       };
     }),
   };
@@ -399,11 +458,14 @@ export function buildState(
     theme: snapshot.theme,
     participantCount: snapshot.participants.size,
     sharedAnswer: isSharedAnswer(config),
+    showAnswerTime: config?.showAnswerTime === true,
     answerTargets: answerTargets(snapshot),
     question: questionView(snapshot),
     reveal: revealView(snapshot),
     ranking:
-      config && progress.phase === "ranking" ? rankingView(snapshot, config.rankingSize) : null,
+      config && progress.phase === "ranking"
+        ? rankingView(snapshot, config.rankingSize, config.showAnswerTime === true)
+        : null,
     // 司会には全員分の結果を送る
     tiebreak: tiebreakView(
       snapshot,
@@ -412,6 +474,7 @@ export function buildState(
         : (config?.rankingSize ?? 0),
     ),
     intro: introView(snapshot),
+    cut: progress.phase === "idle" && progress.cutShown ? lastCutView(snapshot) : null,
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
@@ -453,7 +516,9 @@ export function buildState(
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
-    ranking: rankingView(snapshot, ADMIN_RANKING_SIZE),
+    ranking: rankingView(snapshot, ADMIN_RANKING_SIZE, true),
+    cutting: snapshot.cutting,
+    lastCut: lastCutView(snapshot),
     questions: (config?.questions ?? []).map((item, index) => ({
       number: index + 1,
       text: item.q,

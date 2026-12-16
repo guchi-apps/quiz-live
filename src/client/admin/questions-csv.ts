@@ -2,11 +2,11 @@
 import { IMAGE_ID } from "../../shared/config.js";
 import { parseCsv, toCsv, unescapeCell } from "../../shared/csv.js";
 import { choiceSymbols } from "../common/choices.js";
-import { MAX_QUESTIONS, type Draft, type DraftQuestion, type DraftTiebreak } from "./editor-model.js";
+import { MAX_QUESTIONS, type Draft, type DraftCut, type DraftQuestion, type DraftTiebreak } from "./editor-model.js";
 
 const MAX_TIEBREAKS = 20;
 const CHOICE_COLUMNS = ["選択肢1", "選択肢2", "選択肢3", "選択肢4"];
-const HEADER = ["種類", "問題文", ...CHOICE_COLUMNS, "正解", "点数", "制限時間(秒)", "解説", "単位", "画像(編集しない)"];
+const HEADER = ["種類", "問題文", ...CHOICE_COLUMNS, "正解", "点数", "制限時間(秒)", "解説", "単位", "区切り", "画像(編集しない)"];
 /** Excelが数値に直さないように、画像IDの前に付ける */
 const IMAGE_PREFIX = "img:";
 
@@ -24,6 +24,7 @@ export function questionsToCsv({ questions, tiebreakQuestions }: Questions): str
       question.seconds,
       question.note,
       "",
+      cutText(question.cut),
       question.images ? IMAGE_PREFIX + question.images.map((id) => id ?? "").join(";") : "",
     ]),
     ...tiebreakQuestions.map((question) => [
@@ -36,8 +37,28 @@ export function questionsToCsv({ questions, tiebreakQuestions }: Questions): str
       "",
       question.unit,
       "",
+      "",
     ]),
   ]);
+}
+
+/** 「区切り」の列。この問題の後でセクションを区切る（足切り）ときに書く */
+function cutText(cut: DraftCut | undefined): string {
+  if (!cut) return "";
+  if (cut.type === "live") return "当日";
+  return cut.type === "points" ? `${cut.value}点以上` : `下位${cut.value}%`;
+}
+
+/** `cutText`の逆。空欄は区切らない（`null`）。読めなければ`undefined` */
+function cutOf(text: string): DraftCut | null | undefined {
+  const value = text.normalize("NFKC").replace(/\s/g, "");
+  if (value === "") return null;
+  if (value === "当日") return { type: "live", value: "" };
+  const points = /^(\d+)点以上$/.exec(value);
+  if (points) return { type: "points", value: points[1]! };
+  const percent = /^下位(\d+)%$/.exec(value);
+  if (percent) return { type: "percent", value: percent[1]! };
+  return undefined;
 }
 
 /**
@@ -143,7 +164,9 @@ export function questionsFromCsv(text: string): CsvResult {
     if (image && (!image.startsWith(IMAGE_PREFIX) || ids.length > 4 || !ids.every((id) => id === "" || IMAGE_ID.test(id)))) {
       return fail(`${line}: 「画像」の列が壊れています。書き出した値に戻すか、空欄にしてください`);
     }
-    questions.push(choiceQuestion(cell, ids.map((id) => id || null)));
+    const cut = cutOf(cell("区切り"));
+    if (cut === undefined) return fail(`${line}: 「区切り」は「当日」「3点以上」「下位30%」のように書くか、空欄にしてください`);
+    questions.push({ ...choiceQuestion(cell, ids.map((id) => id || null)), ...(cut ? { cut } : {}) });
   }
 
   if (questions.length === 0) return fail("通常の問題が1問もありません");
