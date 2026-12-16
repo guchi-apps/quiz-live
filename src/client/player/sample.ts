@@ -222,6 +222,11 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["correct", "正解発表：正解", { state: revealed(1) }],
   ["wrong", "正解発表：不正解", { state: revealed(2) }],
   ["unanswered", "正解発表：未回答", { state: revealed(null) }],
+  [
+    "correct-time",
+    "正解発表：正解（回答時間を表示）",
+    { state: { ...revealed(1), showAnswerTime: true, me: { ...me(1), answerTime: 2340 } } },
+  ],
   ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
   ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
   [
@@ -284,6 +289,24 @@ const SAMPLES: [string, string, Partial<Model>][] = [
             entry(5, "あおい", 9),
           ],
           teams: [{ rank: 2, name: team.name, color: team.color, score: 6.4, members: 94 }],
+        },
+      },
+    },
+  ],
+  [
+    "ranking-time",
+    "ランキング（回答時間を表示）",
+    {
+      state: {
+        ...base,
+        mode: "individual",
+        showAnswerTime: true,
+        phase: "ranking",
+        me: { ...me(null), team: null, standing: { rank: 2, total: 48, score: 7, correct: 5, time: 18_020 } },
+        ranking: {
+          final: false,
+          entries: [entry(1, "はなこ", 8), entry(2, "たろう", 7), entry(2, "じろう", 7)],
+          teams: null,
         },
       },
     },

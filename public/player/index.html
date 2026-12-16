@@ -117,6 +117,8 @@
       #verdict.correct { color: var(--ok); }
       #verdict.wrong { color: var(--ng); }
       #verdict.unanswered { color: var(--sub); }
+      #answer-time { display: inline-block; margin: 2px 0 6px; padding: 2px 14px; border-radius: 99px; background: var(--t-raised); font-weight: 800; font-variant-numeric: tabular-nums; }
+      #answer-time[hidden] { display: none; }
       ul { margin: 0; padding: 0; list-style: none; text-align: left; }
       #counts li { margin-top: 10px; padding: 10px 12px; border: 3px solid transparent; border-radius: 12px; background: var(--panel); }
       #counts li.right { border-color: var(--ok); }
@@ -274,6 +276,7 @@
 
       <section data-screen="reveal" hidden>
         <h2 id="verdict"></h2>
+        <p id="answer-time" hidden></p>
         <p id="correct" class="sub"></p>
         <ul id="counts"></ul>
         <p id="note" hidden></p>
@@ -319,6 +322,7 @@
           <p id="standing-total" class="sub"></p>
           <p id="standing-rank"></p>
           <p id="standing-score"></p>
+          <p id="standing-time" class="sub" hidden></p>
         </div>
         <div id="team-standing" class="card">
           <p id="team-name" class="sub"></p>

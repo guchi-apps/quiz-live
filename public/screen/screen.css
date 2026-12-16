@@ -168,6 +168,8 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .row .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .row .of { font-size: 28px; color: var(--muted); }
 .row .score { margin-left: auto; font-variant-numeric: tabular-nums; }
+.row .time { flex: none; min-width: 170px; text-align: right; font-size: 30px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row.first .time { color: var(--on-gold); }
 .row.first { background: var(--gold); color: var(--on-gold); }
 .row.first .rank, .row.first .of { color: var(--on-gold); }
 .row.team-row { border-left: 24px solid; }

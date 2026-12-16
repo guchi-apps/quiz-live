@@ -1,7 +1,8 @@
 /** 参加者の一覧の数え方・並び順・絞り込み。DOMに触れないのでテストできる。 */
 import type { AdminState, PlayerResult, PlayersResult } from "../../shared/protocol.js";
 
-export type PlayerSort = "rank" | "answered" | "joined";
+/** `time`は順位の順で、同じ順位の中は正解した問題の回答時間の合計が短い順 */
+export type PlayerSort = "rank" | "time" | "answered" | "joined";
 
 export type Mark = "correct" | "wrong" | "none";
 
@@ -53,10 +54,12 @@ export function selectRows(rows: PlayerRow[], search: string, sort: PlayerSort):
   // 回答率の分母は全員同じなので、回答した数で比べる
   const key: Record<PlayerSort, (row: PlayerRow) => number> = {
     rank: (row) => row.rank ?? 0,
+    time: (row) => row.rank ?? 0,
     answered: (row) => row.answered,
     joined: () => 0,
   };
-  return found.sort((a, b) => key[sort](a) - key[sort](b) || a.no - b.no);
+  const then = (a: PlayerRow, b: PlayerRow) => (sort === "time" ? (a.time ?? 0) - (b.time ?? 0) : 0);
+  return found.sort((a, b) => key[sort](a) - key[sort](b) || then(a, b) || a.no - b.no);
 }
 
 /**

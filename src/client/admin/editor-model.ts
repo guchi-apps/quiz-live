@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { DEFAULT_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion } from "../../shared/config.js";
+import { DEFAULT_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 import type { AiQuestion } from "../../shared/protocol.js";
@@ -45,6 +45,8 @@ export type Draft = Omit<
   revealHighlight: RevealHighlight;
   /** 同点決勝を行う順位。"0"は行わない */
   tiebreakRank: string;
+  /** 同点の順位の決め方（行うとき） */
+  tiebreakBy: TiebreakType;
   questions: DraftQuestion[];
   tiebreakQuestions: DraftTiebreak[];
 };
@@ -159,10 +161,12 @@ export const emptyDraft = (): Draft => ({
   defaultSeconds: String(DEFAULT_SECONDS),
   graceSeconds: "10",
   allowChange: false,
+  showAnswerTime: false,
   rankingSize: "10",
   revealDelaySeconds: "3",
   revealHighlight: "auto",
   tiebreakRank: "3",
+  tiebreakBy: "numeric",
   questions: [newQuestion()],
   tiebreakQuestions: [],
 });
@@ -174,6 +178,7 @@ export function fromConfig(config: EventConfig): Draft {
     // 前の版で保存した設定には無い
     teamJoin: config.teamJoin ?? "url",
     screenQr: config.screenQr ?? true,
+    showAnswerTime: config.showAnswerTime ?? false,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
@@ -181,6 +186,7 @@ export function fromConfig(config: EventConfig): Draft {
     revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     revealHighlight: config.revealHighlight ?? "auto",
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
+    tiebreakBy: tiebreak.type === "time" ? "time" : "numeric",
     questions: rest.questions.map(({ cut, ...question }) => ({
       ...question,
       ...(cut ? { cut: { type: cut.type, value: cut.type === "live" ? "" : String(cut.value) } } : {}),
@@ -206,7 +212,7 @@ function numeric(value: string): number | undefined {
 
 /** 保存で送る形（`parseConfig`にかける前の入力） */
 export function toInput(draft: Draft): Record<string, unknown> {
-  const { tiebreakRank, ...rest } = draft;
+  const { tiebreakRank, tiebreakBy, ...rest } = draft;
   const rank = numeric(tiebreakRank);
   return {
     ...rest,
@@ -217,7 +223,9 @@ export function toInput(draft: Draft): Record<string, unknown> {
     revealDelaySeconds: numeric(draft.revealDelaySeconds),
     // 自動（既定）は送らない。前の版の設定と同じ形に保つ
     revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
-    tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
+    // 出さない（既定）は送らない。前の版へ戻しても入力ページで保存し直せるように
+    showAnswerTime: draft.showAnswerTime ? true : undefined,
+    tiebreak: rank === 0 ? { type: "none" } : { type: tiebreakBy, upToRank: rank },
     questions: draft.questions.map(({ ai: _ai, cut, ...question }) => ({
       ...question,
       // 足切りは個人戦だけ
@@ -301,6 +309,7 @@ export const PROGRESS_PATHS = [
   "revealHighlight",
   "revealDelaySeconds",
   "rankingSize",
+  "showAnswerTime",
   "tiebreak",
   "tiebreak.type",
   "tiebreak.upToRank",
@@ -347,7 +356,7 @@ export interface StoredDraft {
 
 /** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
 const comparable = (value: object | null) =>
-  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, showAnswerTime: false, ...value }, (_, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
       : item,

@@ -87,6 +87,8 @@ export interface Snapshot {
   participants: Map<string, Participant>;
   /** 今の問題の回答（参加者ID → 選択肢）。1チーム1回答では1チーム1件（押した人の行） */
   answers: Map<string, number>;
+  /** 今の問題の回答時間（参加者ID → ミリ秒） */
+  times: Map<string, number>;
   /** 今の同点決勝の予想値（参加者ID → 値）。チーム戦ではチームに1件（送った人の行） */
   guesses: Map<string, number>;
   /** 問題の番号 → 回答数 */
@@ -275,11 +277,11 @@ function lastCutView({ config, progress }: Snapshot): CutView | null {
   };
 }
 
-function rankingView({ config, progress, standings }: Snapshot, size: number): RankingView {
+function rankingView({ config, progress, standings }: Snapshot, size: number, withTime: boolean): RankingView {
   return {
     entries: standings.individuals
       .slice(0, size)
-      .map(({ participantId: _, eliminatedIn: __, ...entry }) => entry),
+      .map(({ participantId: _, eliminatedIn: __, time, ...entry }) => (withTime ? { ...entry, time } : entry)),
     teams:
       config?.mode === "team"
         ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
@@ -298,6 +300,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
   // 順位・正解数の変化でも正誤が分かる
   const showStanding = (phase === "reveal" && !awaitingHighlight(snapshot)) || phase === "ranking";
   const teamAnswer = shared ? teamAnswerOf(snapshot, me) : null;
+  const showTime = snapshot.config?.showAnswerTime === true;
   const mine = !showStanding
     ? undefined
     : shared
@@ -312,6 +315,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
     nickname: me.nickname,
     team: team ? { name: team.name, color: team.color } : null,
     answer: shared ? (teamAnswer?.choice ?? null) : (snapshot.answers.get(me.id) ?? null),
+    ...(showTime ? { answerTime: shared ? null : (snapshot.times.get(me.id) ?? null) } : {}),
     teamAnswer,
     tiebreak: snapshot.progress.tiebreak && inTiebreak(snapshot.config, me, snapshot.progress.tiebreak.groups)
       ? tiebreakSelf(snapshot, me)
@@ -322,6 +326,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
           total: (shared ? snapshot.standings.teams : snapshot.standings.individuals).length,
           score: mine.score,
           correct: mine.correct,
+          ...(showTime && !shared ? { time: (mine as { time: number }).time } : {}),
         }
       : null,
   };
@@ -370,6 +375,8 @@ export function buildPlayers(
   { config, progress, participants, standings }: Snapshot,
   /** 問題の番号 → 参加者ID → 選択肢 */
   answers: Map<number, Map<string, number>>,
+  /** 問題の番号 → 参加者ID → 回答時間（ミリ秒） */
+  times: Map<number, Map<string, number>> = new Map(),
 ): PlayersResult {
   const questions = (config?.questions ?? []).flatMap((item, index) =>
     progress.revealed.includes(index + 1)
@@ -389,15 +396,25 @@ export function buildPlayers(
   // 1チーム1回答は個人の順位が無い。各人にチームの順位・得点・回答（押した人の行）を出す
   const shared = isSharedAnswer(config);
   const teamRanks = new Map(standings.teams.map((team) => [team.code, team]));
-  const teamChoices = new Map(
-    questions.map(({ number }) => {
-      const byTeam = new Map<string | null, number>();
-      for (const [id, choice] of answers.get(number) ?? []) {
-        byTeam.set(participants.get(id)?.teamCode ?? null, choice);
-      }
-      return [number, byTeam];
-    }),
-  );
+  /** 1チーム1回答のチームの回答と回答時間（押した人の行） */
+  const byTeam = (source: Map<number, Map<string, number>>) =>
+    new Map(
+      questions.map(({ number }) => {
+        const values = new Map<string | null, number>();
+        for (const [id, value] of source.get(number) ?? []) {
+          values.set(participants.get(id)?.teamCode ?? null, value);
+        }
+        return [number, values];
+      }),
+    );
+  const teamChoices = byTeam(answers);
+  const teamTimes = byTeam(times);
+  /** チームの回答で正解した問題の回答時間の合計 */
+  const teamTime = (teamCode: string | null) =>
+    questions.reduce((total, { number, answer }) => {
+      const time = teamTimes.get(number)?.get(teamCode);
+      return teamChoices.get(number)?.get(teamCode) === answer && time !== undefined ? total + time : total;
+    }, 0);
   return {
     ok: true,
     questions,
@@ -412,6 +429,10 @@ export function buildPlayers(
         choices: questions.map(({ number }) =>
           (shared ? teamChoices.get(number)?.get(teamCode) : answers.get(number)?.get(id)) ?? null,
         ),
+        times: questions.map(({ number }) =>
+          (shared ? teamTimes.get(number)?.get(teamCode) : times.get(number)?.get(id)) ?? null,
+        ),
+        time: shared ? teamTime(teamCode) : (ranked.get(id)?.time ?? 0),
       };
     }),
   };
@@ -437,11 +458,14 @@ export function buildState(
     theme: snapshot.theme,
     participantCount: snapshot.participants.size,
     sharedAnswer: isSharedAnswer(config),
+    showAnswerTime: config?.showAnswerTime === true,
     answerTargets: answerTargets(snapshot),
     question: questionView(snapshot),
     reveal: revealView(snapshot),
     ranking:
-      config && progress.phase === "ranking" ? rankingView(snapshot, config.rankingSize) : null,
+      config && progress.phase === "ranking"
+        ? rankingView(snapshot, config.rankingSize, config.showAnswerTime === true)
+        : null,
     // 司会には全員分の結果を送る
     tiebreak: tiebreakView(
       snapshot,
@@ -492,7 +516,7 @@ export function buildState(
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
-    ranking: rankingView(snapshot, ADMIN_RANKING_SIZE),
+    ranking: rankingView(snapshot, ADMIN_RANKING_SIZE, true),
     cutting: snapshot.cutting,
     lastCut: lastCutView(snapshot),
     questions: (config?.questions ?? []).map((item, index) => ({

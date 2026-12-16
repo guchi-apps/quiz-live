@@ -1,6 +1,7 @@
 /** 司会用画面の「参加者」。全員の回答の正誤と、正解率・回答率の一覧。 */
 import type { AdminState, PlayersResult } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { formatSeconds } from "../common/seconds.js";
 import {
   percent,
   playerRows,
@@ -65,6 +66,7 @@ export function setupPlayers(options: {
       "p-detail",
       ...data!.questions.map((question, index) => {
         const choice = row.choices[index] ?? null;
+        const time = row.times?.[index] ?? null;
         const kind = row.marks[index]!;
         const said = node("span", "p-said");
         if (choice === null) said.append(MARKS.none.label);
@@ -83,6 +85,8 @@ export function setupPlayers(options: {
           node("span", "p-number", `第${question.number}問`),
           node("span", "p-text", question.text),
           said,
+          // 古いサーバーは回答時間を返さない。記録の無い回答は「−」
+          ...(row.times ? [node("span", "p-seconds", time === null ? "−" : formatSeconds(time))] : []),
         );
       }),
     );
@@ -102,6 +106,12 @@ export function setupPlayers(options: {
       node("span", "p-score", `${row.score}点`),
       cell("p-correct", "正解率", node("b", "", percent(row.correct, row.answered)), node("small", "", `${row.correct} / ${row.answered}`)),
       cell("p-answered", "回答率", node("b", "", percent(row.answered, total)), node("small", "", `${row.answered} / ${total}`)),
+      cell(
+        "p-time",
+        "回答時間",
+        node("b", "", row.time === undefined || row.correct === 0 ? "—" : formatSeconds(row.time)),
+        node("small", "", `正解した${row.correct}問`),
+      ),
       marks,
     ) as HTMLButtonElement;
     button.type = "button";
