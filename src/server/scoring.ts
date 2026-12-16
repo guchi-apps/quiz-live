@@ -1,8 +1,9 @@
 /**
  * 集計。進行の仕組み（quiz-event.ts）はこの関数だけを呼ぶ。
  *
- * 順位は正解した問題の点数の合計だけで決め、回答時間は使わない（正解した問題の合計を表示用に出すだけ）。
- * 同点は数値予想問題（同点決勝）の正解との差で分け、差も同じなら同じ順位のまま。
+ * 順位は正解した問題の点数の合計で決める。同点は、`tiebreak.type`が`numeric`なら数値予想問題
+ * （同点決勝）の正解との差で、`time`なら正解した問題の回答時間の合計が短い順で分け、それも同じなら
+ * 同じ順位のまま。`time`は出題せずに集計だけで分ける（`ties`は空）。
  * チーム戦ではチームの同点だけを分け（予想はチームで1つ）、個人の順位の同点は分けない。
  */
 import { isSharedAnswer, type EventConfig, type Question } from "../shared/config";
@@ -15,7 +16,7 @@ export interface ScoringInput {
   /** 正解発表が済んだ問題の番号（1始まり）。集計の対象はこれだけ */
   revealed: number[];
   participants: { id: string; nickname: string; teamCode: string | null }[];
-  /** `elapsedMs`は回答時間（記録の無い回答は`null`か無し）。順位には使わない */
+  /** `elapsedMs`は回答時間（記録の無い回答は`null`か無し）。同点を回答時間で分ける大会だけ順位に使う */
   answers: { participantId: string; question: number; choice: number; elapsedMs?: number | null }[];
   /** 正解発表が済んだ同点決勝（発表の順） */
   tiebreaks?: TiebreakRound[];
@@ -169,6 +170,23 @@ function applyTiebreaks(
   return { groups, outcomes };
 }
 
+/**
+ * 回答時間で同点を分ける（`tiebreak.type`が`time`のとき）。`upToRank`位までの組で、
+ * `eligible`が全員に当てはまる組だけを、短い順に分ける。同じ時間なら同じ順位のまま
+ */
+function splitByTime(
+  config: EventConfig,
+  groups: string[][],
+  timeOf: (id: string) => number,
+  eligible: (id: string) => boolean = () => true,
+): string[][] {
+  const { tiebreak } = config;
+  if (tiebreak.type !== "time") return groups;
+  return withRanks(groups).flatMap(({ rank, items }) =>
+    items.length < 2 || rank > tiebreak.upToRank || !items.every(eligible) ? [items] : groupBy(items, timeOf),
+  );
+}
+
 /** `upToRank`位までの同点の組。`canAnswer`で外したものは組に入れない（順位は同じまま） */
 function tiesOf(
   config: EventConfig,
@@ -227,10 +245,12 @@ export function computeStandings(input: ScoringInput): Standings {
     return { individuals, teams, ties, tiebreaks: outcomes };
   }
 
-  const { groups, outcomes } = applyTiebreaks(individualGroups, tiebreaks, ({ guesses }, id) => {
+  const { groups: guessed, outcomes } = applyTiebreaks(individualGroups, tiebreaks, ({ guesses }, id) => {
     const value = guesses.get(id);
     return value === undefined ? undefined : { value, by: null };
   });
+  // 脱落した人どうしの同点は分けない（数値予想の同点決勝と同じ）
+  const groups = splitByTime(config, guessed, (id) => totals.get(id)!.time, (id) => eliminatedIn(id) === null);
   return {
     individuals: individualEntries(config, participants, totals, groups, eliminatedIn),
     teams: [],
@@ -273,21 +293,27 @@ function teamStandings(
   tiebreaks: readonly TiebreakRound[],
 ): { teams: TeamStanding[]; ties: RankGroup[]; outcomes: TiebreakOutcome[][] } {
   const shared = isSharedAnswer(config);
+  // チームの回答時間（同点を回答時間で分けるときに使う）。戦い方に合わせて、
+  // 1チーム1回答はチームの回答の合計、合計はメンバーの総和、平均はメンバーの平均
+  const times = new Map<string, number>();
   const teams = new Map(
     config.teams.map((team) => {
       const registered = participants.filter(({ teamCode }) => teamCode === team.code);
       const { code, name, color } = team;
       // 1チーム1回答では、回答はチームに1つだけ残る（押した人の行）。人数は登録した人
       if (shared) {
-        const of = (key: "score" | "correct") =>
+        const of = (key: keyof Totals) =>
           registered.reduce((total, { id }) => total + totals.get(id)![key], 0);
+        times.set(code, of("time"));
         return [code, { code, name, color, score: of("score"), members: registered.length, correct: of("correct") }];
       }
       // 発表済みの問題に1問も回答していない人（登録だけの人・二重登録）は数えない
       const members = registered.filter(({ id }) => answered.has(id));
-      const sum = members.reduce((total, { id }) => total + totals.get(id)!.score, 0);
-      const score =
+      const sumOf = (key: keyof Totals) => members.reduce((total, { id }) => total + totals.get(id)![key], 0);
+      const perTeam = (sum: number) =>
         config.teamScoring === "sum" ? sum : members.length > 0 ? sum / members.length : 0;
+      const score = perTeam(sumOf("score"));
+      times.set(code, perTeam(sumOf("time")));
       return [code, { code, name, color, score, members: members.length, correct: 0 }];
     }),
   );
@@ -307,9 +333,10 @@ function teamStandings(
   );
 
   const initial = groupBy([...teams.keys()], (code) => -teams.get(code)!.score);
-  const { groups, outcomes } = applyTiebreaks(initial, tiebreaks, (round, code) =>
+  const { groups: guessed, outcomes } = applyTiebreaks(initial, tiebreaks, (round, code) =>
     teamGuesses.get(round)!.get(code),
   );
+  const groups = splitByTime(config, guessed, (code) => times.get(code)!);
   return {
     teams: withRanks(groups).flatMap(({ rank, items }) =>
       items.map((code) => ({ rank, ...teams.get(code)! })),
