@@ -20,6 +20,8 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: var(--t-sub); }
 .btn.primary.go { background: #d9480f; border-color: #d9480f; color: #fff; box-shadow: 0 0 0 5px rgb(217 72 15 / 30%); }
 .btn.primary.go span::before { content: "▶ "; }
 /* 問題だけを出す操作は、開始する朱色と取り違えないよう青にする */
+.btn.skip { margin: -3px 0 13px; border-color: #2563eb; }
+.btn.skip[hidden] { display: none; }
 .btn.primary.ready { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
 /* スクリーンの表示の4択。今映している方を白地と●で示す */
 .seg-label { margin: 0 0 6px; font-size: 0.8rem; color: var(--t-sub); font-weight: bold; }

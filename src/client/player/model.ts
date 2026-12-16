@@ -5,6 +5,7 @@ import {
   GUESS_LIMIT,
   type AnswerInput,
   type AnswerResult,
+  type EventState,
   type PlayerState,
 } from "../../shared/protocol.js";
 
@@ -16,7 +17,7 @@ export type Receipt = Pick<AnswerResult, "round" | "status" | "choice" | "value"
  * 後から足した表示（選択肢の画像など）が出ないため、読み込み直しの判定に使う。
  * `loaded`は、このページが最初に受け取った状態の版。
  */
-export function outdated(loaded: string | undefined, state: PlayerState): boolean {
+export function outdated(loaded: string | undefined, state: Pick<EventState, "version">): boolean {
   return loaded !== undefined && state.version !== undefined && state.version !== loaded;
 }
 

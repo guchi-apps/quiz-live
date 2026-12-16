@@ -259,3 +259,18 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .sound-button.on:focus-visible {
   opacity: 1;
 }
+
+/* 開いている間に新しい版が配られ、勝手に読み込み直せないときの案内 */
+.update-button {
+  position: fixed;
+  z-index: 10;
+  top: 8px;
+  left: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}

@@ -7,6 +7,7 @@ import { adminStore } from "../admin/model.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
 import { createCountdownSound, ENABLE_ERRORS } from "../common/sound.js";
 import { cueOf } from "../common/sound-model.js";
+import { outdated } from "../player/model.js";
 import { applyTheme } from "../common/theme.js";
 import { parseEventId } from "./logic.js";
 import { createScreen } from "./view.js";
@@ -35,6 +36,24 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
   // 効果音は、司会用画面を開いたことのあるブラウザだけで鳴らせる。司会用画面の小窓では鳴らさない
   const keys = adminStore(localStore());
   if (!preview && keys.keyFor(eventId) !== null) setupSoundButton(eventId);
+  /** 最初に受け取った状態の版 */
+  let version: string | undefined;
+  let updateButton: HTMLButtonElement | null = null;
+
+  /**
+   * 新しい版のコードにする。読み込み直すと全画面と「音を出す」は解けて、人が押すまで戻らないので、
+   * どちらかを使っている間は勝手に読み込まず、ボタンを出す
+   */
+  function update() {
+    if (!document.fullscreenElement && !sound.enabled) return location.reload();
+    if (updateButton) return;
+    updateButton = document.createElement("button");
+    updateButton.type = "button";
+    updateButton.className = "update-button";
+    updateButton.textContent = "画面が更新されました（押すと読み込み直す）";
+    updateButton.addEventListener("click", () => location.reload());
+    document.body.append(updateButton);
+  }
 
   function setupSoundButton(id: string) {
     const button = document.createElement("button");
@@ -68,6 +87,8 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
     // 同じブラウザで参加者として返事待ちになった回答を、読み込んで送らないようにする
     storage: null,
     onState: (state) => {
+      if (outdated(version, state)) update();
+      version ??= state.version;
       applyTheme(state.theme, localStore());
       screen.render(state as ScreenState);
       sound.update(cueOf(state));
