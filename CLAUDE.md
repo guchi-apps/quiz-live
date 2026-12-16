@@ -56,6 +56,8 @@ npm run build:ci
 - 画面（`src/client/`）は `tsc` で `public/build/` へそのまま出力する。**`src/client/`・`src/shared/` の
   相対importには拡張子 `.js` を付ける**（付けないとブラウザで読み込めない）。出力は
   `wrangler.jsonc` の `build.command` が行う（`dev`・`deploy`・`preview`・`types` で走る）
+- `tsconfig.json` はDOM無しで `src/**` を型検査する。`src/client/` にDOMの型を使うファイルを足したら
+  `tsconfig.json` の `exclude` にも書き、テストから使う判定はDOMを使わないファイルへ分ける
 
 ## 依存関係の追加
 

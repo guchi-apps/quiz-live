@@ -40,7 +40,7 @@ describe("大会のWebSocket", () => {
     const question = (await player.nextState<PlayerState>((s) => s.phase === "question"))
       .question!;
     expect(question).toMatchObject({ number: 1, total: 2, text: "1問目" });
-    expect(question.remainingMs).toBeGreaterThan(14000);
+    expect(question.remainingMs).toBeGreaterThan(9000);
     expect(question.graceRemainingMs).toBe(10000);
 
     player.send({ type: "answer", answerId: "answer-0001", round: question.round, choice: 3 });

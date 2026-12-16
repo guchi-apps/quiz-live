@@ -40,9 +40,9 @@ const question: QuestionView = {
   text: "日本で一番高い山は？",
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
-  seconds: 15,
+  seconds: 10,
   allowChange: false,
-  remainingMs: 15000,
+  remainingMs: 10000,
   graceRemainingMs: 10000,
 };
 

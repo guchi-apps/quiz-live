@@ -1,6 +1,8 @@
 /** 大会の設定の入力ページ（`/admin/config?event=<大会ID>`）の描画と保存。 */
 import {
   parseConfig,
+  DEFAULT_SECONDS,
+  SOUND_SECONDS,
   TIEBREAK_SECONDS,
   type EventConfig,
   type EventMode,
@@ -55,6 +57,9 @@ import { decodeCsv, questionsFromCsv, questionsToCsv, type Questions } from "./q
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+
+/** 制限時間の欄の下に出す注記 */
+const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒のときだけ鳴ります（${SOUND_SECONDS}秒以外では鳴りません）。`;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -511,7 +516,7 @@ function questionMeta(question: DraftQuestion) {
   const items: [string, string][] = [
     [marks ? "〇×" : `${question.choices.length}択`, ""],
     [`${question.points.trim() || "1"}点`, ""],
-    [`${question.seconds.trim() || draft.defaultSeconds.trim() || "15"}秒`, ""],
+    [`${question.seconds.trim() || draft.defaultSeconds.trim() || DEFAULT_SECONDS}秒`, ""],
     question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
   ];
   const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
@@ -733,9 +738,10 @@ function questionCard(question: DraftQuestion, index: number) {
         field(
           `${path}.seconds`,
           "制限時間（秒）",
-          numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || 15}秒`),
+          numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || DEFAULT_SECONDS}秒`),
         ),
       ),
+      node("p", "hint", SOUND_NOTE),
       field(`${path}.note`, "解説（任意）", textArea(`q-${index}-note`, question.note, (value) => (question.note = value), "正解発表で表示します")),
       node(
         "div",
@@ -1228,6 +1234,7 @@ function tiebreakSection() {
               numberInput(`t-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${TIEBREAK_SECONDS}秒`),
             ),
           ),
+          node("p", "hint", SOUND_NOTE),
         ),
       );
       card.id = `tiebreak-${index}`;
@@ -1256,6 +1263,7 @@ function tiebreakSection() {
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
     "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
+    `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒の問題だけで鳴ります。${SOUND_SECONDS}秒以外では鳴りません。`,
   ],
   graceSeconds: [
     "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",
@@ -1368,7 +1376,7 @@ function summaryChips(): string[] {
   const seconds = (value: string, fallback: string) => (value.trim() || fallback) + "秒";
   const rank = draft.tiebreakRank.normalize("NFKC").trim();
   return [
-    `制限時間 ${seconds(draft.defaultSeconds, "15")}`,
+    `制限時間 ${seconds(draft.defaultSeconds, String(DEFAULT_SECONDS))}`,
     `猶予 ${seconds(draft.graceSeconds, "10")}`,
     `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
     draft.revealHighlight === "manual"
@@ -1410,7 +1418,7 @@ function progressSection() {
     "progress-body",
     group(
       "時間",
-      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", "15"), "秒", "defaultSeconds"),
+      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", String(DEFAULT_SECONDS)), "秒", "defaultSeconds"),
       unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
     ),
     group(

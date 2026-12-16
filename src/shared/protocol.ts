@@ -64,6 +64,18 @@ export interface RevealView {
   highlightInMs: number | null;
 }
 
+/** 保存できる効果音の大きさ。Durable ObjectsのSQLiteの1行（2MB）に収める */
+export const MAX_SOUND_BYTES = 1536 * 1024;
+/** 効果音の「0秒になる位置」（音の頭からのミリ秒）の初期値と上限 */
+export const DEFAULT_SOUND_ZERO_MS = 10_050;
+export const MAX_SOUND_ZERO_MS = 60_000;
+/** 効果音の応答で、「0秒になる位置」を返すヘッダー */
+export const SOUND_ZERO_HEADER = "X-Sound-Zero-Ms";
+
+export interface SoundZeroRequest {
+  zeroMs: number;
+}
+
 /** 正解発表で、選択肢ごとの人数だけを見せる時間。このあと`revealDelaySeconds`の間を置く */
 export const REVEAL_COUNTS_MS = 1500;
 

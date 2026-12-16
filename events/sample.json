@@ -8,7 +8,7 @@
   "teamScoring": "average",
   "teamJoin": "url",
   "screenQr": true,
-  "defaultSeconds": 15,
+  "defaultSeconds": 10,
   "graceSeconds": 10,
   "allowChange": false,
   "rankingSize": 10,
