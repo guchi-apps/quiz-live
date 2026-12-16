@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { connect, type Connection, type SocketLike } from "../src/client/common/connection";
 import { selectRows, type PlayerRow } from "../src/client/admin/players-model";
 import { answerTime } from "../src/server/answer-time";
+import { QuizEvent } from "../src/server/quiz-event";
 import type {
   AdminState,
   AnswerResult,
@@ -10,6 +11,7 @@ import type {
   PlayersResult,
   ScreenState,
 } from "../src/shared/protocol";
+import { env } from "cloudflare:workers";
 import { ADMIN_KEY, elapse, request, run, setup, state, stubOf } from "./helpers";
 
 describe("回答時間の求め方", () => {
@@ -120,6 +122,22 @@ describe("回答時間の記録と表示", () => {
     await run("at-on", { type: "ranking" });
     const screen = await state<ScreenState>("at-on", "screen");
     expect(screen.ranking!.entries[0]!.time).toBe(player.me!.answerTime);
+  });
+
+  it("列の無い既存の大会でも、起動時に列を足して回答を受け付ける", async () => {
+    const participantId = await setup("at-legacy");
+    await run("at-legacy", { type: "open" });
+    const { round } = (await state<ScreenState>("at-legacy", "screen")).question!;
+    // 列を足す前の大会（回答が1件残っている）を作り、起動し直す
+    await runInDurableObject(stubOf("at-legacy"), (_instance, ctx) => {
+      ctx.storage.sql.exec("INSERT INTO answers (participant_id, question, choice, received_at) VALUES ('old', 2, 1, 0)");
+      ctx.storage.sql.exec("ALTER TABLE answers DROP COLUMN elapsed_ms");
+      new QuizEvent(ctx, env);
+      const columns = ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(answers)").toArray();
+      expect(columns.map(({ name }) => name)).toContain("elapsed_ms");
+    });
+    const result = await post("at-legacy", { participantId, answerId: "answer-time-6", round, choice: 3 });
+    expect(result.status).toBe("accepted");
   });
 
   it("押し直せる大会では、最後に押した回答の時間にする", async () => {
