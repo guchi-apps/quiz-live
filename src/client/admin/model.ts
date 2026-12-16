@@ -515,6 +515,39 @@ export function adminStore(storage: KeyValueStore | null) {
   };
 }
 
+/**
+ * 作った直後の小窓に出している内容。小窓の間に再読み込みしても出し直せるように、
+ * そのタブの`sessionStorage`に置き、司会用画面へ進んだら消す
+ */
+export function createdStore(storage: KeyValueStore | null) {
+  const KEY = "quiz-live:created";
+  return {
+    save(eventId: string, accessKey: string) {
+      try {
+        storage?.setItem(KEY, JSON.stringify({ eventId, accessKey }));
+      } catch {
+        // 保存できない端末では、出し直さない
+      }
+    },
+    read(): { eventId: string; accessKey: string } | null {
+      try {
+        const value = JSON.parse(storage?.getItem(KEY) ?? "null") as Record<string, unknown> | null;
+        const { eventId, accessKey } = value ?? {};
+        return typeof eventId === "string" && typeof accessKey === "string" ? { eventId, accessKey } : null;
+      } catch {
+        return null;
+      }
+    },
+    clear() {
+      try {
+        storage?.removeItem(KEY);
+      } catch {
+        // 読めない端末には残っていない
+      }
+    },
+  };
+}
+
 export { textColorOn } from "../common/color.js";
 
 export interface PosterPage {

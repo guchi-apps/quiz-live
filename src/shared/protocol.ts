@@ -133,7 +133,10 @@ export interface RankingEntry {
   score: number;
   /** 正解した問題数 */
   correct: number;
-  /** 正解した問題の回答時間の合計（ミリ秒）。同点を回答時間で分ける大会では順位にも使う。古いサーバーからは届かない */
+  /**
+   * 正解した問題の回答時間の合計（ミリ秒）。同点を回答時間で分ける大会では順位にも使う。
+   * 記録の無い正解がある人と、古いサーバーからは届かない
+   */
   time?: number;
   /** 足切りで脱落した人。勝ち残っている人には付かない */
   eliminated?: true;
@@ -537,7 +540,7 @@ export interface PlayerResult {
   choices: (number | null)[];
   /** `questions`と同じ並びの回答時間（ミリ秒）。未回答・記録の無い回答は`null`。古いサーバーからは届かない */
   times?: (number | null)[];
-  /** 正解した問題の回答時間の合計（ミリ秒） */
+  /** 正解した問題の回答時間の合計（ミリ秒）。記録の無い正解があれば届かない */
   time?: number;
 }
 

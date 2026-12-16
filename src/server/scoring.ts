@@ -93,6 +93,8 @@ export interface Standings {
   individuals: (RankingEntry & {
     participantId: string;
     time: number;
+    /** 回答時間の記録が無い正解がある。`time`はその問題を含まないので、合計として出さない */
+    untimed?: true;
     /** 脱落したセクションの番号（1始まり）。最初の足切りより後に登録した人は0 */
     eliminatedIn?: number;
   })[];
@@ -244,7 +246,7 @@ export function computeStandings(input: ScoringInput): Standings {
     // チーム戦では、同点決勝はチームの同点だけを分ける（個人の順位の同点は同じ順位のまま）
     const { teams, ties, outcomes } = teamStandings(config, participants, totals, answered, untimed, tiebreaks);
     // 1チーム1回答では、押した人に点が偏るだけなので個人の順位を出さない
-    const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, individualGroups, () => null);
+    const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, untimed, individualGroups, () => null);
     return { individuals, teams, ties, tiebreaks: outcomes };
   }
 
@@ -255,7 +257,7 @@ export function computeStandings(input: ScoringInput): Standings {
   // 脱落した人どうしの同点は分けない（数値予想の同点決勝と同じ）
   const groups = splitByTime(config, guessed, (id) => (untimed.has(id) ? Infinity : totals.get(id)!.time), (id) => eliminatedIn(id) === null);
   return {
-    individuals: individualEntries(config, participants, totals, groups, eliminatedIn),
+    individuals: individualEntries(config, participants, totals, untimed, groups, eliminatedIn),
     teams: [],
     // 足切りで脱落した人は観戦だけなので、同点決勝の対象にしない（同じ順位のまま）
     ties: tiesOf(config, groups, (id) => eliminatedIn(id) === null),
@@ -267,6 +269,7 @@ function individualEntries(
   config: EventConfig,
   participants: ScoringInput["participants"],
   totals: Map<string, Totals>,
+  untimed: Set<string>,
   groups: string[][],
   eliminatedIn: (id: string) => number | null,
 ): Standings["individuals"] {
@@ -278,6 +281,7 @@ function individualEntries(
       const out = eliminatedIn(id);
       return {
         ...(out === null ? {} : { eliminated: true as const, eliminatedIn: out }),
+        ...(untimed.has(id) ? { untimed: true as const } : {}),
         participantId: id,
         rank,
         nickname,
