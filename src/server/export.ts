@@ -23,14 +23,19 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const { config, standings, participants, answers, guesses } = input;
 
   if (kind === "ranking") {
+    // 足切りで脱落した人がいる大会だけ、列を足す
+    const cut = standings.individuals.some((entry) => entry.eliminated);
+    const eliminated = (section: number | undefined) =>
+      section === undefined ? null : section === 0 ? "足切りの後に参加" : `第${section}セクション`;
     return [
-      ["順位", "ニックネーム", "チーム", "得点", "正解数"],
+      ["順位", "ニックネーム", "チーム", "得点", "正解数", ...(cut ? ["脱落"] : [])],
       ...standings.individuals.map((entry) => [
         entry.rank,
         entry.nickname,
         entry.teamName,
         entry.score,
         entry.correct,
+        ...(cut ? [eliminated(entry.eliminatedIn)] : []),
       ]),
     ];
   }

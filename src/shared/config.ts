@@ -5,6 +5,7 @@
  * 選択肢の番号は、設定・通信・保存のすべてで **1始まり**（1 = 最初の選択肢）。
  */
 
+import { MAX_CUT_POINTS, type CutSetting } from "./cut.js";
 import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
@@ -34,6 +35,8 @@ export interface Question {
   points: number;
   seconds: number;
   note: string | null;
+  /** この問題の後でセクションを区切る（足切り。個人戦だけ）。区切らない問題には、項目自体を付けない */
+  cut?: CutSetting;
 }
 
 /** 画像ID。大会に保存した画像を指し、サーバーが乱数で決める */
@@ -158,6 +161,24 @@ export function parseConfig(input: unknown): ConfigResult {
       return [build(value, itemPath)];
     });
 
+  const cutSetting = (value: unknown, path: string): CutSetting | null => {
+    if (value === undefined || value === null) return null;
+    if (!isObject(value)) {
+      errors.push(`${path}: オブジェクトにしてください`);
+      return null;
+    }
+    knownKeys(value, `${path}.`, value.type === "live" ? ["type"] : ["type", "value"]);
+    const type = oneOf(value.type, `${path}.type`, ["live", "points", "percent"]);
+    if (type === "live") return { type };
+    if (value.value === undefined) {
+      errors.push(`${path}.value: 数値を入れてください`);
+      return null;
+    }
+    return type === "points"
+      ? { type, value: integer(value.value, `${path}.value`, 0, MAX_CUT_POINTS) }
+      : { type, value: integer(value.value, `${path}.value`, 1, 99) };
+  };
+
   knownKeys(input, "", [
     "title",
     "mode",
@@ -227,7 +248,9 @@ export function parseConfig(input: unknown): ConfigResult {
     list(input.questions, "questions", 1, 200),
     "questions",
     (question, path): Question => {
-      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note"]);
+      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note", "cut"]);
+      // 足切りは個人戦だけ。チーム戦へ切り替えた設定に残った区切りは落とす
+      const cut = mode === "individual" ? cutSetting(question.cut, `${path}.cut`) : null;
       const values = list(question.choices, `${path}.choices`, 2, 4);
       const given = question.images;
       if (given !== undefined && (!Array.isArray(given) || given.length !== values.length)) {
@@ -254,6 +277,7 @@ export function parseConfig(input: unknown): ConfigResult {
         points: integer(question.points, `${path}.points`, 1, 100, 1),
         seconds: integer(question.seconds, `${path}.seconds`, 1, 600, defaultSeconds),
         note: optionalText(question.note, `${path}.note`, 500),
+        ...(cut ? { cut } : {}),
       };
     },
   );

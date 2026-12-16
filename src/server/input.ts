@@ -1,4 +1,5 @@
 /** 外から届いた値の形の確認。 */
+import { MAX_CUT_POINTS, type CutRule } from "../shared/cut";
 import { GUESS_LIMIT, isThemeId, type AdminCommand, type AnswerInput, type ExportKind, type Role } from "../shared/protocol";
 
 export const isRole = (value: unknown): value is Role =>
@@ -31,9 +32,25 @@ export function parseAnswer(value: unknown): AnswerInput | null {
   return { ...base, choice: choice as number };
 }
 
+function parseCutRule(value: unknown): CutRule | null {
+  const { type, value: amount } = (value ?? {}) as Record<string, unknown>;
+  if (!Number.isInteger(amount)) return null;
+  const n = amount as number;
+  if (type === "points") return n >= 0 && n <= MAX_CUT_POINTS ? { type, value: n } : null;
+  if (type === "percent") return n >= 1 && n <= 99 ? { type, value: n } : null;
+  return null;
+}
+
 export function parseCommand(value: unknown): AdminCommand | null {
-  const { type, number, theme } = (value ?? {}) as Record<string, unknown>;
+  const { type, number, theme, after, rule, section } = (value ?? {}) as Record<string, unknown>;
   switch (type) {
+    case "cut": {
+      const parsed = parseCutRule(rule);
+      return parsed && Number.isInteger(after) ? { type, after: after as number, rule: parsed } : null;
+    }
+    case "uncut":
+      return Number.isInteger(section) ? { type, section: section as number } : null;
+    case "showCut":
     case "open":
     case "openTiebreak":
       if (number === undefined) return { type };

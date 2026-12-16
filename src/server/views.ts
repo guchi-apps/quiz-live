@@ -7,6 +7,8 @@ import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question } fro
 import {
   REVEAL_COUNTS_MS,
   type AdminState,
+  type CutCandidate,
+  type CutView,
   type EventState,
   type Phase,
   type IntroView,
@@ -22,7 +24,7 @@ import {
   type TiebreakView,
   type ThemeId,
 } from "../shared/protocol";
-import type { RankGroup, Standings } from "./scoring";
+import { survivedCut, type Cut, type RankGroup, type Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
 const ADMIN_RANKING_SIZE = 15;
@@ -57,6 +59,10 @@ export interface Progress {
   paused?: Paused | null;
   /** 待機中に操作説明を映している。待機以外へ移る操作では消す。この項目より前に保存した進行には無い */
   intro?: boolean;
+  /** 発表済みの足切り（発表の順）。この項目より前に保存した進行には無い */
+  cuts?: Cut[];
+  /** 待機中に、最後の足切りの結果を映している。待機以外へ移る操作では消す */
+  cutShown?: boolean;
 }
 
 export interface Paused {
@@ -86,6 +92,8 @@ export interface Snapshot {
   /** 問題の番号 → 回答数 */
   answeredByQuestion: Map<number, number>;
   standings: Standings;
+  /** 今から足切りできる区切り。司会にだけ送る */
+  cutting: CutCandidate | null;
   connections: Record<Role, number>;
   /** アクセスキーを決めていなければ`null` */
   accessPass: string | null;
@@ -244,11 +252,34 @@ function introView({ config, progress }: Snapshot): IntroView | null {
   };
 }
 
+/** 発表済みの最後の足切り */
+function lastCutView({ config, progress }: Snapshot): CutView | null {
+  const cuts = progress.cuts ?? [];
+  const cut = cuts[cuts.length - 1];
+  if (!config || !cut) return null;
+  const from = (cuts[cuts.length - 2]?.after ?? 0) + 1;
+  const scores = Object.values(cut.scores);
+  const survivors = scores.filter((score) => score >= cut.minScore).length;
+  const max = config.questions
+    .slice(from - 1, cut.after)
+    .reduce((sum, question, index) => sum + (progress.revealed.includes(from + index) ? question.points : 0), 0);
+  return {
+    section: cuts.length,
+    from,
+    to: cut.after,
+    max,
+    rule: cut.rule,
+    minScore: cut.minScore,
+    survivors,
+    eliminated: scores.length - survivors,
+  };
+}
+
 function rankingView({ config, progress, standings }: Snapshot, size: number): RankingView {
   return {
     entries: standings.individuals
       .slice(0, size)
-      .map(({ participantId: _, ...entry }) => entry),
+      .map(({ participantId: _, eliminatedIn: __, ...entry }) => entry),
     teams:
       config?.mode === "team"
         ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
@@ -272,7 +303,12 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
     : shared
       ? snapshot.standings.teams.find(({ code }) => code === me.teamCode)
       : snapshot.standings.individuals.find((entry) => entry.participantId === me.id);
+  const cut = snapshot.progress.cuts?.at(-1);
   return {
+    ...(cut ? { eliminated: !survivedCut(cut, me.id) } : {}),
+    ...(cut && snapshot.progress.cutShown
+      ? { sectionScore: Object.hasOwn(cut.scores, me.id) ? cut.scores[me.id]! : null }
+      : {}),
     nickname: me.nickname,
     team: team ? { name: team.name, color: team.color } : null,
     answer: shared ? (teamAnswer?.choice ?? null) : (snapshot.answers.get(me.id) ?? null),
@@ -311,8 +347,10 @@ function teamAnswerOf(snapshot: Snapshot, me: Participant): PlayerSelf["teamAnsw
   return null;
 }
 
-/** 回答できる数。1チーム1回答では、参加者のいるチームの数 */
+/** 回答できる数。1チーム1回答では参加者のいるチームの数、足切りの後は勝ち残っている人数 */
 function answerTargets(snapshot: Snapshot): number {
+  const cut = snapshot.progress.cuts?.at(-1);
+  if (cut) return [...snapshot.participants.keys()].filter((id) => survivedCut(cut, id)).length;
   if (!isSharedAnswer(snapshot.config)) return snapshot.participants.size;
   const teams = new Set<string | null>();
   for (const { teamCode } of snapshot.participants.values()) teams.add(teamCode);
@@ -412,6 +450,7 @@ export function buildState(
         : (config?.rankingSize ?? 0),
     ),
     intro: introView(snapshot),
+    cut: progress.phase === "idle" && progress.cutShown ? lastCutView(snapshot) : null,
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
@@ -454,6 +493,8 @@ export function buildState(
       ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
       : null,
     ranking: rankingView(snapshot, ADMIN_RANKING_SIZE),
+    cutting: snapshot.cutting,
+    lastCut: lastCutView(snapshot),
     questions: (config?.questions ?? []).map((item, index) => ({
       number: index + 1,
       text: item.q,

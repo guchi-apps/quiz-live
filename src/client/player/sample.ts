@@ -120,7 +120,21 @@ const unregistered: Partial<Model> = {
   recoveryCode: null,
 };
 
+const cutState = (eliminated: boolean, sectionScore: number): PlayerState => ({
+  ...base,
+  mode: "individual",
+  cut: { section: 1, from: 1, to: 5, max: 5, rule: { type: "points", value: 3 }, minScore: 3, survivors: 146, eliminated: 41 },
+  me: { ...base.me!, team: null, eliminated, sectionScore },
+});
+
 const SAMPLES: [string, string, Partial<Model>][] = [
+  ["cut-passed", "足切り（通過）", { state: cutState(false, 4) }],
+  ["cut-out", "足切り（脱落）", { state: cutState(true, 2) }],
+  [
+    "cut-watching",
+    "出題中（脱落して観戦）",
+    { state: { ...asking, mode: "individual", me: { ...base.me!, team: null, eliminated: true } } },
+  ],
   ["register", "未登録（チーム戦）", unregistered],
   [
     "register-select",

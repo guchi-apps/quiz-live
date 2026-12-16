@@ -7,6 +7,7 @@ import {
   isThemeId,
   MAX_IMAGE_BYTES,
   type AdminCommand,
+  type CutCandidate,
   type AnswerInput,
   type AnswerResult,
   type AnswerStatus,
@@ -39,7 +40,15 @@ import {
   type JoinResponse,
   type RegisterInput,
 } from "./participants";
-import { computeStandings, EMPTY_STANDINGS, type RankGroup, type Standings } from "./scoring";
+import { cutCounts } from "../shared/cut";
+import {
+  computeStandings,
+  EMPTY_STANDINGS,
+  sectionScores,
+  survivedCut,
+  type RankGroup,
+  type Standings,
+} from "./scoring";
 import { Throttle } from "./throttle";
 import { recordAccess } from "./access-log";
 import {
@@ -744,8 +753,8 @@ export class QuizEvent extends DurableObject<Env> {
 
   private async apply(command: AdminCommand): Promise<ApiResult> {
     const config = this.config();
-    // 操作説明の印は、どの操作でも外す（説明を映し続けるのは`intro`だけ）
-    const { intro: _intro, ...progress } = this.progress();
+    // 操作説明と足切りの結果の印は、どの操作でも外す（映す操作だけが付け直す）
+    const { intro: _intro, cutShown: _cutShown, ...progress } = this.progress();
     const { sql } = this.ctx.storage;
 
     switch (command.type) {
@@ -757,6 +766,10 @@ export class QuizEvent extends DurableObject<Env> {
         const question = config.questions[number - 1];
         if (!question) {
           return fail(command.number === undefined ? "次の問題はありません" : "その番号の問題はありません");
+        }
+        // 出し直すとセクションの得点が変わり、発表した脱落と合わなくなる
+        if ((progress.cuts ?? []).some((cut) => cut.after >= number)) {
+          return fail("足切りを発表したセクションの問題です。先に「脱落を取り消す」を押してください");
         }
 
         // 出し直しは、その問題の回答を消してやり直す
@@ -919,6 +932,54 @@ export class QuizEvent extends DurableObject<Env> {
         return { ok: true };
       }
 
+      case "cut": {
+        if (!config) return fail("大会の設定が読み込まれていません");
+        if (config.mode !== "individual") return fail("足切りは個人戦だけです");
+        const candidate = this.cutCandidate(config, progress);
+        // 古い画面からの押し直しで、別の区切りを落とさない
+        if (!candidate || candidate.to !== command.after) {
+          return fail("この区切りでは足切りできません。画面の状態を確かめてください");
+        }
+        const scores = this.sectionScoresOf(config, progress, candidate.from, candidate.to);
+        const { minScore, survivors } = cutCounts(Object.values(scores), command.rule);
+        if (survivors === 0) return fail("勝ち残る人がいません。条件を変えてください");
+        this.saveProgress({
+          ...progress,
+          phase: "idle",
+          number: null,
+          tiebreak: null,
+          paused: pausedOf(progress),
+          cuts: [...(progress.cuts ?? []), { after: command.after, rule: command.rule, minScore, scores }],
+          cutShown: true,
+          // 順位の並びが変わるので、それまでの同点決勝の結果は使わない
+          tiebreakResults: [],
+        });
+        return { ok: true };
+      }
+
+      case "uncut": {
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+        const cuts = progress.cuts ?? [];
+        if (cuts.length === 0 || cuts.length !== command.section) {
+          return fail("取り消せる足切りがありません。画面の状態を確かめてください");
+        }
+        this.saveProgress({ ...progress, cuts: cuts.slice(0, -1), tiebreakResults: [] });
+        return { ok: true };
+      }
+
+      case "showCut":
+        if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
+        if (!progress.cuts?.length) return fail("発表した足切りがありません");
+        this.saveProgress({
+          ...progress,
+          phase: "idle",
+          number: null,
+          tiebreak: null,
+          paused: pausedOf(progress),
+          cutShown: true,
+        });
+        return { ok: true };
+
       case "theme":
         // 既定は保存しない（前の版へ戻したときと同じ見た目になるように）
         if (command.theme === DEFAULT_THEME) this.ctx.storage.kv.delete("theme");
@@ -992,6 +1053,9 @@ export class QuizEvent extends DurableObject<Env> {
     if (number === null) return null;
     if (guess) {
       if (!inTiebreak(config, me, progress.tiebreak!.groups)) return reply("ineligible", null);
+    } else if (progress.cuts?.length && !survivedCut(progress.cuts[progress.cuts.length - 1]!, participantId)) {
+      // 足切りで脱落した人と、発表より後に登録した人
+      return reply("ineligible", null);
     } else if (input.choice! > config.questions[number - 1]!.choices.length) {
       return null;
     }
@@ -1032,6 +1096,47 @@ export class QuizEvent extends DurableObject<Env> {
     return reply("accepted", sent!);
   }
 
+  private answerRows() {
+    return [...this.data().answers].flatMap(([question, byParticipant]) =>
+      [...byParticipant].map(([participantId, choice]) => ({ participantId, question, choice })),
+    );
+  }
+
+  /** いま勝ち残っている人の、第`from`問から第`to`問までの得点 */
+  private sectionScoresOf(config: EventConfig, progress: Progress, from: number, to: number) {
+    const last = progress.cuts?.at(-1);
+    const ids = [...this.data().participants.keys()].filter((id) => !last || survivedCut(last, id));
+    return sectionScores(
+      { questions: config.questions, revealed: progress.revealed, answers: this.answerRows() },
+      ids,
+      from,
+      to,
+    );
+  }
+
+  /**
+   * 今から足切りできる区切り。最後に正解を発表した問題までを1つのセクションにする。
+   * 出題中・正解を出す前・同点決勝の間と、チーム戦ではできない
+   */
+  private cutCandidate(config: EventConfig, progress: Progress): CutCandidate | null {
+    if (config.mode !== "individual" || progress.tiebreak || progress.paused?.tiebreak) return null;
+    if (progress.phase === "question" || progress.phase === "closed" || progress.paused?.phase === "closed") {
+      return null;
+    }
+    if (progress.phase === "reveal" && config.revealHighlight === "manual" && !progress.highlightedAt) return null;
+    const cuts = progress.cuts ?? [];
+    const from = (cuts.at(-1)?.after ?? 0) + 1;
+    const to = Math.max(0, ...progress.revealed);
+    if (to < from || to !== Math.max(0, ...progress.asked)) return null;
+    const scores = Object.values(this.sectionScoresOf(config, progress, from, to));
+    if (scores.length === 0) return null;
+    const max = progress.revealed.reduce(
+      (sum, number) => (number >= from && number <= to ? sum + (config.questions[number - 1]?.points ?? 0) : sum),
+      0,
+    );
+    return { section: cuts.length + 1, from, to, max, scores, planned: config.questions[to - 1]?.cut ?? null };
+  }
+
   private standings(config: EventConfig, progress: Progress): Standings {
     const data = this.data();
     return computeStandings({
@@ -1039,9 +1144,8 @@ export class QuizEvent extends DurableObject<Env> {
       questions: config.questions,
       revealed: progress.revealed,
       participants: [...data.participants.values()],
-      answers: [...data.answers].flatMap(([question, byParticipant]) =>
-        [...byParticipant].map(([participantId, choice]) => ({ participantId, question, choice })),
-      ),
+      answers: this.answerRows(),
+      cuts: progress.cuts,
       tiebreaks: (progress.tiebreakResults ?? []).map(({ number, targets }) => ({
         targets,
         answer: config.tiebreakQuestions[number - 1]!.answer,
@@ -1073,6 +1177,7 @@ export class QuizEvent extends DurableObject<Env> {
         [...data.answers].map(([number, byParticipant]) => [number, byParticipant.size]),
       ),
       standings: config ? this.standings(config, progress) : EMPTY_STANDINGS,
+      cutting: config ? this.cutCandidate(config, progress) : null,
       connections,
       accessPass: this.ctx.storage.kv.get<StoredAccessKey>("accessKey")?.pass ?? null,
     };
