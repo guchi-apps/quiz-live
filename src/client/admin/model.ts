@@ -497,13 +497,6 @@ export function adminStore(storage: KeyValueStore | null) {
       write(read(accessKeyName(eventId)) === null ? KEY : accessKeyName(eventId), null);
       if (read(LAST) === eventId) write(LAST, null);
     },
-    hasSavedKey: () =>
-      key() !== null || recent().some((id) => read(accessKeyName(id)) !== null),
-    forgetKeys() {
-      write(KEY, null);
-      write(LAST, null);
-      for (const id of recent()) write(accessKeyName(id), null);
-    },
     recent,
     /** 大会IDの無いURLで開いたときに戻る大会。キーが残っていなければ戻らない */
     lastOpened(): string | null {

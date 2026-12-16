@@ -1,10 +1,8 @@
-/** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。大会を作るためのキーもここで決める。 */
+/** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。 */
 import {
   MAX_SOUND_BYTES,
   SOUND_ZERO_HEADER,
   type ApiResult,
-  type CreateKeyRequest,
-  type CreateKeyStatus,
   type EventListResult,
   type EventSummary,
   type SoundZeroRequest,
@@ -80,9 +78,6 @@ function showLogin(error = "") {
 
 type LoadResult = "ok" | "denied" | "failed";
 
-/** 作成用のキーが決まっているか。読み込めなければ`null` */
-let createKeyEnabled: boolean | null = null;
-
 async function load(key: string): Promise<LoadResult> {
   try {
     const headers = { Authorization: `Bearer ${key}` };
@@ -90,60 +85,9 @@ async function load(key: string): Promise<LoadResult> {
     if (response.status === 401) return "denied";
     if (!response.ok) return "failed";
     events = ((await response.json()) as EventListResult).events;
-    // キーが違うときに失敗が2回記録されないように、一覧で通ってから読む
-    const keyResponse = await fetch("/api/create-key", { headers, cache: "no-store" });
-    createKeyEnabled = keyResponse.ok
-      ? ((await keyResponse.json()) as CreateKeyStatus).enabled
-      : null;
     return "ok";
   } catch {
     return "failed";
-  }
-}
-
-function renderCreateKey() {
-  element("create-key-status").textContent =
-    createKeyEnabled === null
-      ? "決まっているかを読み込めませんでした。"
-      : createKeyEnabled
-        ? "決めてあります ✓ 新しいキーを入れると変えられます。"
-        : "まだ決めていません。決めるまでは、管理者のキーでだけ大会を作れます。";
-  element("create-key-save").textContent = createKeyEnabled ? "変える" : "決める";
-  element("create-key-stop").hidden = !createKeyEnabled;
-}
-
-/** 作成用のキーを決める（`null`で止める） */
-async function saveCreateKey(createKey: string | null): Promise<boolean> {
-  const key = store.key();
-  if (!key) {
-    showLogin();
-    return false;
-  }
-  try {
-    const response = await fetch("/api/create-key", {
-      method: createKey === null ? "DELETE" : "PUT",
-      headers: { Authorization: `Bearer ${key}` },
-      ...(createKey === null
-        ? {}
-        : { body: JSON.stringify({ createKey } satisfies CreateKeyRequest) }),
-    });
-    if (response.status === 401) {
-      store.clearKey();
-      showLogin("キーが違います");
-      return false;
-    }
-    const result = (await response.json()) as ApiResult;
-    if (!result.ok) {
-      toast(result.error);
-      return false;
-    }
-    createKeyEnabled = createKey !== null;
-    renderCreateKey();
-    toast(createKey === null ? "大会を作るためのキーを止めました" : "大会を作るためのキーを決めました", false);
-    return true;
-  } catch {
-    toast("通信できませんでした。もう一度お試しください");
-    return false;
   }
 }
 
@@ -302,7 +246,6 @@ async function open(key: string): Promise<void> {
     element("login-view").hidden = true;
     element("list-view").hidden = false;
     render();
-    renderCreateKey();
     void loadSound();
   } finally {
     loading = false;
@@ -332,18 +275,6 @@ for (const box of document.querySelectorAll<HTMLButtonElement>(".event-count")) 
 }
 
 element("search").addEventListener("input", render);
-
-element<HTMLFormElement>("create-key-form").addEventListener("submit", async (submitted) => {
-  submitted.preventDefault();
-  const form = submitted.currentTarget as HTMLFormElement;
-  if (await saveCreateKey(String(new FormData(form).get("createKey")))) form.reset();
-});
-
-element("create-key-stop").addEventListener("click", () => {
-  if (confirm("大会を作るためのキーを止めますか？ 渡した人は大会を作れなくなります（作った大会はそのまま使えます）")) {
-    void saveCreateKey(null);
-  }
-});
 
 const saved = store.key();
 if (saved) void open(saved);
