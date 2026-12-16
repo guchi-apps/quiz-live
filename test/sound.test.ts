@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
-import { cueOf, holdsDeadline, playback, soundAction } from "../src/client/common/sound-model";
+import { cueOf, holdsDeadline, nextDeadline, playback, soundAction } from "../src/client/common/sound-model";
 import { DEFAULT_SOUND_ZERO_MS, SOUND_ZERO_HEADER } from "../src/shared/protocol";
 import { ADMIN_KEY, create, request } from "./helpers";
 
@@ -113,6 +113,14 @@ describe("画面との合わせ方", () => {
     expect(holdsDeadline(20_000, 4_850, 15_000)).toBe(true);
     expect(holdsDeadline(20_000, 5_151, 15_000)).toBe(false);
     expect(holdsDeadline(20_000, 4_849, 15_000)).toBe(false);
+  });
+
+  it("揺れの間は前の時刻のまま、早めの締め切りはすぐ0にする", () => {
+    expect(nextDeadline(null, 10_000, 1_000)).toBe(11_000);
+    expect(nextDeadline(11_000, 7_100, 4_000)).toBe(11_000);
+    expect(nextDeadline(11_000, 7_500, 4_000)).toBe(11_500);
+    expect(nextDeadline(11_000, 0, 4_000)).toBe(4_000);
+    expect(nextDeadline(11_000, 0, 10_900)).toBe(10_900);
   });
 
   it("「0秒になる位置」を、開始時刻の早い・遅いで表す", () => {

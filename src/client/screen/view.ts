@@ -4,7 +4,7 @@
  * 同じ状態は何度も届く（参加者が再接続するたびに配られる）ため、画面の組み直しと演出は
  * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
  */
-import { holdsDeadline } from "../common/sound-model.js";
+import { nextDeadline } from "../common/sound-model.js";
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
@@ -438,10 +438,7 @@ export function createScreen(
       element: h("div", "clock", timer),
       // 届いた「残り」で合わせ直す（端末の時計には頼らない）。通信の揺れの分は、効果音と同じく追わない
       sync(remainingMs: number) {
-        const now = performance.now();
-        if (deadline === null || remainingMs <= 0 || !holdsDeadline(deadline, remainingMs, now)) {
-          deadline = now + remainingMs;
-        }
+        deadline = nextDeadline(deadline, remainingMs, performance.now());
         tick();
       },
     };

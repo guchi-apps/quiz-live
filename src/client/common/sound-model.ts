@@ -38,6 +38,15 @@ export function holdsDeadline(deadline: number, remainingMs: number, now: number
   return Math.abs(deadline - (now + remainingMs)) <= RESYNC_MS;
 }
 
+/**
+ * 届いた「残り」を受けた後の、制限時間が0になる時刻。同じ出題の`previous`が無ければ`null`を渡す。
+ * 残り0（締め切り）は揺れとして扱わず、すぐ0にする
+ */
+export function nextDeadline(previous: number | null, remainingMs: number, now: number): number {
+  if (previous !== null && remainingMs > 0 && holdsDeadline(previous, remainingMs, now)) return previous;
+  return now + remainingMs;
+}
+
 interface Target {
   round: number;
   /** 制限時間が0になる時刻 */
