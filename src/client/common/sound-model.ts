@@ -29,3 +29,25 @@ export function playback(remainingMs: number, zeroMs: number, durationMs: number
 
 /** 届いた「残り」との差がこれを超えたら鳴らし直す。下回る分は通信の揺れとして追わない */
 export const RESYNC_MS = 150;
+
+interface Target {
+  round: number;
+  /** 制限時間が0になる時刻 */
+  deadline: number;
+}
+
+/**
+ * 状態が届いたときに、鳴っている音をどうするか。
+ * 猶予時間のあいだは残り0のまま状態が何度も届くので、始めも合わせ直しもしない
+ */
+export function soundAction(
+  playing: Target | null,
+  cue: Cue | null,
+  now: number,
+): "stop" | "keep" | "start" {
+  if (!cue) return "stop";
+  const same = playing?.round === cue.round;
+  if (cue.remainingMs <= 0) return same ? "keep" : "stop";
+  if (same && Math.abs(playing.deadline - (now + cue.remainingMs)) <= RESYNC_MS) return "keep";
+  return "start";
+}

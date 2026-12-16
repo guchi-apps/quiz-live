@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cueOf, playback } from "../src/client/common/sound-model";
+import { cueOf, playback, soundAction } from "../src/client/common/sound-model";
 import { DEFAULT_SOUND_ZERO_MS, SOUND_ZERO_HEADER } from "../src/shared/protocol";
 import { ADMIN_KEY, create, request } from "./helpers";
 
@@ -78,6 +78,20 @@ describe("鳴らす条件と位置", () => {
     expect(cueOf({ phase: "closed", question: question(10), tiebreak: null })).toBeNull();
     expect(cueOf({ phase: "reveal", question: question(10), tiebreak: null })).toBeNull();
     expect(cueOf({ phase: "idle", question: null, tiebreak: null })).toBeNull();
+  });
+
+  it("猶予時間のあいだに状態が何度届いても鳴らし直さない", () => {
+    const playing = { round: 3, deadline: 20_000 };
+    const at = (remainingMs: number, round = 3) => ({ round, remainingMs });
+    expect(soundAction(null, at(10_000), 10_000)).toBe("start");
+    expect(soundAction(playing, at(5_100), 15_000)).toBe("keep");
+    expect(soundAction(playing, at(6_000), 15_000)).toBe("start");
+    expect(soundAction(playing, at(5_000, 4), 15_000)).toBe("start");
+    expect(soundAction(playing, at(0), 20_500)).toBe("keep");
+    expect(soundAction(playing, at(0), 27_000)).toBe("keep");
+    // 猶予時間に入ってから「音を出す」を押した・読み込み直した
+    expect(soundAction(null, at(0), 22_000)).toBe("stop");
+    expect(soundAction(playing, null, 15_000)).toBe("stop");
   });
 
   it("残りが0になる瞬間に、「0秒になる位置」が来るように鳴らす", () => {

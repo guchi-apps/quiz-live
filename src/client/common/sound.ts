@@ -5,7 +5,7 @@
  * ブラウザは操作があるまで音を出させないため、`enable`はボタンを押した中で呼ぶ。
  */
 import { SOUND_ZERO_HEADER } from "../../shared/protocol.js";
-import { playback, RESYNC_MS, type Cue } from "./sound-model.js";
+import { playback, soundAction, type Cue } from "./sound-model.js";
 
 export type EnableResult = "ok" | "denied" | "missing" | "failed";
 
@@ -37,8 +37,11 @@ export function createCountdownSound() {
   function sync() {
     if (!context || !buffer) return;
     if (!target) return stop();
-    if (playing?.round === target.round && Math.abs(playing.deadline - target.deadline) <= RESYNC_MS) return;
+    const now = performance.now();
+    const action = soundAction(playing, { round: target.round, remainingMs: target.deadline - now }, now);
+    if (action === "keep") return;
     stop();
+    if (action === "stop") return;
     const latencyMs = (context.outputLatency || context.baseLatency || 0) * 1000;
     const at = playback(target.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
     if (!at) return;
