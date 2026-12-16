@@ -47,13 +47,42 @@
           <div class="grp sound-grp">
             <p id="sound-status" class="hint" role="status"></p>
             <div id="sound-registered" hidden>
-              <audio id="sound-player" controls></audio>
-              <form id="sound-zero-form" class="key-row">
-                <label for="sound-zero">0秒になる位置（秒）</label>
-                <input id="sound-zero" type="number" required min="0" max="60" step="0.05" inputmode="decimal" />
-                <button type="submit" class="btn blue">保存</button>
-              </form>
-              <p class="hint">画面の数字より音が早く終わるときは小さく、遅れて終わるときは大きくします。保存したら、司会用画面の「音を出す」を押し直すと変わります。</p>
+              <div class="sound-stage">
+                <p class="sound-caption">スクリーンと同じ表示</p>
+                <div id="sound-timer" class="sound-timer" aria-hidden="true">
+                  <svg viewBox="0 0 360 360"></svg>
+                  <b>10</b>
+                </div>
+                <div class="sound-wave" aria-hidden="true">
+                  <canvas id="sound-wave"></canvas>
+                  <i id="sound-mark-start" class="sound-mark"><span>画面 10</span></i>
+                  <i id="sound-mark-zero" class="sound-mark end"><span>画面 0</span></i>
+                  <i id="sound-head" class="sound-head" hidden></i>
+                </div>
+                <p class="sound-axis"><span>音の頭</span><span id="sound-length"></span></p>
+                <div class="sound-plays">
+                  <button type="button" id="sound-play"></button>
+                  <button type="button" id="sound-play-end"></button>
+                </div>
+              </div>
+              <div class="sound-ctl">
+                <b>音の開始時刻</b>
+                <div class="sound-value" role="status">
+                  <b id="sound-start"></b>
+                  <small id="sound-start-detail"></small>
+                </div>
+                <div class="sound-steps">
+                  <button type="button" data-earlier="50">◀ 0.05秒 早く<small>音が画面より遅い</small></button>
+                  <button type="button" data-earlier="-50">0.05秒 遅く ▶<small>音が画面より早い</small></button>
+                  <button type="button" data-earlier="500">◀◀ 0.5秒 早く</button>
+                  <button type="button" data-earlier="-500">0.5秒 遅く ▶▶</button>
+                </div>
+                <div class="sound-save">
+                  <button type="button" id="sound-save" class="btn blue">この開始時刻で保存</button>
+                  <button type="button" id="sound-reset" class="btn">元に戻す</button>
+                </div>
+                <p class="hint">保存したら、司会用画面かスクリーンの「音を出す」を押し直すと本番に反映されます。Bluetoothなど音の出る機器によって聞こえ方が変わるので、本番で使う機器で合わせてください。</p>
+              </div>
             </div>
             <div class="sound-actions">
               <button type="button" id="sound-choose" class="btn"></button>

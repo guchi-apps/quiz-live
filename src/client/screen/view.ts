@@ -4,6 +4,7 @@
  * 同じ状態は何度も届く（参加者が再接続するたびに配られる）ため、画面の組み直しと演出は
  * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
  */
+import { holdsDeadline } from "../common/sound-model.js";
 import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
@@ -147,6 +148,8 @@ export function createScreen(
   let update: (state: ScreenState) => void = () => {};
   let timers: ReturnType<typeof setTimeout>[] = [];
   let intervals: ReturnType<typeof setInterval>[] = [];
+  /** 毎フレームの描画を止める関数 */
+  let frames: (() => void)[] = [];
 
   const count = (label: string, value: HTMLElement, unit: string) =>
     h("p", "count", label, value, unit);
@@ -414,20 +417,31 @@ export function createScreen(
     const light = ring("light", count);
     const number = h("b");
     const timer = h("div", seconds >= 100 ? "timer long" : "timer", base.root, light.root, number);
-    let deadline = 0;
+    let deadline: number | null = null;
+    let shown = -1;
     const tick = () => {
-      const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
+      const { number: left, lit, low } = timerView((deadline ?? 0) - performance.now(), seconds);
+      if (left === shown) return;
+      shown = left;
       number.textContent = String(left);
       timer.classList.toggle("low", low);
       light.arcs.forEach((arc, index) => arc.classList.toggle("off", index >= lit));
     };
 
-    intervals.push(setInterval(tick, 100));
+    // 効果音と揃うように、数字は変わる瞬間のフレームで書き換える
+    let frame = requestAnimationFrame(function loop() {
+      tick();
+      frame = requestAnimationFrame(loop);
+    });
+    frames.push(() => cancelAnimationFrame(frame));
     return {
       element: h("div", "clock", timer),
-      // 届いた「残り」で合わせ直す（端末の時計には頼らない）
+      // 届いた「残り」で合わせ直す（端末の時計には頼らない）。通信の揺れの分は、効果音と同じく追わない
       sync(remainingMs: number) {
-        deadline = performance.now() + remainingMs;
+        const now = performance.now();
+        if (deadline === null || remainingMs <= 0 || !holdsDeadline(deadline, remainingMs, now)) {
+          deadline = now + remainingMs;
+        }
         tick();
       },
     };
@@ -746,8 +760,10 @@ export function createScreen(
     sceneKey = "";
     timers.forEach(clearTimeout);
     intervals.forEach(clearInterval);
+    frames.forEach((stop) => stop());
     timers = [];
     intervals = [];
+    frames = [];
     update = () => {};
   }
 

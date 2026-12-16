@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cueOf, playback, soundAction } from "../src/client/common/sound-model";
+import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
+import { cueOf, holdsDeadline, playback, soundAction } from "../src/client/common/sound-model";
 import { DEFAULT_SOUND_ZERO_MS, SOUND_ZERO_HEADER } from "../src/shared/protocol";
 import { ADMIN_KEY, create, request } from "./helpers";
 
@@ -103,5 +104,33 @@ describe("鳴らす条件と位置", () => {
     expect(playback(4_000, 10_050, 11_100, 100)).toEqual({ delay: 0, offset: 6.15 });
     // 鳴り終わった後に開いたときは鳴らさない
     expect(playback(0, 11_100, 11_100)).toBeNull();
+  });
+});
+
+describe("画面との合わせ方", () => {
+  it("150ミリ秒までの揺れは、数字も音も合わせ直さない", () => {
+    expect(holdsDeadline(20_000, 5_150, 15_000)).toBe(true);
+    expect(holdsDeadline(20_000, 4_850, 15_000)).toBe(true);
+    expect(holdsDeadline(20_000, 5_151, 15_000)).toBe(false);
+    expect(holdsDeadline(20_000, 4_849, 15_000)).toBe(false);
+  });
+
+  it("「0秒になる位置」を、開始時刻の早い・遅いで表す", () => {
+    expect(startLabel(10_050)).toEqual({
+      value: "0.05秒 早く",
+      detail: "音の頭0.05秒を飛ばして、画面の「10」と同時に鳴り始めます",
+    });
+    expect(startLabel(10_000)).toEqual({ value: "ずらさない", detail: "画面の「10」と同時に、音の頭から鳴り始めます" });
+    expect(startLabel(9_800)).toEqual({
+      value: "0.20秒 遅く",
+      detail: "画面が「10」になってから0.20秒後に鳴り始めます",
+    });
+  });
+
+  it("早くすると「0秒になる位置」は後ろへ動き、保存できる範囲に収める", () => {
+    expect(shiftEarlier(10_050, 50)).toBe(10_100);
+    expect(shiftEarlier(10_050, -500)).toBe(9_550);
+    expect(shiftEarlier(200, -500)).toBe(0);
+    expect(shiftEarlier(59_900, 500)).toBe(60_000);
   });
 });
