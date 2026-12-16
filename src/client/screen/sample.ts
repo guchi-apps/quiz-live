@@ -244,6 +244,20 @@ const samples: [string, string, ScreenState][] = [
     { ...base, phase: "ranking", ranking: { entries, teams: null, final: false } },
   ],
   [
+    "ranking-time",
+    "ランキング（回答時間を表示）",
+    {
+      ...base,
+      showAnswerTime: true,
+      phase: "ranking",
+      ranking: {
+        entries: entries.map((entry, index) => ({ ...entry, time: 9_710 + index * 1_537 })),
+        teams: null,
+        final: false,
+      },
+    },
+  ],
+  [
     "final",
     "ランキング（最終・チーム戦）",
     {

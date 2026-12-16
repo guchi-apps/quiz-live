@@ -609,9 +609,9 @@ header:has(+ .menu) { border-bottom: 0; }
 .players-list > li:last-child { border-bottom: 0; }
 .players-list > li:has([aria-expanded="true"]) { background: var(--t-raised); }
 /* 行ごとに別の格子なので、列の幅は固定して縦をそろえる */
-.player-row { display: grid; grid-template-columns: 52px minmax(0, 190px) minmax(0, 100px) 48px 64px 64px minmax(0, 1fr); grid-template-areas: "rank name team score correct answered marks"; align-items: center; column-gap: 10px; width: 100%; padding: 7px 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9rem; text-align: left; }
+.player-row { display: grid; grid-template-columns: 52px minmax(0, 190px) minmax(0, 100px) 48px 64px 64px 76px minmax(0, 1fr); grid-template-areas: "rank name team score correct answered time marks"; align-items: center; column-gap: 10px; width: 100%; padding: 7px 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9rem; text-align: left; }
 button.player-row { cursor: pointer; }
-.no-teams .player-row { grid-template-columns: 52px minmax(0, 260px) 48px 64px 64px minmax(0, 1fr); grid-template-areas: "rank name score correct answered marks"; }
+.no-teams .player-row { grid-template-columns: 52px minmax(0, 260px) 48px 64px 64px 76px minmax(0, 1fr); grid-template-areas: "rank name score correct answered time marks"; }
 .no-teams .p-team { display: none; }
 .player-head { color: var(--t-sub); font-size: 0.75rem; font-weight: bold; border-bottom: 1px solid var(--line); }
 .p-rank { grid-area: rank; text-align: right; font-variant-numeric: tabular-nums; }
@@ -622,7 +622,8 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
 .p-score { grid-area: score; text-align: right; font-variant-numeric: tabular-nums; }
 .p-correct { grid-area: correct; }
 .p-answered { grid-area: answered; }
-.p-correct, .p-answered { text-align: right; font-variant-numeric: tabular-nums; }
+.p-time { grid-area: time; }
+.p-correct, .p-answered, .p-time { text-align: right; font-variant-numeric: tabular-nums; }
 .player-row b { display: block; }
 .player-row small { display: block; color: var(--t-sub); font-size: 0.72rem; }
 .p-marks { grid-area: marks; display: flex; flex-wrap: wrap; gap: 3px; }
@@ -634,6 +635,8 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
 .p-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .p-said { display: flex; align-items: center; justify-content: flex-end; gap: 5px; max-width: 11em; overflow-wrap: anywhere; }
 .p-said .mark { flex: none; width: 20px; height: 20px; font-size: 0.75rem; }
+.p-seconds { min-width: 4.5em; text-align: right; color: var(--t-ink); font-variant-numeric: tabular-nums; }
+.p-detail li:has(.p-seconds) { grid-template-columns: 20px 52px minmax(0, 1fr) minmax(0, auto) auto; }
 
 @media (max-width: 700px) {
   .players-wrap { padding: 16px 12px; gap: 22px; }
@@ -641,10 +644,10 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
   .players-tools input { max-width: none; flex-basis: 100%; }
   .legend { margin-left: 0; }
   .player-head { display: none; }
-  .player-row, .no-teams .player-row { grid-template-columns: 40px max-content minmax(0, 1fr) max-content; grid-template-areas: "rank name name score" ". team team team" ". correct answered answered" ". marks marks marks"; gap: 3px 8px; padding: 10px 2px; }
+  .player-row, .no-teams .player-row { grid-template-columns: 40px max-content max-content minmax(0, 1fr) max-content; grid-template-areas: "rank name name name score" ". team team team team" ". correct answered time time" ". marks marks marks marks"; gap: 3px 8px; padding: 10px 2px; }
   .p-team { color: var(--t-sub); font-size: 0.8rem; }
   .p-team:empty { display: none; }
-  .p-correct, .p-answered { display: flex; align-items: baseline; gap: 5px; text-align: left; }
+  .p-correct, .p-answered, .p-time { display: flex; align-items: baseline; gap: 5px; text-align: left; }
   .p-label { position: static; width: auto; height: auto; clip-path: none; color: var(--t-sub); font-size: 0.8rem; }
-  .p-answered { margin-left: 8px; }
+  .p-answered, .p-time { margin-left: 8px; }
 }

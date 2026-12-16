@@ -155,6 +155,7 @@ export const emptyDraft = (): Draft => ({
   defaultSeconds: "15",
   graceSeconds: "10",
   allowChange: false,
+  showAnswerTime: false,
   rankingSize: "10",
   revealDelaySeconds: "3",
   revealHighlight: "auto",
@@ -170,6 +171,7 @@ export function fromConfig(config: EventConfig): Draft {
     // 前の版で保存した設定には無い
     teamJoin: config.teamJoin ?? "url",
     screenQr: config.screenQr ?? true,
+    showAnswerTime: config.showAnswerTime ?? false,
     defaultSeconds: String(config.defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
@@ -212,6 +214,8 @@ export function toInput(draft: Draft): Record<string, unknown> {
     revealDelaySeconds: numeric(draft.revealDelaySeconds),
     // 自動（既定）は送らない。前の版の設定と同じ形に保つ
     revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
+    // 出さない（既定）は送らない。前の版へ戻しても入力ページで保存し直せるように
+    showAnswerTime: draft.showAnswerTime ? true : undefined,
     tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
     questions: draft.questions.map(({ ai: _ai, ...question }) => ({
       ...question,
@@ -290,6 +294,7 @@ export const PROGRESS_PATHS = [
   "revealHighlight",
   "revealDelaySeconds",
   "rankingSize",
+  "showAnswerTime",
   "tiebreak",
   "tiebreak.type",
   "tiebreak.upToRank",
@@ -336,7 +341,7 @@ export interface StoredDraft {
 
 /** 項目の順と、前の版に無い項目の有無に左右されずに比べるための文字列 */
 const comparable = (value: object | null) =>
-  JSON.stringify(value && { teamJoin: "url", screenQr: true, ...value }, (_, item: unknown) =>
+  JSON.stringify(value && { teamJoin: "url", screenQr: true, showAnswerTime: false, ...value }, (_, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
       : item,

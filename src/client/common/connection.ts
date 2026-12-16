@@ -5,6 +5,8 @@
  * - 切断中だけ、10秒ごとにHTTPで状態を確認する
  * - 生存確認: しばらく何も届かなければ接続を張り直す
  * - 回答は返事が届くまで送り直す（端末に保存し、再読み込みしても残る）
+ * - 回答時間の計測: 押した時刻を回答と一緒に保存し、送るたびに「押してから送るまで」と、
+ *   生存確認（`ping`→`pong`）で測った往復時間を添える（`AnswerTiming`）
  *
  * テストから差し替えられるように、ソケット・fetch・保存先は引数で受ける。
  */
@@ -13,6 +15,7 @@ import {
   CLOSE_UNAUTHORIZED,
   type AnswerInput,
   type AnswerResult,
+  type AnswerTiming,
   type ClientMessage,
   type EventState,
   type Role,
@@ -95,6 +98,8 @@ export interface ConnectionOptions {
   /** 返事待ちの回答の保存先。既定は`localStorage`（使えなければメモリのみ） */
   storage?: KeyValueStore | null;
   timing?: Partial<Timing>;
+  /** 経過時間を測る時計（ミリ秒）。既定は`performance`（時刻合わせの影響を受けない） */
+  now?: () => number;
 }
 
 export interface Connection {
@@ -111,10 +116,26 @@ export interface Connection {
   refresh(): void;
   /** 画面の復帰や回線の復帰で呼ぶと、待たずに接続し直す・生存を確かめる */
   wake(): void;
+  /**
+   * 往復時間を測り直す（`ping`を1回送る）。回答時間の見積もりを、その時点の回線に合わせるために
+   * 問題が届いたときに呼ぶ。つながっていなければ何もしない
+   */
+  measure(): void;
   close(): void;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
+
+/** 返事待ちの回答。`pressedAt`は押した時刻（`now()`の値。送らない） */
+type Pending = AnswerInput & { pressedAt?: number };
+
+/**
+ * 再読み込みをまたいでも差が使えるように、ページを開いた時刻に経過時間を足す。
+ * `Date.now()`と違い、ページを開いている間は端末の時刻合わせで飛ばない
+ */
+function defaultNow(): number {
+  return performance.timeOrigin + performance.now();
+}
 
 /** `crypto.randomUUID`はhttpのLANアドレスでは使えないため、乱数から作る */
 function newAnswerId(): string {
@@ -138,6 +159,7 @@ export function connect(options: ConnectionOptions): Connection {
   const request =
     options.fetch ?? ((url: string, init: HttpRequest): Promise<HttpResponse> => fetch(url, init));
   const storage = options.storage === undefined ? defaultStorage() : options.storage;
+  const now = options.now ?? defaultNow;
   const storageKey = `quiz-live:${eventId}:pending-answer`;
   const apiUrl = `${baseUrl}/api/events/${encodeURIComponent(eventId)}`;
 
@@ -146,21 +168,25 @@ export function connect(options: ConnectionOptions): Connection {
   let closed = false;
   let attempts = 0;
   let lastReceivedAt = 0;
-  let pending: AnswerInput | null = load();
+  let pending: Pending | null = load();
+  /** 返事を待っている`ping`を送った時刻。`pong`は順に返るので、1つだけ待つ */
+  let pingSentAt: number | null = null;
+  /** 直近に測った往復時間 */
+  let rttMs: number | undefined;
   let reconnectTimer: Timer | undefined;
   let pollTimer: Timer | undefined;
   let pingTimer: Timer | undefined;
   let retryTimer: Timer | undefined;
 
-  function load(): AnswerInput | null {
+  function load(): Pending | null {
     try {
-      return JSON.parse(storage?.getItem(storageKey) ?? "null") as AnswerInput | null;
+      return JSON.parse(storage?.getItem(storageKey) ?? "null") as Pending | null;
     } catch {
       return null;
     }
   }
 
-  function setPending(answer: AnswerInput | null) {
+  function setPending(answer: Pending | null) {
     pending = answer;
     try {
       if (answer) storage?.setItem(storageKey, JSON.stringify(answer));
@@ -193,12 +219,23 @@ export function connect(options: ConnectionOptions): Connection {
     }
   }
 
+  /** 送る形。押した時刻の代わりに、押してからの時間と往復時間を添える */
+  function outgoing(answer: Pending): AnswerInput & AnswerTiming {
+    const { pressedAt, ...rest } = answer;
+    if (pressedAt === undefined || rest.choice === undefined) return rest;
+    return {
+      ...rest,
+      heldMs: Math.max(0, Math.round(now() - pressedAt)),
+      ...(rttMs === undefined ? {} : { rttMs: Math.round(rttMs) }),
+    };
+  }
+
   /** 返事待ちの回答を、使える経路で送る。返事が来るまで繰り返す。 */
   function flush() {
     clearTimeout(retryTimer);
     if (closed || !pending) return;
     if (open) {
-      send({ type: "answer", ...pending });
+      send({ type: "answer", ...outgoing(pending) });
       retryTimer = setTimeout(flush, timing.retryMs);
     } else {
       // 切断中はHTTPで送る。次の機会は状態確認と同じ間隔
@@ -207,12 +244,12 @@ export function connect(options: ConnectionOptions): Connection {
     }
   }
 
-  async function postAnswer(answer: AnswerInput) {
+  async function postAnswer(answer: Pending) {
     try {
       const response = await request(`${apiUrl}/answers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ participantId: options.participantId?.() ?? null, ...answer }),
+        body: JSON.stringify({ participantId: options.participantId?.() ?? null, ...outgoing(answer) }),
       });
       if (closed) return;
       if (response.ok) settle((await response.json()) as AnswerResult);
@@ -253,12 +290,28 @@ export function connect(options: ConnectionOptions): Connection {
       drop();
       return;
     }
+    sendPing();
+    pingTimer = setTimeout(ping, Math.min(timing.pingMs, timing.silenceMs));
+  }
+
+  /** `ping`を送り、`pong`までの往復時間を測る。前の`ping`の返事を待っている間は測り直さない */
+  function sendPing() {
+    const at = now();
+    // 返事が無いまま長く経った`ping`は失われたとみなす
+    if (pingSentAt !== null && at - pingSentAt < timing.silenceMs) {
+      try {
+        socket?.send("ping");
+      } catch {
+        // 無応答の時間切れで張り直す
+      }
+      return;
+    }
+    pingSentAt = at;
     try {
       socket?.send("ping");
     } catch {
-      // 無応答の時間切れで張り直す
+      pingSentAt = null;
     }
-    pingTimer = setTimeout(ping, Math.min(timing.pingMs, timing.silenceMs));
   }
 
   /** 今の接続を捨てて、間を置いてつなぎ直す。 */
@@ -267,6 +320,7 @@ export function connect(options: ConnectionOptions): Connection {
     // 先に手放すことで、古いソケットから後で届くイベントを無視する
     socket = null;
     open = false;
+    pingSentAt = null;
     clearTimeout(reconnectTimer);
     clearTimeout(pingTimer);
     try {
@@ -315,7 +369,12 @@ export function connect(options: ConnectionOptions): Connection {
     created.addEventListener("message", ({ data }) => {
       if (socket !== created) return;
       lastReceivedAt = Date.now();
-      if (data === "pong" || typeof data !== "string") return;
+      if (data === "pong") {
+        if (pingSentAt !== null) rttMs = now() - pingSentAt;
+        pingSentAt = null;
+        return;
+      }
+      if (typeof data !== "string") return;
       const message = JSON.parse(data) as ServerMessage;
       if (message.type === "state") {
         // 受け取れたら回線は使えるので、再接続の間隔を戻す
@@ -356,7 +415,7 @@ export function connect(options: ConnectionOptions): Connection {
   }
 
   function submit(content: { round: number } & ({ choice: number } | { value: number })) {
-    const answer = { answerId: newAnswerId(), ...content };
+    const answer: Pending = { answerId: newAnswerId(), ...content, pressedAt: now() };
     setPending(answer);
     flush();
     return answer;
@@ -387,13 +446,16 @@ export function connect(options: ConnectionOptions): Connection {
       } else {
         // 画面を消していた間に切れているかもしれないので、状態を取り直して確かめる
         const before = lastReceivedAt;
-        if (role === "screen") socket?.send("ping");
+        if (role === "screen") sendPing();
         else sendGreeting();
         const checked = socket;
         setTimeout(() => {
           if (socket === checked && lastReceivedAt === before) drop();
         }, timing.retryMs);
       }
+    },
+    measure() {
+      if (open && !closed) sendPing();
     },
     close: stop,
   };

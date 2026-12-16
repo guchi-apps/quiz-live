@@ -8,6 +8,7 @@ import {
   MAX_IMAGE_BYTES,
   type AdminCommand,
   type AnswerInput,
+  type AnswerTiming,
   type AnswerResult,
   type AnswerStatus,
   type ApiResult,
@@ -32,6 +33,7 @@ import {
 } from "./auth";
 import { DeniedCap } from "./denied-cap";
 import { buildCsv } from "./export";
+import { answerTime } from "./answer-time";
 import { isRole, parseAnswer, parseParticipantId } from "./input";
 import {
   recover,
@@ -136,6 +138,8 @@ interface Data {
   participants: Map<string, Participant>;
   /** 問題の番号 → 参加者ID → 選択肢 */
   answers: Map<number, Map<string, number>>;
+  /** 問題の番号 → 参加者ID → 回答時間（ミリ秒）。記録より前の回答は無い */
+  times: Map<number, Map<string, number>>;
   /** 数値予想問題の番号 → 参加者ID → 予想値 */
   guesses: Map<number, Map<string, number>>;
 }
@@ -245,6 +249,12 @@ export class QuizEvent extends DurableObject<Env> {
         data BLOB NOT NULL
       );
     `);
+    // 回答時間（出題から押した瞬間までのミリ秒）。列の追加なので、前の版は無視して読み書きできる
+    const columns = ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(answers)")
+      .toArray()
+      .map(({ name }) => name);
+    if (!columns.includes("elapsed_ms")) ctx.storage.sql.exec("ALTER TABLE answers ADD COLUMN elapsed_ms INTEGER");
   }
 
   // ---- Workerから呼ぶ操作（RPC） ----
@@ -417,12 +427,13 @@ export class QuizEvent extends DurableObject<Env> {
     if (kind === "ranking" && isSharedAnswer(config)) {
       return { ok: false, error: "1チーム1回答の大会には個人の順位がありません（チームの順位を使ってください）" };
     }
-    const { participants, answers, guesses } = this.data();
+    const { participants, answers, times, guesses } = this.data();
     const csv = buildCsv(kind, {
       config,
       standings,
       participants: [...participants.values()],
       answers,
+      times,
       guesses,
     });
     return { ok: true, csv };
@@ -431,7 +442,8 @@ export class QuizEvent extends DurableObject<Env> {
   /** 参加者の一覧と、発表済みの問題への回答 */
   players(): PlayersResult | null {
     if (!this.exists()) return null;
-    return buildPlayers(this.snapshot(), this.data().answers);
+    const { answers, times } = this.data();
+    return buildPlayers(this.snapshot(), answers, times);
   }
 
   /**
@@ -468,7 +480,7 @@ export class QuizEvent extends DurableObject<Env> {
   }
 
   /** 回答を受け付ける。今の問題に無い選択肢なら`null`、大会が無ければ`"not_found"`。 */
-  answer(participantId: string | null, input: AnswerInput): AnswerResult | "not_found" | null {
+  answer(participantId: string | null, input: AnswerInput & AnswerTiming): AnswerResult | "not_found" | null {
     if (!this.exists()) return "not_found";
     const expired = this.expire();
     const result = this.record(participantId, input);
@@ -601,7 +613,7 @@ export class QuizEvent extends DurableObject<Env> {
   private config(): EventConfig | null {
     const saved = this.ctx.storage.kv.get<Partial<EventConfig>>("config");
     // 項目を足す前に保存した設定は、足した項目を初期値で補う
-    return saved ? ({ teamJoin: "url", screenQr: true, ...saved } as EventConfig) : null;
+    return saved ? ({ teamJoin: "url", screenQr: true, showAnswerTime: false, ...saved } as EventConfig) : null;
   }
 
   /** 設定が指していて、この大会に無い画像。`parseConfig`の誤りと同じ形で返す */
@@ -731,7 +743,21 @@ export class QuizEvent extends DurableObject<Env> {
       return byQuestion;
     };
 
-    return (this.cache = { participants, answers: read(CHOICE_TABLES), guesses: read(GUESS_TABLES) });
+    const times: Data["times"] = new Map();
+    for (const row of sql.exec<{ participant_id: string; question: number; elapsed_ms: number }>(
+      "SELECT participant_id, question, elapsed_ms FROM answers WHERE elapsed_ms IS NOT NULL",
+    )) {
+      let byParticipant = times.get(row.question);
+      if (!byParticipant) times.set(row.question, (byParticipant = new Map()));
+      byParticipant.set(row.participant_id, row.elapsed_ms);
+    }
+
+    return (this.cache = {
+      participants,
+      answers: read(CHOICE_TABLES),
+      times,
+      guesses: read(GUESS_TABLES),
+    });
   }
 
   /** 猶予時間が過ぎていれば締め切る。締め切ったら`true`（呼び出し側が配信する）。 */
@@ -935,7 +961,7 @@ export class QuizEvent extends DurableObject<Env> {
     }
   }
 
-  private record(participantId: string | null, input: AnswerInput): AnswerResult | null {
+  private record(participantId: string | null, input: AnswerInput & AnswerTiming): AnswerResult | null {
     const { answerId, round } = input;
     const guess = input.value !== undefined;
     const sent = input.value ?? input.choice;
@@ -999,14 +1025,31 @@ export class QuizEvent extends DurableObject<Env> {
 
     const now = Date.now();
     const { sql } = this.ctx.storage;
-    sql.exec(
-      `INSERT OR REPLACE INTO ${tables.answers} (participant_id, question, ${tables.column}, received_at)
-       VALUES (?, ?, ?, ?)`,
-      participantId,
-      number,
-      sent,
-      now,
-    );
+    if (guess) {
+      sql.exec(
+        `INSERT OR REPLACE INTO ${tables.answers} (participant_id, question, ${tables.column}, received_at)
+         VALUES (?, ?, ?, ?)`,
+        participantId,
+        number,
+        sent,
+        now,
+      );
+    } else {
+      const elapsed = answerTime(progress.startedAt, now, input);
+      sql.exec(
+        `INSERT OR REPLACE INTO answers (participant_id, question, choice, received_at, elapsed_ms)
+         VALUES (?, ?, ?, ?, ?)`,
+        participantId,
+        number,
+        sent,
+        now,
+        elapsed,
+      );
+      let times = data.times.get(number);
+      if (!times) data.times.set(number, (times = new Map()));
+      times.set(participantId, elapsed);
+      for (const id of teammates) if (id !== participantId) times.delete(id);
+    }
     sql.exec(
       `INSERT OR REPLACE INTO ${tables.ids} (participant_id, answer_id, question, round, ${tables.column})
        VALUES (?, ?, ?, ?, ?)`,
@@ -1040,7 +1083,12 @@ export class QuizEvent extends DurableObject<Env> {
       revealed: progress.revealed,
       participants: [...data.participants.values()],
       answers: [...data.answers].flatMap(([question, byParticipant]) =>
-        [...byParticipant].map(([participantId, choice]) => ({ participantId, question, choice })),
+        [...byParticipant].map(([participantId, choice]) => ({
+          participantId,
+          question,
+          choice,
+          elapsedMs: data.times.get(question)?.get(participantId) ?? null,
+        })),
       ),
       tiebreaks: (progress.tiebreakResults ?? []).map(({ number, targets }) => ({
         targets,
@@ -1068,6 +1116,7 @@ export class QuizEvent extends DurableObject<Env> {
       progress,
       participants: data.participants,
       answers: (progress.number !== null && data.answers.get(progress.number)) || new Map(),
+      times: (progress.number !== null && data.times.get(progress.number)) || new Map(),
       guesses: (progress.tiebreak && data.guesses.get(progress.tiebreak.number)) || new Map(),
       answeredByQuestion: new Map(
         [...data.answers].map(([number, byParticipant]) => [number, byParticipant.size]),
@@ -1136,10 +1185,11 @@ export class QuizEvent extends DurableObject<Env> {
  * 前の版へ戻したときに、知らない項目で入力ページの保存が断られる大会を、新しい設定を選んだ大会だけにする
  */
 function storedConfig(config: EventConfig): Partial<EventConfig> {
-  const { teamJoin, screenQr, ...rest } = config;
+  const { teamJoin, screenQr, showAnswerTime, ...rest } = config;
   return {
     ...rest,
     ...(teamJoin === "url" ? {} : { teamJoin }),
     ...(screenQr ? {} : { screenQr }),
+    ...(showAnswerTime ? { showAnswerTime } : {}),
   };
 }

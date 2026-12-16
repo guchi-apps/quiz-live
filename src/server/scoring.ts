@@ -1,7 +1,7 @@
 /**
  * 集計。進行の仕組み（quiz-event.ts）はこの関数だけを呼ぶ。
  *
- * 順位は正解した問題の点数の合計だけで決め、回答の受付時刻は使わない。
+ * 順位は正解した問題の点数の合計だけで決め、回答時間は使わない（正解した問題の合計を表示用に出すだけ）。
  * 同点は数値予想問題（同点決勝）の正解との差で分け、差も同じなら同じ順位のまま。
  * チーム戦ではチームの同点だけを分け（予想はチームで1つ）、個人の順位の同点は分けない。
  */
@@ -14,8 +14,8 @@ export interface ScoringInput {
   /** 正解発表が済んだ問題の番号（1始まり）。集計の対象はこれだけ */
   revealed: number[];
   participants: { id: string; nickname: string; teamCode: string | null }[];
-  /** 受付時刻は採点に使わないため渡さない */
-  answers: { participantId: string; question: number; choice: number }[];
+  /** `elapsedMs`は回答時間（記録の無い回答は`null`か無し）。順位には使わない */
+  answers: { participantId: string; question: number; choice: number; elapsedMs?: number | null }[];
   /** 正解発表が済んだ同点決勝（発表の順） */
   tiebreaks?: TiebreakRound[];
 }
@@ -53,7 +53,7 @@ export interface TeamStanding extends TeamRankingEntry {
 
 export interface Standings {
   /** 順位の順に全員分。チーム戦では同点決勝を反映しない（同点決勝はチームの順位を分ける） */
-  individuals: (RankingEntry & { participantId: string })[];
+  individuals: (RankingEntry & { participantId: string; time: number })[];
   /** 順位の順。個人戦では空。`code`・`correct`はサーバーの中だけで使う */
   teams: TeamStanding[];
   /** 同点決勝が必要な組（`upToRank`位まで。`tiebreak`が`none`なら空）。チーム戦ではチームの組 */
@@ -61,6 +61,9 @@ export interface Standings {
   /** `ScoringInput.tiebreaks`と同じ順 */
   tiebreaks: TiebreakOutcome[][];
 }
+
+/** 1人の集計。`time`は正解した問題の回答時間の合計（ミリ秒） */
+type Totals = { score: number; correct: number; time: number };
 
 export const EMPTY_STANDINGS: Standings = { individuals: [], teams: [], ties: [], tiebreaks: [] };
 
@@ -144,9 +147,9 @@ export function computeStandings(input: ScoringInput): Standings {
   // 1問も発表していないうちは、全員同点の順位を出さない
   if (revealed.size === 0) return EMPTY_STANDINGS;
 
-  const totals = new Map(participants.map(({ id }) => [id, { score: 0, correct: 0 }]));
+  const totals = new Map(participants.map(({ id }) => [id, { score: 0, correct: 0, time: 0 }]));
   const answered = new Set<string>();
-  for (const { participantId, question, choice } of answers) {
+  for (const { participantId, question, choice, elapsedMs } of answers) {
     const total = totals.get(participantId);
     if (!total || !revealed.has(question)) continue;
     answered.add(participantId);
@@ -154,6 +157,7 @@ export function computeStandings(input: ScoringInput): Standings {
     if (item?.answer === choice) {
       total.score += item.points;
       total.correct += 1;
+      total.time += elapsedMs ?? 0;
     }
   }
 
@@ -185,7 +189,7 @@ export function computeStandings(input: ScoringInput): Standings {
 function individualEntries(
   config: EventConfig,
   participants: ScoringInput["participants"],
-  totals: Map<string, { score: number; correct: number }>,
+  totals: Map<string, Totals>,
   groups: string[][],
 ): Standings["individuals"] {
   const teamNames = new Map(config.teams.map((team) => [team.code, team.name]));
@@ -207,7 +211,7 @@ function individualEntries(
 function teamStandings(
   config: EventConfig,
   participants: ScoringInput["participants"],
-  totals: Map<string, { score: number; correct: number }>,
+  totals: Map<string, Totals>,
   answered: Set<string>,
   tiebreaks: readonly TiebreakRound[],
 ): { teams: TeamStanding[]; ties: RankGroup[]; outcomes: TiebreakOutcome[][] } {

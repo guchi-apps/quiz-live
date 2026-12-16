@@ -13,6 +13,7 @@ import type { Team } from "../../shared/config.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
+import { formatSeconds } from "../common/seconds.js";
 import { textColorOn } from "../common/color.js";
 import {
   answerView,
@@ -191,6 +192,11 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
   const heading = element("verdict");
   heading.className = result;
   heading.textContent = VERDICTS[result];
+  // 回答時間は設定でオンの大会だけ。未回答・1チーム1回答・古いサーバーでは出さない
+  const time = state.showAnswerTime ? (state.me?.answerTime ?? null) : null;
+  const answerTime = element("answer-time");
+  answerTime.hidden = time === null || mine === null;
+  answerTime.textContent = time === null ? "" : `${formatSeconds(time)}で回答`;
   element("correct").textContent =
     `第${question.number}問　正解は ${symbols[answer - 1]} ${label(answer - 1)}`;
 
@@ -261,6 +267,7 @@ function renderTeamRanking(state: PlayerState) {
   element("ranking-empty").hidden = teams.length > 0 || standing !== null;
   element("standing").hidden = standing === null;
   element("team-standing").hidden = true;
+  element("standing-time").hidden = true;
   if (standing) {
     element("standing-total").textContent = `${me.team?.name ?? "チーム"}の順位（${standing.total}チーム中）`;
     element("standing-rank").textContent = `${standing.rank}位`;
@@ -292,6 +299,10 @@ function renderRanking(state: PlayerState) {
     element("standing-rank").textContent = `${standing.rank}位`;
     element("standing-score").textContent = `正解 ${scoreText(standing)}`;
   }
+  const time = state.showAnswerTime ? standing?.time : undefined;
+  const standingTime = element("standing-time");
+  standingTime.hidden = time === undefined;
+  standingTime.textContent = time === undefined ? "" : `正解した問題の回答時間 合計 ${formatSeconds(time)}`;
   element("team-standing").hidden = !team;
   if (team) {
     element("team-name").textContent = `${team.name}の順位`;

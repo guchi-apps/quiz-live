@@ -61,6 +61,11 @@ export interface EventConfig {
   defaultSeconds: number;
   graceSeconds: number;
   allowChange: boolean;
+  /**
+   * スクリーンのランキングと参加者の画面に回答時間を出すか。順位の決め方は変わらない。
+   * 司会の「参加者」とCSVには設定にかかわらず出す
+   */
+  showAnswerTime: boolean;
   rankingSize: number;
   /** 正解発表で、人数が出てから正解を強調するまでの間 */
   revealDelaySeconds: number;
@@ -168,6 +173,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "defaultSeconds",
     "graceSeconds",
     "allowChange",
+    "showAnswerTime",
     "rankingSize",
     "revealDelaySeconds",
     "revealHighlight",
@@ -203,6 +209,9 @@ export function parseConfig(input: unknown): ConfigResult {
   }
   if (input.screenQr !== undefined && typeof input.screenQr !== "boolean") {
     errors.push("screenQr: true か false にしてください");
+  }
+  if (input.showAnswerTime !== undefined && typeof input.showAnswerTime !== "boolean") {
+    errors.push("showAnswerTime: true か false にしてください");
   }
   const teamJoin = oneOf<TeamJoin>(input.teamJoin, "teamJoin", ["url", "select"]);
 
@@ -285,6 +294,7 @@ export function parseConfig(input: unknown): ConfigResult {
     defaultSeconds,
     graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
     allowChange: input.allowChange === true,
+    showAnswerTime: input.showAnswerTime === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
     revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
     ...(oneOf<RevealHighlight>(input.revealHighlight, "revealHighlight", ["auto", "manual"]) === "manual"
