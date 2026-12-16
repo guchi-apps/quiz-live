@@ -58,7 +58,13 @@ export function selectRows(rows: PlayerRow[], search: string, sort: PlayerSort):
     answered: (row) => row.answered,
     joined: () => 0,
   };
-  const then = (a: PlayerRow, b: PlayerRow) => (sort === "time" ? (a.time ?? 0) - (b.time ?? 0) : 0);
+  // 合計の無い人（記録の無い正解がある人）は、同じ順位の中で最後
+  const then = (a: PlayerRow, b: PlayerRow) =>
+    sort !== "time"
+      ? 0
+      : a.time === undefined || b.time === undefined
+        ? Number(a.time === undefined) - Number(b.time === undefined)
+        : a.time - b.time;
   return found.sort((a, b) => key[sort](a) - key[sort](b) || then(a, b) || a.no - b.no);
 }
 

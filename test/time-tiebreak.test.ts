@@ -1,3 +1,4 @@
+import { buildCsv } from "../src/server/export";
 import { describe, expect, it } from "vitest";
 import { emptyDraft, fromConfig, toInput } from "../src/client/admin/editor-model";
 import { computeStandings, type ScoringInput } from "../src/server/scoring";
@@ -190,6 +191,33 @@ describe("同点を回答時間で分ける（チーム戦）", () => {
       ["b", 1],
       ["a", 2],
     ]);
+  });
+
+  it("回答時間の記録が無い正解がある人には、合計を出さない印を付ける", () => {
+    const config = configOf();
+    const standings = computeStandings({
+      config,
+      questions: config.questions,
+      revealed: [1, 2],
+      participants: ["a1", "b1"].map((id) => ({ id, nickname: id, teamCode: null })),
+      answers: [
+        { participantId: "a1", question: 1, choice: 1, elapsedMs: null },
+        { participantId: "b1", question: 1, choice: 1, elapsedMs: 9000 },
+      ],
+    });
+    expect(standings.individuals.map(({ participantId, untimed }) => [participantId, untimed])).toEqual([
+      ["b1", undefined],
+      ["a1", true],
+    ]);
+    const csv = buildCsv("ranking", {
+      config,
+      standings,
+      participants: [],
+      answers: new Map(),
+      guesses: new Map(),
+    });
+    expect(csv).toContain("b1,,1,1,9.00");
+    expect(csv).not.toContain("0.00");
   });
 
   it("1チーム1回答の大会は、チームの回答の時間の合計で比べる", () => {

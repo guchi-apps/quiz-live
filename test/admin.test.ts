@@ -17,6 +17,7 @@ import {
   textColorOn,
   viewOf,
 } from "../src/client/admin/model";
+import { createdStore } from "../src/client/admin/model";
 import { screenOf } from "../src/client/player/model";
 import { buildCsv } from "../src/server/export";
 import type { AdminState, PlayerState } from "../src/shared/protocol";
@@ -423,5 +424,23 @@ describe("問題のカードの下見", () => {
 describe("司会画面のURL", () => {
   it("開いているサイトと大会IDから作り、キーは含めない", () => {
     expect(adminPageUrl("https://q.example", "k7mq3x")).toBe("https://q.example/admin/?event=k7mq3x");
+  });
+});
+
+describe("作った直後の小窓の内容", () => {
+  it("保存した内容を読み直せ、消した後と壊れた値では出さない", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+    createdStore(storage).save("abc234", "sample-key");
+    expect(createdStore(storage).read()).toEqual({ eventId: "abc234", accessKey: "sample-key" });
+    createdStore(storage).clear();
+    expect(createdStore(storage).read()).toBeNull();
+    for (const key of ["quiz-live:created"]) values.set(key, "{");
+    expect(createdStore(storage).read()).toBeNull();
+    expect(createdStore(null).read()).toBeNull();
   });
 });

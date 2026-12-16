@@ -148,10 +148,23 @@ async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): 
     const events = await registryOf(env).list();
     return json({ ok: true, events } satisfies EventListResult);
   }
+  if (!admin) {
+    // 通らないキー付きの作成はキー無しと同じに扱うが、管理キーを試されたことは記録に残す
+    countDenied(request, env, ctx);
+    // 以前の画面はアクセスキーを決めて送り、その値で大会を開く。作ると開けない大会になる
+    if (await sendsAccessKey(request)) {
+      return failure(409, "画面が新しくなりました。再読み込みしてから、もう一度お試しください");
+    }
+  }
   if (!admin && !(await registryOf(env).allowCreate(clientIp(request)))) {
     return failure(429, "大会を作りすぎています。1時間ほど待ってから、もう一度お試しください");
   }
   return createEvent(env, admin);
+}
+
+async function sendsAccessKey(request: Request): Promise<boolean> {
+  const body = await readJson(request);
+  return typeof body === "object" && body !== null && "accessKey" in body;
 }
 
 /** 大会を作る。IDとアクセスキーはここで決め、IDが使用済みなら作り直す。 */

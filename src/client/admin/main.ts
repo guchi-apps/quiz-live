@@ -25,6 +25,7 @@ import {
   browsingNumber,
   confirmationFor,
   correctRate,
+  createdStore,
   cutAction,
   cutFormFor,
   cutRuleText,
@@ -83,7 +84,16 @@ function localStore(): KeyValueStore | null {
   }
 }
 
+function tabStore(): KeyValueStore | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 const store = adminStore(localStore());
+const pendingCreated = createdStore(tabStore());
 
 let eventId = "";
 let connection: Connection | null = null;
@@ -1129,6 +1139,7 @@ async function createEvent(): Promise<void> {
     store.saveKeyFor(result.eventId, result.admin && adminKey ? adminKey : result.accessKey);
     store.remember(result.eventId);
     store.setLastOpened(result.eventId);
+    pendingCreated.save(result.eventId, result.accessKey);
     showCreated(result.eventId, result.accessKey);
   } catch {
     error.textContent = "作成できませんでした。通信を確かめてください";
@@ -1192,6 +1203,7 @@ createdDialog.addEventListener("close", () => {
     createdDialog.showModal();
     return;
   }
+  pendingCreated.clear();
   loginForm.reset();
   resetView();
   open(createdId);
@@ -1343,7 +1355,12 @@ if (query.has("switch")) {
 const requested = query.get("event");
 // ホーム画面のアイコン（PWA）は大会IDの無い`/admin/`で開くので、最後に開いていた大会へ戻す
 const lastOpened = requested ? null : store.lastOpened();
-if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);
+const created = pendingCreated.read();
+if (created) {
+  // 小窓の間に再読み込みされた。アクセスキーを控えてもらうまでは、大会を開かない
+  showLogin();
+  showCreated(created.eventId, created.accessKey);
+} else if (requested && /^[a-z0-9][a-z0-9-]{0,31}$/.test(requested) && store.keyFor(requested) !== null) open(requested);
 else if (lastOpened) open(lastOpened);
 else {
   eventId = requested ?? "";

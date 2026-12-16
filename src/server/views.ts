@@ -281,7 +281,7 @@ function rankingView({ config, progress, standings }: Snapshot, size: number, wi
   return {
     entries: standings.individuals
       .slice(0, size)
-      .map(({ participantId: _, eliminatedIn: __, time, ...entry }) => (withTime ? { ...entry, time } : entry)),
+      .map(({ participantId: _, eliminatedIn: __, time, untimed, ...entry }) => (withTime && !untimed ? { ...entry, time } : entry)),
     teams:
       config?.mode === "team"
         ? standings.teams.map(({ code: _, correct: __, ...team }) => team)
@@ -326,7 +326,7 @@ function playerSelf(snapshot: Snapshot, participantId: string | null): PlayerSel
           total: (shared ? snapshot.standings.teams : snapshot.standings.individuals).length,
           score: mine.score,
           correct: mine.correct,
-          ...(showTime && !shared ? { time: (mine as { time: number }).time } : {}),
+          ...(showTime && !shared && !("untimed" in mine) ? { time: (mine as { time: number }).time } : {}),
         }
       : null,
   };
@@ -409,12 +409,17 @@ export function buildPlayers(
     );
   const teamChoices = byTeam(answers);
   const teamTimes = byTeam(times);
-  /** チームの回答で正解した問題の回答時間の合計 */
-  const teamTime = (teamCode: string | null) =>
-    questions.reduce((total, { number, answer }) => {
+  /** チームの回答で正解した問題の回答時間の合計。記録の無い正解があれば出さない */
+  const teamTime = (teamCode: string | null): number | undefined => {
+    let total = 0;
+    for (const { number, answer } of questions) {
+      if (teamChoices.get(number)?.get(teamCode) !== answer) continue;
       const time = teamTimes.get(number)?.get(teamCode);
-      return teamChoices.get(number)?.get(teamCode) === answer && time !== undefined ? total + time : total;
-    }, 0);
+      if (time === undefined) return undefined;
+      total += time;
+    }
+    return total;
+  };
   return {
     ok: true,
     questions,
@@ -432,11 +437,13 @@ export function buildPlayers(
         times: questions.map(({ number }) =>
           (shared ? teamTimes.get(number)?.get(teamCode) : times.get(number)?.get(id)) ?? null,
         ),
-        time: shared ? teamTime(teamCode) : (ranked.get(id)?.time ?? 0),
+        ...timeField(shared ? teamTime(teamCode) : ranked.get(id)?.untimed ? undefined : (ranked.get(id)?.time ?? 0)),
       };
     }),
   };
 }
+
+const timeField = (time: number | undefined) => (time === undefined ? {} : { time });
 
 export function buildState(
   snapshot: Snapshot,

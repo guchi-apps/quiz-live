@@ -83,6 +83,14 @@ describe("アクセスの記録", () => {
     await waitForCounts("", { auth_failed: before.auth_failed + 3 });
   });
 
+  it("作成に送られた間違ったキーも数える。キー無しと管理キーの作成は数えない", async () => {
+    const before = totalsOf((await accessLog()).counts.filter((row) => row.eventId === ""));
+    expect((await request("/api/events", { method: "POST" })).status).toBe(201);
+    expect((await request("/api/events", { method: "POST", ...auth(ADMIN_KEY) })).status).toBe(201);
+    expect((await request("/api/events", { method: "POST", ...auth("wrong-key") })).status).toBe(201);
+    await waitForCounts("", { auth_failed: before.auth_failed + 1 });
+  });
+
   it("同じIPの失敗の記録は、HTTPもWebSocketも上限まで", async () => {
     await setup("event-capped");
     const headers = { Authorization: "Bearer wrong-key", "CF-Connecting-IP": "203.0.113.7" };

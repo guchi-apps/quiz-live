@@ -83,6 +83,25 @@ describe("大会の作成", () => {
     await created(await createFrom(`2001:db8:${ipCount}:2::1`));
   });
 
+  it("以前の画面（アクセスキーを決めて送る）からは作らず、再読み込みを案内する", async () => {
+    const ip = nextIp();
+    const post = (headers: Record<string, string>) =>
+      request("/api/events", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": ip, ...headers },
+        body: JSON.stringify({ accessKey: "old-screen" }),
+      });
+    for (let i = 0; i < MAX_CREATES_PER_HOUR + 1; i++) {
+      const response = await post({ Authorization: "Bearer old-create-key" });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ ok: false, error: expect.stringContaining("再読み込み") });
+    }
+    // 断った分は、作成の回数に数えない
+    await created(await createFrom(ip));
+    // 管理キーで入っている以前の画面は、管理キーで開けるので作る
+    await created(await post({ Authorization: `Bearer ${ADMIN_KEY}` }));
+  });
+
   it("作るのはPOSTだけ", async () => {
     expect((await request("/api/events", { method: "PUT" })).status).toBe(405);
     // 大会を作るためのキーのAPIは無くした
