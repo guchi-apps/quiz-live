@@ -25,6 +25,7 @@
     "src/client/admin/players.ts",
     "src/client/admin/compress.ts",
     "src/client/common/picture.ts",
-    "src/client/common/theme.ts"
+    "src/client/common/theme.ts",
+    "src/client/screen/sound.ts"
   ]
 }

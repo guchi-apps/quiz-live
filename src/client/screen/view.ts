@@ -9,12 +9,14 @@ import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
 import {
+  createSoundCues,
   formatScore,
   isVerticalQuestion,
   joinUrl,
   TEAMS_PER_PAGE,
   paginate,
   RANKING_ROWS,
+  soundLoop,
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
@@ -22,6 +24,7 @@ import {
   timerView,
   verticalRuns,
 } from "./logic.js";
+import type { ScreenSound } from "./sound.js";
 
 /** `/vendor/qrcode.js`（qrcode-generator）が定義する */
 declare const qrcode: (
@@ -123,7 +126,14 @@ export function createScreen(
     eventId,
     origin,
     imageUrl = (imageId) => eventImageUrl(eventId, imageId),
-  }: { eventId: string; origin: string; imageUrl?: (imageId: string) => string },
+    sound,
+  }: {
+    eventId: string;
+    origin: string;
+    imageUrl?: (imageId: string) => string;
+    /** 効果音を鳴らす画面だけ渡す */
+    sound?: ScreenSound;
+  },
 ): ScreenView {
   const stage = h("div", "stage");
   const scene = h("main", "scene", h("div", "center", h("p", "lead", "接続中…")));
@@ -141,6 +151,9 @@ export function createScreen(
   resize();
 
   let sceneKey = "";
+  let phase: ScreenState["phase"] = "idle";
+  // 画面を組み直しても、鳴らした音を忘れないようにここに持つ
+  const cues = createSoundCues();
   /** 同じ画面のまま、届いた状態の数字だけを書き換える */
   let update: (state: ScreenState) => void = () => {};
   let timers: ReturnType<typeof setTimeout>[] = [];
@@ -396,7 +409,9 @@ export function createScreen(
     const timer = h("div", seconds >= 100 ? "timer long" : "timer", base.root, light.root, number);
     let deadline = 0;
     const tick = () => {
-      const { number: left, lit, low } = timerView(deadline - performance.now(), seconds);
+      const remainingMs = deadline - performance.now();
+      sound?.loop(soundLoop(phase, remainingMs));
+      const { number: left, lit, low } = timerView(remainingMs, seconds);
       number.textContent = String(left);
       timer.classList.toggle("low", low);
       light.arcs.forEach((arc, index) => arc.classList.toggle("off", index >= lit));
@@ -473,6 +488,7 @@ export function createScreen(
       choices.classList.add("answered");
       cards[answer - 1]?.classList.add("right");
       note?.classList.add("shown");
+      if (cues.highlighted(view.round)) sound?.cue("correct");
     });
 
     update = (next) => {
@@ -673,6 +689,7 @@ export function createScreen(
 
     const open = () => {
       root.classList.add("answered");
+      if (cues.highlighted(view.round)) sound?.cue("correct");
       show();
       if (pages.length > 1) {
         intervals.push(
@@ -725,10 +742,14 @@ export function createScreen(
     timers = [];
     intervals = [];
     update = () => {};
+    sound?.loop(null);
   }
 
   return {
     render(state) {
+      phase = state.phase;
+      // 出題の音が終わってから残り時間の音を始めるため、描画より先に鳴らす
+      const cue = cues.observe(state);
       const key = keyOf(state);
       if (key !== sceneKey) {
         reset();
@@ -744,6 +765,7 @@ export function createScreen(
         scene.replaceChildren(...build(state));
         fitText(scene);
       }
+      if (cue) sound?.cue(cue);
       update(state);
     },
     setReconnecting(reconnecting) {

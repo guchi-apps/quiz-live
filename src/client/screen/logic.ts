@@ -1,5 +1,5 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
-import type { TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
+import type { ScreenState, TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
 
 /** 残り時間の輪の区切りは、これより多くしない（細かくなりすぎるため） */
 const TIMER_MAX_SEGMENTS = 30;
@@ -23,6 +23,61 @@ export function timerView(remainingMs: number, seconds: number) {
     number,
     lit: Math.min(count, Math.ceil(number / unit)),
     low: number <= TIMER_LOW_SECONDS,
+  };
+}
+
+/** 1回だけ鳴らす効果音。出題・人数の表示（同点決勝は結果の画面）・正解の強調 */
+export type SoundCue = "question" | "reveal" | "correct";
+/** 回答を受け付けている間、繰り返す効果音 */
+export type SoundLoop = "timer" | "timer-fast";
+
+/** 残り時間に合わせて繰り返す音。時間が0になったら（司会の締め切りでも0が届く）鳴らさない */
+export function soundLoop(phase: ScreenState["phase"], remainingMs: number): SoundLoop | null {
+  if (phase !== "question" || remainingMs <= 0) return null;
+  return remainingMs <= TIMER_LOW_SECONDS * 1000 ? "timer-fast" : "timer";
+}
+
+/**
+ * 1回だけ鳴らす音を、届いた状態の移り変わりから決める。画面を組み直すたびに忘れないように、
+ * 画面を開いている間ずっと同じものを使う。
+ * - 開き直した直後の状態では鳴らさない（すでに起きたことのため）
+ * - ランキング・待機・操作説明から問題の画面へ戻したときは鳴らさない
+ */
+export function createSoundCues() {
+  let previous: { phase: ScreenState["phase"]; round: number | null } | null = null;
+  const asked = new Set<number>();
+  /** 正解を強調する前の状態を見た出題。強調したときに1回だけ鳴らす */
+  const awaiting = new Set<number>();
+  /** 正解の音を鳴らした出題 */
+  const done = new Set<number>();
+
+  return {
+    /** 届いた状態を、描画の前に渡す。今鳴らす音を返す */
+    observe(state: ScreenState): SoundCue | null {
+      const round = state.question?.round ?? state.tiebreak?.round ?? null;
+      const before = previous;
+      previous = { phase: state.phase, round };
+      if (round === null) return null;
+
+      const highlightInMs = state.tiebreak ? state.tiebreak.result?.highlightInMs : state.reveal?.highlightInMs;
+      // `undefined`はまだ発表前、`null`は司会の操作待ち
+      if (!done.has(round) && (state.phase !== "reveal" || highlightInMs !== 0)) awaiting.add(round);
+      const first = !asked.has(round);
+      asked.add(round);
+
+      if (before === null) return null;
+      if (state.phase === "question" && first) return "question";
+      if (state.phase === "reveal" && before.round === round && (before.phase === "question" || before.phase === "closed")) {
+        return "reveal";
+      }
+      return null;
+    },
+    /** 画面が正解を強調する時に呼ぶ。鳴らすなら`true`（出題ごとに1回だけ） */
+    highlighted(round: number): boolean {
+      if (!awaiting.delete(round)) return false;
+      done.add(round);
+      return true;
+    },
   };
 }
 

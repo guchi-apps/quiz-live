@@ -6,6 +6,7 @@ import type { ScreenState } from "../../shared/protocol.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
 import { applyTheme } from "../common/theme.js";
 import { parseEventId } from "./logic.js";
+import { createSound } from "./sound.js";
 import { createScreen } from "./view.js";
 
 const viewport = document.getElementById("viewport")!;
@@ -24,11 +25,17 @@ if (eventId === null) {
     ? "大会IDが正しくありません。URLを確かめてください。"
     : "大会IDが指定されていません。司会用画面の「スクリーン画面」から開いてください。";
 } else {
-  const screen = createScreen(viewport, { eventId, origin: location.origin });
+  const preview = new URLSearchParams(location.search).get("preview") === "1";
+  const screen = createScreen(viewport, {
+    eventId,
+    origin: location.origin,
+    // 司会画面の小窓では鳴らさない（会場のスクリーンと二重に鳴るため）
+    sound: preview ? undefined : createSound(document.body),
+  });
   const connection = connect({
     eventId,
     role: "screen",
-    preview: new URLSearchParams(location.search).get("preview") === "1",
+    preview,
     baseUrl: location.origin,
     // 同じブラウザで参加者として返事待ちになった回答を、読み込んで送らないようにする
     storage: null,

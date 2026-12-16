@@ -410,6 +410,25 @@ Cloudflare Workers の無料プランで動かす。以降のIssueはこの文�
 - 記号は `src/client/common/choices.ts`、色は各画面のCSS（1青・2赤・3緑・4黄）
 - QRコードは `public/vendor/qrcode.js`（qrcode-generator 2.0.4・MIT）で作る。外部のサービスは使わない
 
+### 効果音（#184）
+
+スクリーンだけで鳴らす（参加者のスマホと、司会画面の小窓では鳴らさない）。初期はオフで、右下のボタンか **M** キーで
+切り替え、端末のlocalStorage（`quiz-live:screen-sound`）に残す。ブラウザの制限で、開き直した後は1回操作するまで鳴らない。
+
+| 鳴るとき | ファイル（`public/screen/sounds/`） |
+|---|---|
+| 出題 | `question1.mp3` |
+| 出題の音の後〜残り6秒（繰り返し） | `quiz-timer1.mp3` |
+| 残り5秒〜0秒（繰り返し） | `quiz-timer-x2-1.mp3` |
+| 回答人数が出る・同点決勝の結果の画面に移る | `jean1.mp3` |
+| 正解の強調・同点決勝の結果が開く | `correct1.mp3` |
+
+- 時間切れ・締め切り・ランキングでは鳴らさない
+- 開き直した直後と、ランキング・待機・操作説明から問題の画面へ戻したときは、済んだ音を鳴らさない。
+  画面は組み直されるので、鳴らしたかどうかは組み直しの外（`logic.ts` の `createSoundCues()`）に持つ
+- 音源は効果音ラボの素材で、このリポジトリのライセンスの対象外。効果音集に当たる使い方はできないため、
+  音を選んで鳴らす画面は作らない（`public/screen/sounds/README.txt`）
+
 ## 参加者画面
 
 - 状態ごとの表示は `public/player/index.html`。何を出すかの判定は `src/client/player/model.ts`（DOMに触れず

@@ -1,11 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import {
+  createSoundCues,
   isVerticalQuestion,
   joinUrl,
   paginate,
   parseEventId,
   revealStats,
+  soundLoop,
   teamQrLayout,
   tiebreakColumns,
   tiebreakTargets,
@@ -16,6 +18,107 @@ import {
 import type { EventConfig } from "../src/shared/config";
 import type { PlayerState, RevealView, ScreenState } from "../src/shared/protocol";
 import { command, config, request, run, setup, state, stubOf, upload } from "./helpers";
+
+describe("効果音", () => {
+  const question = (phase: ScreenState["phase"], round = 1) =>
+    ({ phase, question: { round }, reveal: null, tiebreak: null }) as unknown as ScreenState;
+  const reveal = (highlightInMs: number | null, round = 1) =>
+    ({ phase: "reveal", question: { round }, reveal: { highlightInMs }, tiebreak: null }) as unknown as ScreenState;
+  const other = (phase: "idle" | "ranking") =>
+    ({ phase, question: null, reveal: null, tiebreak: null }) as unknown as ScreenState;
+
+  it("残り5秒からは倍速のタイマーにし、0と締め切り後は止める", () => {
+    expect(soundLoop("question", 15_000)).toBe("timer");
+    expect(soundLoop("question", 5_001)).toBe("timer");
+    expect(soundLoop("question", 5_000)).toBe("timer-fast");
+    expect(soundLoop("question", 1)).toBe("timer-fast");
+    expect(soundLoop("question", 0)).toBeNull();
+    expect(soundLoop("closed", 8_000)).toBeNull();
+    expect(soundLoop("reveal", 8_000)).toBeNull();
+  });
+
+  it("出題・人数の表示・正解の強調で、1回ずつ鳴らす", () => {
+    const cues = createSoundCues();
+    expect(cues.observe(other("idle"))).toBeNull();
+    expect(cues.observe(question("question"))).toBe("question");
+    expect(cues.observe(question("question"))).toBeNull();
+    expect(cues.observe(question("closed"))).toBeNull();
+    expect(cues.observe(reveal(4500))).toBe("reveal");
+    expect(cues.observe(reveal(3000))).toBeNull();
+    expect(cues.highlighted(1)).toBe(true);
+    expect(cues.highlighted(1)).toBe(false);
+  });
+
+  it("次の問題と、出し直し（roundが変わる）ではまた鳴らす", () => {
+    const cues = createSoundCues();
+    cues.observe(other("idle"));
+    cues.observe(question("question"));
+    cues.observe(reveal(4500));
+    expect(cues.observe(question("question", 2))).toBe("question");
+    expect(cues.observe(reveal(4500, 2))).toBe("reveal");
+    expect(cues.highlighted(2)).toBe(true);
+  });
+
+  it("発表からランキングへ移って戻したときは、鳴らさない", () => {
+    const cues = createSoundCues();
+    cues.observe(question("question"));
+    cues.observe(question("closed"));
+    cues.observe(reveal(4500));
+    expect(cues.highlighted(1)).toBe(true);
+    cues.observe(other("ranking"));
+    expect(cues.observe(reveal(0))).toBeNull();
+    expect(cues.highlighted(1)).toBe(false);
+  });
+
+  it("締め切りから操作説明を映して戻したときは鳴らさず、その後の発表では鳴らす", () => {
+    const cues = createSoundCues();
+    cues.observe(other("idle"));
+    cues.observe(question("question"));
+    cues.observe(question("closed"));
+    cues.observe(other("idle"));
+    expect(cues.observe(question("closed"))).toBeNull();
+    expect(cues.observe(reveal(4500))).toBe("reveal");
+    expect(cues.highlighted(1)).toBe(true);
+  });
+
+  it("開き直した直後は、起きた後のことを鳴らさない", () => {
+    const asking = createSoundCues();
+    expect(asking.observe(question("question"))).toBeNull();
+
+    const revealed = createSoundCues();
+    expect(revealed.observe(reveal(0))).toBeNull();
+    expect(revealed.highlighted(1)).toBe(false);
+
+    // 強調の前に開き直したなら、正解の音はこれから
+    const waiting = createSoundCues();
+    expect(waiting.observe(reveal(2000))).toBeNull();
+    expect(waiting.highlighted(1)).toBe(true);
+  });
+
+  it("司会の操作で正解を出す大会でも、強調したときに鳴らす", () => {
+    const cues = createSoundCues();
+    cues.observe(question("closed"));
+    expect(cues.observe(reveal(null))).toBe("reveal");
+    expect(cues.observe(reveal(0))).toBeNull();
+    expect(cues.highlighted(1)).toBe(true);
+  });
+
+  it("同点決勝も、結果の画面に移ったときと結果が開いたときに鳴らす", () => {
+    const tiebreak = (phase: ScreenState["phase"], highlightInMs?: number) =>
+      ({
+        phase,
+        question: null,
+        reveal: null,
+        tiebreak: { round: 7, result: highlightInMs === undefined ? null : { highlightInMs } },
+      }) as unknown as ScreenState;
+    const cues = createSoundCues();
+    cues.observe(other("ranking"));
+    expect(cues.observe(tiebreak("question"))).toBe("question");
+    expect(cues.observe(tiebreak("closed"))).toBeNull();
+    expect(cues.observe(tiebreak("reveal", 3000))).toBe("reveal");
+    expect(cues.highlighted(7)).toBe(true);
+  });
+});
 
 describe("スクリーン画面の計算", () => {
   it("36文字を超える問題文と改行のある問題文は、縦書きにしない", () => {

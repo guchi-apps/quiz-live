@@ -3,6 +3,7 @@ import { THEMES, type QuestionView, type ScreenState, type TiebreakView } from "
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
 import { applyTheme } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
+import { createSound } from "./sound.js";
 import { createScreen } from "./view.js";
 
 const base: ScreenState = {
@@ -270,6 +271,7 @@ const screen = createScreen(document.getElementById("viewport")!, {
   eventId: "demo",
   origin: location.origin,
   imageUrl: sampleImageUrl,
+  sound: createSound(document.body),
 });
 const menu = document.getElementById("menu")!;
 
