@@ -1,7 +1,7 @@
 import packageJson from "../package.json";
 import { isValidEventId, newEventId } from "./event-id";
 import { recordAccess } from "./server/access-log";
-import { isAdminKey, isValidAccessKey } from "./server/auth";
+import { isAdminKey, isValidAccessKey, newAccessKey } from "./server/auth";
 import { DeniedCap } from "./server/denied-cap";
 import { generateAiQuestions, parseAiRequest } from "./server/ai-questions";
 import {
@@ -26,7 +26,6 @@ import {
   type AiStatusResult,
   type ApiResult,
   type CreateEventResult,
-  type CreateKeyStatus,
   type EventListResult,
 } from "./shared/protocol";
 
@@ -81,7 +80,7 @@ const count = (env: Env, ctx: ExecutionContext, eventId: string, kind: AccessKin
 const deniedCap = new DeniedCap();
 
 /**
- * キーを送って断られた分を数える。大会を指さないキー（管理キー・大会を作るためのキー）は
+ * キーを送って断られた分を数える。大会を指さないキー（管理キー）は
  * `eventId`を省く。キーが無いものと、記録の上限を超えた分は数えない
  */
 function countDenied(request: Request, env: Env, ctx: ExecutionContext, eventId = "") {
@@ -133,7 +132,7 @@ async function imageResponse(env: Env, eventId: string, imageId: string): Promis
 }
 
 /**
- * `/api/events`。POSTは大会の作成で、管理キーか作成用のキーで通す。
+ * `/api/events`。POSTは大会の作成で、キーは要らない（管理キーを送れば回数の制限を受けない）。
  * GETは大会の一覧で、管理キーだけ
  */
 async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -149,70 +148,25 @@ async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): 
     const events = await registryOf(env).list();
     return json({ ok: true, events } satisfies EventListResult);
   }
-  if (!admin) {
-    const key = bearer(request);
-    const result = key ? await registryOf(env).checkCreateKey(key, clientIp(request)) : "denied";
-    if (result === "limited") {
-      return failure(429, "何度も間違えています。1分待ってから、もう一度お試しください");
-    }
-    if (result === "denied") {
-      countDenied(request, env, ctx);
-      return failure(401, "アクセスキーが違います");
-    }
+  if (!admin && !(await registryOf(env).allowCreate(clientIp(request)))) {
+    return failure(429, "大会を作りすぎています。1時間ほど待ってから、もう一度お試しください");
   }
-  const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
-  const accessKey = body?.accessKey;
-  // 作成用のキーで作った人は、後から大会のアクセスキーを決められないので、ここで決めてもらう
-  if (accessKey === undefined && admin) return createEvent(env, admin);
-  if (!isValidAccessKey(accessKey)) {
-    return failure(400, "この大会のアクセスキーを、半角の英数字・記号で4〜64文字で決めてください");
-  }
-  return createEvent(env, admin, accessKey);
+  return createEvent(env, admin);
 }
 
-/** 大会を作る。IDはここで決め、使用済みなら作り直す。 */
-async function createEvent(env: Env, admin: boolean, accessKey?: string): Promise<Response> {
+/** 大会を作る。IDとアクセスキーはここで決め、IDが使用済みなら作り直す。 */
+async function createEvent(env: Env, admin: boolean): Promise<Response> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const eventId = newEventId();
     const event = eventOf(env, eventId);
     if (await event.create()) {
-      if (accessKey !== undefined) await event.setAccessKey(accessKey);
+      const accessKey = newAccessKey();
+      await event.setAccessKey(accessKey);
       await syncRegistry(env, eventId);
-      return json({ ok: true, eventId, admin } satisfies CreateEventResult, 201);
+      return json({ ok: true, eventId, accessKey, admin } satisfies CreateEventResult, 201);
     }
   }
   return failure(503, "大会を作れませんでした。もう一度お試しください");
-}
-
-/** `/api/create-key`。大会を作るためだけのキーを、管理キーで見る・決める・止める */
-async function handleCreateKey(
-  request: Request,
-  env: Env,
-  ctx: ExecutionContext,
-): Promise<Response> {
-  if (!(await isAdminRequest(request, env))) {
-    countDenied(request, env, ctx);
-    return failure(401, "管理キーが違います");
-  }
-  const registry = registryOf(env);
-  switch (request.method) {
-    case "GET":
-      return json({ ok: true, enabled: await registry.hasCreateKey() } satisfies CreateKeyStatus);
-    case "PUT": {
-      const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
-      const key = body?.createKey;
-      if (!isValidAccessKey(key)) {
-        return failure(400, "キーは半角の英数字・記号で4〜64文字にしてください");
-      }
-      await registry.setCreateKey(key);
-      return json({ ok: true });
-    }
-    case "DELETE":
-      await registry.setCreateKey(null);
-      return json({ ok: true });
-    default:
-      return failure(405, "method not allowed");
-  }
 }
 
 /** 効果音の応答。読める人が限られるので、キャッシュには残さない */
@@ -509,7 +463,6 @@ export default {
     }
 
     if (pathname === "/api/events") return handleEvents(request, env, ctx);
-    if (pathname === "/api/create-key") return handleCreateKey(request, env, ctx);
     if (pathname === "/api/access") return handleAccessLog(request, env, ctx);
     if (pathname === "/api/sound") return handleSound(request, env, ctx);
 

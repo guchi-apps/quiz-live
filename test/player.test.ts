@@ -8,8 +8,10 @@ import {
   receiptFromState,
   screenOf,
   verdict,
+  watchingReveal,
   type Receipt,
 } from "../src/client/player/model";
+import { formatTotalSeconds } from "../src/client/common/seconds";
 import type { PlayerState } from "../src/shared/protocol";
 import { config, state, upload } from "./helpers";
 
@@ -48,6 +50,16 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
 }
 
 const pending = { answerId: "a", round: 5, choice: 2 };
+
+describe("脱落した人の正解発表", () => {
+  it("回答が残っている問題は正誤を出し、回答の無い問題は観戦にする", () => {
+    const me = playerState().me!;
+    expect(watchingReveal({ ...me, eliminated: true, answer: 2 })).toBe(false);
+    expect(watchingReveal({ ...me, eliminated: true, answer: null })).toBe(true);
+    expect(watchingReveal({ ...me, eliminated: false, answer: null })).toBe(false);
+    expect(watchingReveal(null)).toBe(false);
+  });
+});
 
 describe("版が変わったときの読み込み直し", () => {
   it("開いた後に版が変わったときだけ読み込み直す", () => {
@@ -260,5 +272,12 @@ describe("同点決勝", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("回答時間の合計の表示", () => {
+  it("正解が0問なら秒数を出さない", () => {
+    expect(formatTotalSeconds(0, 0)).toBe("—");
+    expect(formatTotalSeconds(2340, 2)).toBe("2.34秒");
   });
 });

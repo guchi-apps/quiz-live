@@ -39,10 +39,11 @@ describe("大会の作成", () => {
     expect(await stubOf(result.eventId).create()).toBe(false);
   });
 
-  it("管理キーが違えば作れない", async () => {
-    expect((await createByApi({ method: "POST" })).status).toBe(401);
-    const wrong = { Authorization: "Bearer wrong" };
-    expect((await createByApi({ method: "POST", headers: wrong })).status).toBe(401);
+  it("キー無しでも作れ、POST以外は断る", async () => {
+    const anonymous = { "CF-Connecting-IP": "203.0.113.9" };
+    expect((await createByApi({ method: "POST", headers: anonymous })).status).toBe(201);
+    const wrong = { ...anonymous, Authorization: "Bearer wrong" };
+    expect((await createByApi({ method: "POST", headers: wrong })).status).toBe(201);
     expect((await createByApi({ method: "PUT", headers })).status).toBe(405);
   });
 });

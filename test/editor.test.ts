@@ -125,6 +125,14 @@ describe("入力ページの下書き", () => {
     expect(readDraft(store, "abc")?.draft.revealHighlight).toBe("auto");
   });
 
+  it("同点の決め方が無い前の版の下書きは、数値の予想にする", () => {
+    const old: Record<string, unknown> = { ...emptyDraft() };
+    delete old.tiebreakBy;
+    const stored = JSON.stringify({ base: "null", draft: old });
+    const store = { getItem: () => stored, setItem: () => {}, removeItem: () => {} };
+    expect(readDraft(store, "abc")?.draft.tiebreakBy).toBe("numeric");
+  });
+
   it("チームコードは形式に合い、重ならない。個人戦ではチームを送らない", () => {
     const first = newTeam([]);
     const second = newTeam([first]);

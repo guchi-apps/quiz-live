@@ -396,6 +396,7 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
     }
     // 前の版で残した下書きには無い
     draft.revealHighlight ??= "auto";
+    draft.tiebreakBy ??= "numeric";
     // 前の版で残した`base`も、今の形にそろえて比べる
     return { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) };
   } catch {

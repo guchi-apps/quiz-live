@@ -199,6 +199,17 @@ dialog h2 { font-size: 1.1rem; color: inherit; }
 #dialog-body { white-space: pre-line; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; }
 dialog input { margin-bottom: 12px; }
 dialog .btn:not(.red, .blue) { background: var(--t-raised); }
+.created { width: min(30rem, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow-y: auto; }
+.created-warn { background: color-mix(in srgb, var(--t-warn) 18%, transparent); border: 1px solid var(--t-warn); border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; line-height: 1.55; }
+.created-list { margin: 0 0 10px; background: var(--t-bg); border-radius: 12px; overflow: hidden; }
+.created-list > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; }
+.created-list > div + div { border-top: 1px solid var(--t-line); }
+.created-list dt { grid-column: 1 / -1; color: var(--t-sub); font-size: 0.78rem; }
+.created-list dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.created-list .code { font-size: 1.6rem; letter-spacing: 0.12em; color: var(--t-ink); }
+.created-list .url { font-size: 0.82rem; }
+.created-check { display: flex; gap: 8px; align-items: center; margin: 14px 2px 10px; font-size: 0.92rem; }
+.created-check input { width: 20px; height: 20px; margin: 0; flex: none; }
 
 /* ---- メニュー（広い画面はタブ、スマホは☰から開く） ---- */
 .menu-button { display: none; border: 1px solid var(--t-border); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 1.3rem; line-height: 1; padding: 6px 10px; cursor: pointer; }

@@ -1173,7 +1173,9 @@ export class QuizEvent extends DurableObject<Env> {
     if (progress.phase === "question" || progress.phase === "closed" || progress.paused?.phase === "closed") {
       return null;
     }
-    if (progress.phase === "reveal" && config.revealHighlight === "manual" && !progress.highlightedAt) return null;
+    // 強調する前に待機・ランキングへ移っていても、正解はまだ出していない
+    const revealing = progress.phase === "reveal" || progress.paused?.phase === "reveal";
+    if (revealing && config.revealHighlight === "manual" && !progress.highlightedAt) return null;
     const cuts = progress.cuts ?? [];
     const from = (cuts.at(-1)?.after ?? 0) + 1;
     const to = Math.max(0, ...progress.revealed);
