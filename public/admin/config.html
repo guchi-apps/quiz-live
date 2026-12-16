@@ -18,7 +18,7 @@
     <div class="topbar">
       <header>
         <button type="button" id="menu-button" class="menu-button" aria-label="メニュー" aria-controls="menu" aria-expanded="false">☰</button>
-        <b>大会の設定</b>
+        <b id="header-title">大会の設定</b>
         <span class="chip">大会ID <strong id="event-id" class="event-id"></strong></span>
       </header>
 
@@ -26,7 +26,8 @@
         <div class="menu-panel">
           <a data-view="live">進行<small>出題・締め切り・正解発表</small></a>
           <a data-view="players">参加者<small>回答の正誤・正解率・回答率</small></a>
-          <a data-view="settings" aria-current="page">問題・設定<small>問題の登録・設定の読み込み・QR</small></a>
+          <a data-view="questions">問題<small>問題の入力・CSV・同点決勝の問題</small></a>
+          <a data-view="settings">設定<small>大会名・進行の設定・QR・色</small></a>
           <a data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
           <a id="screen-link" class="narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
           <a class="narrow-only" href="/admin/?switch">大会を切り替える</a>
@@ -47,6 +48,21 @@
         <div id="banners"></div>
         <div id="errors" class="banner failed" role="alert" tabindex="-1" hidden></div>
         <form id="form" novalidate></form>
+        <!-- 問題・同点決勝の問題の編集。欄の見た目を共有するので`.editor`の中に置く -->
+        <dialog id="q-dialog" class="q-dialog" aria-labelledby="q-dialog-title">
+          <a id="q-dialog-alert" class="live-alert" hidden><span></span><b>進行へ戻る</b></a>
+          <div class="qd-head">
+            <span id="q-dialog-no" class="qno"></span>
+            <h2 id="q-dialog-title"></h2>
+            <button type="button" id="q-dialog-close" class="mini" aria-label="閉じる">×</button>
+          </div>
+          <div id="q-dialog-body" class="qbody"></div>
+          <div class="qd-foot">
+            <button type="button" id="q-dialog-delete" class="mini del">この問題を削除</button>
+            <small>大会への反映は「保存する」で行います</small>
+            <button type="button" id="q-dialog-done" class="btn blue">完了</button>
+          </div>
+        </dialog>
       </div>
     </div>
 

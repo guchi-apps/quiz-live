@@ -6,6 +6,8 @@ import {
   fieldErrors,
   fromConfig,
   newTeam,
+  partOf,
+  pathPart,
   readDraft,
   savedText,
   toInput,
@@ -30,6 +32,24 @@ const memory = () => {
     removeItem: (key: string) => void map.delete(key),
   };
 };
+
+describe("入力ページの画面の分け方", () => {
+  it("URLの`part`で、問題と設定のどちらを出すかを決める", () => {
+    expect(partOf("?event=abc&part=questions")).toBe("questions");
+    expect(partOf("?event=abc&part=settings")).toBe("settings");
+    expect(partOf("?event=abc")).toBe("all");
+    expect(partOf("?event=abc&part=other")).toBe("all");
+  });
+
+  it("誤りの場所から、直す画面が決まる", () => {
+    for (const path of ["questions", "questions[3].choices[2]", "questions[1].cut.value", "tiebreakQuestions[2].answer"]) {
+      expect(pathPart(path), path).toBe("questions");
+    }
+    for (const path of ["title", "mode", "teams[1].name", "teamScoring", "graceSeconds", "tiebreak.upToRank"]) {
+      expect(pathPart(path), path).toBe("settings");
+    }
+  });
+});
 
 describe("入力ページの下書き", () => {
   it("保存済みの設定を欄に直して、同じ内容で保存できる", () => {

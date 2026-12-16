@@ -344,6 +344,21 @@ export function fieldErrors(errors: string[]): FieldError[] {
     );
 }
 
+// ---- 画面の分け方 ----
+
+/** 入力ページに出す範囲。`all`は問題と設定の全部（新しい大会の最初の入力） */
+export type EditorPart = "all" | "questions" | "settings";
+
+/** URLの`?part=`から、出す範囲を決める */
+export function partOf(search: string): EditorPart {
+  const part = new URLSearchParams(search).get("part");
+  return part === "questions" || part === "settings" ? part : "all";
+}
+
+/** `parseConfig`の項目の場所が、問題と設定のどちらの画面にあるか */
+export const pathPart = (path: string): "questions" | "settings" =>
+  /^(questions|tiebreakQuestions)/.test(path) ? "questions" : "settings";
+
 // ---- 下書き ----
 
 export const draftKey = (eventId: string) => `quiz-live:draft:${eventId}`;
