@@ -208,6 +208,8 @@ export function computeStandings(input: ScoringInput): Standings {
 
   const totals = new Map(participants.map(({ id }) => [id, { score: 0, correct: 0, time: 0 }]));
   const answered = new Set<string>();
+  /** 回答時間の記録が無い正解がある人。合計を比べられないので、回答時間では最後に並べる */
+  const untimed = new Set<string>();
   for (const { participantId, question, choice, elapsedMs } of answers) {
     const total = totals.get(participantId);
     if (!total || !revealed.has(question)) continue;
@@ -217,6 +219,7 @@ export function computeStandings(input: ScoringInput): Standings {
       total.score += item.points;
       total.correct += 1;
       total.time += elapsedMs ?? 0;
+      if (elapsedMs === null || elapsedMs === undefined) untimed.add(participantId);
     }
   }
 
@@ -239,7 +242,7 @@ export function computeStandings(input: ScoringInput): Standings {
 
   if (config.mode === "team") {
     // チーム戦では、同点決勝はチームの同点だけを分ける（個人の順位の同点は同じ順位のまま）
-    const { teams, ties, outcomes } = teamStandings(config, participants, totals, answered, tiebreaks);
+    const { teams, ties, outcomes } = teamStandings(config, participants, totals, answered, untimed, tiebreaks);
     // 1チーム1回答では、押した人に点が偏るだけなので個人の順位を出さない
     const individuals = isSharedAnswer(config) ? [] : individualEntries(config, participants, totals, individualGroups, () => null);
     return { individuals, teams, ties, tiebreaks: outcomes };
@@ -250,7 +253,7 @@ export function computeStandings(input: ScoringInput): Standings {
     return value === undefined ? undefined : { value, by: null };
   });
   // 脱落した人どうしの同点は分けない（数値予想の同点決勝と同じ）
-  const groups = splitByTime(config, guessed, (id) => totals.get(id)!.time, (id) => eliminatedIn(id) === null);
+  const groups = splitByTime(config, guessed, (id) => (untimed.has(id) ? Infinity : totals.get(id)!.time), (id) => eliminatedIn(id) === null);
   return {
     individuals: individualEntries(config, participants, totals, groups, eliminatedIn),
     teams: [],
@@ -290,6 +293,7 @@ function teamStandings(
   participants: ScoringInput["participants"],
   totals: Map<string, Totals>,
   answered: Set<string>,
+  untimed: Set<string>,
   tiebreaks: readonly TiebreakRound[],
 ): { teams: TeamStanding[]; ties: RankGroup[]; outcomes: TiebreakOutcome[][] } {
   const shared = isSharedAnswer(config);
@@ -304,7 +308,7 @@ function teamStandings(
       if (shared) {
         const of = (key: keyof Totals) =>
           registered.reduce((total, { id }) => total + totals.get(id)![key], 0);
-        times.set(code, of("time"));
+        times.set(code, registered.some(({ id }) => untimed.has(id)) ? Infinity : of("time"));
         return [code, { code, name, color, score: of("score"), members: registered.length, correct: of("correct") }];
       }
       // 発表済みの問題に1問も回答していない人（登録だけの人・二重登録）は数えない
@@ -313,7 +317,7 @@ function teamStandings(
       const perTeam = (sum: number) =>
         config.teamScoring === "sum" ? sum : members.length > 0 ? sum / members.length : 0;
       const score = perTeam(sumOf("score"));
-      times.set(code, perTeam(sumOf("time")));
+      times.set(code, members.some(({ id }) => untimed.has(id)) ? Infinity : perTeam(sumOf("time")));
       return [code, { code, name, color, score, members: members.length, correct: 0 }];
     }),
   );

@@ -97,6 +97,26 @@ describe("同点を回答時間で分ける（個人戦）", () => {
     }
   });
 
+  it("回答時間の記録が無い正解がある人は、同点の中で最後に並べる", () => {
+    const config = configOf();
+    const times: Record<string, (number | null)[]> = { a: [null, 100], b: [4000, 5000], c: [1000, 2000], d: [null, null] };
+    const standings = computeStandings({
+      config,
+      questions: config.questions,
+      revealed: [1, 2],
+      participants: Object.keys(times).map((id) => ({ id, nickname: id, teamCode: null })),
+      answers: Object.entries(times).flatMap(([participantId, list]) =>
+        list.map((elapsedMs, index) => ({ participantId, question: index + 1, choice: 1, elapsedMs })),
+      ),
+    });
+    expect(ranks(standings)).toEqual([
+      ["c", 1],
+      ["b", 2],
+      ["a", 3],
+      ["d", 3],
+    ]);
+  });
+
   it("足切りで脱落した人どうしの同点は分けない", () => {
     const config = configOf();
     const standings = computeStandings({
@@ -148,6 +168,24 @@ describe("同点を回答時間で分ける（チーム戦）", () => {
     const config = configOf({ mode: "team", teams, teamScoring: "sum" });
     // A: 2点・時間 1000 + 3000。B: 2点・時間 2500 + 1000
     const standings = score({ a1: [1000, -1], a2: [3000, -1], b1: [2500, 1000] }, config);
+    expect(teamRanks(standings)).toEqual([
+      ["b", 1],
+      ["a", 2],
+    ]);
+  });
+
+  it.each(["average", "sum", "shared"])("回答時間の記録が無い正解があるチームは後にする（%s）", (teamScoring) => {
+    const config = configOf({ mode: "team", teams, teamScoring });
+    const standings = computeStandings({
+      config,
+      questions: config.questions,
+      revealed: [1, 2],
+      participants: ["a1", "b1"].map((id) => ({ id, nickname: id, teamCode: id[0]! })),
+      answers: [
+        { participantId: "a1", question: 1, choice: 1, elapsedMs: null },
+        { participantId: "b1", question: 1, choice: 1, elapsedMs: 9000 },
+      ],
+    });
     expect(teamRanks(standings)).toEqual([
       ["b", 1],
       ["a", 2],

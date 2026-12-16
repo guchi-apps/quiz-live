@@ -162,6 +162,18 @@ describe("足切りの進行", () => {
     expect((await command(id, { type: "cut", after: 2, rule: { type: "points", value: 1 } })).status).toBe(409);
   });
 
+  it.each(["idle", "ranking"] as const)("正解を強調する前に%sへ移っても足切りできない", async (type) => {
+    const id = `cut-manual-${type}`;
+    expect((await upload(id, config({ questions, tiebreak: "none", revealHighlight: "manual" }))).status).toBe(200);
+    await stubOf(id).addParticipant({ nickname: "あさ", teamCode: null, recoveryHash: "a" });
+    const cut = { type: "cut", after: 1, rule: { type: "points", value: 0 } } as const;
+    await run(id, { type: "open" }, { type: "close" }, { type: "reveal" }, { type });
+    expect((await state<AdminState>(id, "admin")).cutting).toBeNull();
+    expect((await command(id, cut)).status).toBe(409);
+    await run(id, { type: "resume" }, { type: "highlight" }, { type });
+    expect((await command(id, cut)).status).toBe(200);
+  });
+
   it("発表したセクションの問題は、取り消すまで出し直せない", async () => {
     const id = "cut-undo";
     const { a, b, c } = await start(id);
