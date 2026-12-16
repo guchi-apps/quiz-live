@@ -7,6 +7,7 @@ import type {
   CreateEventResult,
   ExportKind,
   Phase,
+  ScreenState,
   ThemeId,
 } from "../../shared/protocol.js";
 import { THEMES } from "../../shared/protocol.js";
@@ -37,9 +38,10 @@ import {
   isAvailable,
   liveAlert,
   mainAction,
-  nextCheck,
   nextNumber,
+  nextScreen,
   nextTiebreak,
+  pickedNumber,
   remaining,
   screenChoice,
   stepBrowsing,
@@ -107,6 +109,8 @@ let shownRanking = "";
 let shownTie = "";
 /** 問題のカードで他の問題を見ている番号（この画面だけ）。普段の表示は`null` */
 let browsing: number | null = null;
+/** 問題の一覧で「次に出す」に選んだ問題（この画面だけ） */
+let picked: number | null = null;
 /** 足切りの条件の入力（この画面だけ） */
 let cutForm: CutForm | null = null;
 
@@ -194,7 +198,7 @@ async function send(command: AdminCommand) {
 
   // 操作の結果が見えるように、今の問題の表示へ戻す。出題は、新しい問題が届くまで下見のままにする
   // （先に戻すと、送っている間だけ大きなボタンが「次の問題を確認」に戻る）
-  if (command.type !== "open") browsing = null;
+  if (command.type !== "start") browsing = null;
   sending = true;
   render();
   try {
@@ -422,6 +426,8 @@ function renderPager(current: AdminState) {
     browsing === null
       ? current.question || current.tiebreak
         ? "● 今の問題"
+        : current.standby
+          ? "● 問題だけ出しています"
         : home
           ? "● 次に出る問題"
           : "● 全問を出題しました"
@@ -440,7 +446,7 @@ function renderPager(current: AdminState) {
 
   element("peek-bar").hidden = browsing === null;
   element("peek-back").textContent =
-    current.question || current.tiebreak
+    current.question || current.tiebreak || current.standby
       ? "今の問題に戻る"
       : home
         ? "次に出る問題に戻る"
@@ -457,7 +463,7 @@ function renderLive(current: AdminState) {
   // 他の問題を見ている間は、今の問題の回答数などは出さない
   const question = peeked ? null : current.question;
   const tiebreak = peeked ? null : current.tiebreak;
-  const next = nextNumber(current);
+  const next = current.standby?.number ?? picked ?? nextNumber(current);
   const upcoming =
     peeked ?? (!question && !tiebreak && current.configured && next ? current.questions[next - 1]! : null);
   const shown = question
@@ -471,7 +477,9 @@ function renderLive(current: AdminState) {
     ? "下見"
     : current.ended
       ? "削除済み"
-      : `${tiebreak ? "同点決勝・" : ""}${PHASE_LABELS[current.phase]}`;
+      : current.standby
+        ? "問題だけ表示中"
+        : `${tiebreak ? "同点決勝・" : ""}${PHASE_LABELS[current.phase]}`;
   tag.className = peeked ? "tag" : `tag ${current.phase}`;
   // 第何問かは、上の切り替えに出る
   element("number").textContent = tiebreak
@@ -631,17 +639,16 @@ function setCutForm(update: (form: CutForm) => CutForm) {
 
 function renderOps(current: AdminState) {
   const cutting = cuttingAction(current);
-  const action = cutting ?? mainAction(current);
+  const action = cutting ?? mainAction(current, picked);
   const main = element<HTMLButtonElement>("main-action");
   const locked = sending || Date.now() < lockedUntil;
-  const check = cutting ? null : nextCheck(current, browsing);
-  main.querySelector("span")!.textContent = check ? "次の問題を確認" : (action?.label ?? "—");
-  main.querySelector("small")!.textContent = check
-    ? `第${check}問・スクリーンには出ません`
-    : (action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください"));
+  main.querySelector("span")!.textContent = action?.label ?? "—";
+  main.querySelector("small")!.textContent =
+    action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
   main.disabled = locked || !action || !!cutting?.disabled;
-  main.classList.toggle("check", !!check);
-  main.classList.toggle("go", !check && !cutting && !!mainAction(current)?.go);
+  const step = cutting ? null : mainAction(current, picked);
+  main.classList.toggle("ready", !!step?.ready);
+  main.classList.toggle("go", !!step?.go);
   const chosen = screenChoice(current);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
     const type = button.dataset.command as AdminCommand["type"];
@@ -653,23 +660,31 @@ function renderOps(current: AdminState) {
 }
 
 function renderQuestions(current: AdminState) {
-  const canOpen = isAvailable("open", current);
-  const number = current.question?.number;
+  const number = current.question?.number ?? current.standby?.number;
+  const cutAfter = current.lastCut?.to ?? 0;
   // 中身が変わったときだけ作り直す（押している途中のボタンが差し替わらないように）
-  const key = JSON.stringify([current.questions, canOpen, number]);
+  const key = JSON.stringify([current.questions, number, picked, cutAfter, current.standby?.number]);
   if (key === shownList) return;
   shownList = key;
 
   element("questions").replaceChildren(
     ...current.questions.map((question) => {
       const { symbols } = choiceSymbols(question.choices, question.images);
-      const button = node("button", "mini", question.asked ? "出し直し" : "出題");
+      const chosen = question.number === picked;
+      const standing = question.number === current.standby?.number;
+      const button = node(
+        "button",
+        chosen ? "mini on" : "mini",
+        standing ? "表示中" : chosen ? "次に出す ✓" : question.asked ? "出し直す" : "次に出す",
+      );
       button.type = "button";
-      button.disabled = !canOpen;
-      button.addEventListener("click", () => void send({ type: "open", number: question.number }));
+      button.setAttribute("aria-pressed", String(chosen));
+      // 足切りを発表したセクションの問題は、取り消すまで出せない
+      button.disabled = standing || question.number <= cutAfter;
+      button.addEventListener("click", () => pick(chosen ? null : question.number));
       return node(
         "tr",
-        question.number === number ? "current" : "",
+        chosen ? "picked" : question.number === number ? "current" : "",
         node("td", "", String(question.number)),
         node("td", "grow", question.text),
         node("td", "", symbols[question.answer - 1]!),
@@ -680,6 +695,34 @@ function renderQuestions(current: AdminState) {
       );
     }),
   );
+}
+
+/** 一覧から、次に出す問題を選ぶ。出すのは大きなボタンを押してから */
+function pick(number: number | null) {
+  picked = number;
+  browsing = null;
+  // 大きなボタンの中身が替わるので、押そうとしていた操作と取り違えないようにする
+  lockOps();
+  render();
+}
+
+/** 「次の画面」に渡した最後の内容 */
+function renderNext(current: AdminState) {
+  const cutting = cuttingAction(current);
+  const next = cutting ? { note: "脱落の発表" } : nextScreen(current, picked);
+  const note = element("next-note");
+  note.hidden = "screen" in next;
+  note.textContent = "note" in next ? next.note : "";
+  nextState = "screen" in next ? next.screen : null;
+  postNext();
+}
+
+let nextState: ScreenState | null = null;
+
+function postNext() {
+  const frame = element("next-frame").querySelector("iframe");
+  if (!frame?.contentWindow || !nextState) return;
+  frame.contentWindow.postMessage({ type: "quiz-live:next-screen", state: nextState }, location.origin);
 }
 
 function renderTie(current: AdminState) {
@@ -791,6 +834,7 @@ function renderRanking(current: AdminState) {
 
 function render() {
   if (!state) return;
+  picked = pickedNumber(state, picked);
   element("title").textContent = state.configured ? state.title : "（未設定の大会）";
   const { player, screen, admin } = state.connections;
   element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
@@ -803,6 +847,7 @@ function render() {
   renderLive(state);
   renderCut(state);
   renderOps(state);
+  renderNext(state);
   renderQuestions(state);
   renderTie(state);
   renderRanking(state);
@@ -825,19 +870,6 @@ function browse(step: -1 | 1): boolean {
 function lockOps() {
   lockedUntil = Date.now() + 700;
   setTimeout(render, 720);
-}
-
-/** 次の問題を、この画面のカードにだけ出す（サーバーへは何も送らない） */
-function checkNext(number: number) {
-  browsing = number;
-  // 同じボタンが「次の問題を開始」に替わるので、続けて押しても出題しない
-  lockOps();
-  render();
-  const card = element("question-card");
-  // スマホはカードがスクリーンの小窓の下にある。広い画面では、隠れているときだけ送る
-  if (matchMedia("(max-width: 700px)").matches || card.getBoundingClientRect().top < 0) {
-    card.scrollIntoView({ behavior: "smooth" });
-  }
 }
 
 // ---- 画面の切り替え ----
@@ -916,19 +948,25 @@ function rejectKey() {
  * `src`の差し替えは「戻る」の履歴を増やすので、iframeごと入れ替える。
  */
 function showPreview() {
-  const box = element("preview-frame");
-  const url =
-    connection && element<HTMLDetailsElement>("preview").open
-      ? `/screen/?event=${eventId}&preview=1`
-      : null;
-  if ((box.querySelector("iframe")?.getAttribute("src") ?? null) === url) return;
-  box.replaceChildren();
-  if (!url) return;
-  const frame = node("iframe");
-  frame.src = url;
-  frame.title = "スクリーンのプレビュー";
-  frame.tabIndex = -1;
-  box.append(frame);
+  const open = !!connection && element<HTMLDetailsElement>("preview").open;
+  const frames = [
+    ["preview-frame", "1", "スクリーンのプレビュー"],
+    ["next-frame", "next", "次の画面のプレビュー"],
+  ] as const;
+  for (const [id, kind, title] of frames) {
+    const box = element(id);
+    const url = open ? `/screen/?event=${eventId}&preview=${kind}` : null;
+    if ((box.querySelector("iframe")?.getAttribute("src") ?? null) === url) continue;
+    box.replaceChildren();
+    if (!url) continue;
+    const frame = node("iframe");
+    frame.src = url;
+    frame.title = title;
+    frame.tabIndex = -1;
+    // 読み込む前に送った内容は届かないので、読み込めたら送り直す
+    if (kind === "next") frame.addEventListener("load", postNext);
+    box.append(frame);
+  }
 }
 
 function showLogin(message = "") {
@@ -970,6 +1008,8 @@ function open(id: string) {
   shownRanking = "";
   shownTie = "";
   browsing = null;
+  picked = null;
+  nextState = null;
   cutForm = null;
   players.reset();
   // 参加者の画面のまま別の大会を開いたときも、`showView`が読み直すようにする
@@ -1059,7 +1099,9 @@ function open(id: string) {
           // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state) ||
           // 「脱落を発表」の後も、同じボタンが次の操作に替わる
-          previous.lastCut?.section !== state.lastCut?.section)
+          previous.lastCut?.section !== state.lastCut?.section ||
+          // 問題だけを出した後は、同じボタンが「スタート」に替わる（`phase`も`round`も変わらない）
+          previous.standby?.number !== state.standby?.number)
       ) {
         lockOps();
       }
@@ -1307,11 +1349,8 @@ element("main-action").addEventListener("click", () => {
     if (!cutting.disabled) void send(cutting.command);
     return;
   }
-  const action = state && mainAction(state);
-  if (!state || !action) return;
-  const check = nextCheck(state, browsing);
-  if (check) checkNext(check);
-  else void send(action.command);
+  const action = state && mainAction(state, picked);
+  if (action) void send(action.command);
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-command]")) {
   button.addEventListener("click", () => {

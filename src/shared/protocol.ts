@@ -53,6 +53,20 @@ export interface QuestionView {
   graceRemainingMs: number;
 }
 
+/**
+ * 問題文と回答時間だけを先に出している問題。選択肢と画像のIDも載せるのは、画面が出さずに読み込んでおくため
+ * （開始した瞬間の配信を軽くする）。正解と解説は含まない
+ */
+export interface StandbyView {
+  number: number;
+  total: number;
+  text: string;
+  choices: string[];
+  images?: (string | null)[];
+  points: number;
+  seconds: number;
+}
+
 export interface RevealView {
   answer: number;
   note: string | null;
@@ -241,6 +255,11 @@ interface BaseState {
    * 古いサーバーからは届かない
    */
   cut?: CutView | null;
+  /**
+   * 問題だけを先に出している間だけ（`phase`は`idle`のまま。操作説明と同じ作り）。
+   * 古いサーバーからは届かない
+   */
+  standby?: StandbyView | null;
 }
 
 export interface PlayerSelf {
@@ -496,6 +515,10 @@ export interface ConfigResponse {
 export type AdminCommand =
   /** `number`を省くと次の問題 */
   | { type: "open"; number?: number }
+  /** 問題文と回答時間だけを出す（選択肢は出さず、回答も受け付けない）。`number`を省くと次の問題 */
+  | { type: "ready"; number?: number }
+  /** 問題だけを出している問題の、選択肢を出して出題する。`number`が今出している問題と違えば断る */
+  | { type: "start"; number: number }
   /** 同点決勝を出す。`number`を省くと次の数値予想問題。締め切り・正解発表は通常と同じ操作 */
   | { type: "openTiebreak"; number?: number }
   | { type: "close" }

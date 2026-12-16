@@ -43,6 +43,7 @@ import {
   type RegisterInput,
 } from "./participants";
 import { cutCounts } from "../shared/cut";
+import { nextQuestionNumber } from "../shared/next";
 import {
   computeStandings,
   EMPTY_STANDINGS,
@@ -779,23 +780,45 @@ export class QuizEvent extends DurableObject<Env> {
 
   private async apply(command: AdminCommand): Promise<ApiResult> {
     const config = this.config();
-    // 操作説明と足切りの結果の印は、どの操作でも外す（映す操作だけが付け直す）
-    const { intro: _intro, cutShown: _cutShown, ...progress } = this.progress();
+    // 操作説明・足切りの結果・問題だけの表示の印は、どの操作でも外す（映す操作だけが付け直す）
+    const { intro: _intro, cutShown: _cutShown, ready, ...progress } = this.progress();
     const { sql } = this.ctx.storage;
 
     switch (command.type) {
-      case "open": {
+      case "open":
+      case "ready":
+      case "start": {
         if (!config) return fail("大会の設定が読み込まれていません");
+        if (command.type === "start") {
+          // 返事が届かず押し直したときは、始まっていればそのままにする
+          if (progress.phase === "question" && progress.number === command.number) return { ok: true };
+          // 別の司会が問題を替えた後に遅れて届いた操作で、違う問題を始めない
+          if (ready !== command.number) return fail("この問題はいま出していません。画面の状態を確かめてください");
+        }
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
 
-        const number = command.number ?? Math.max(0, ...progress.asked) + 1;
-        const question = config.questions[number - 1];
-        if (!question) {
+        const cutAfter = progress.cuts?.at(-1)?.after ?? 0;
+        const number = command.number ?? nextQuestionNumber(config.questions.length, progress.asked, cutAfter);
+        const question = number === null ? undefined : config.questions[number - 1];
+        if (number === null || !question) {
           return fail(command.number === undefined ? "次の問題はありません" : "その番号の問題はありません");
         }
         // 出し直すとセクションの得点が変わり、発表した脱落と合わなくなる
-        if ((progress.cuts ?? []).some((cut) => cut.after >= number)) {
+        if (cutAfter >= number) {
           return fail("足切りを発表したセクションの問題です。先に「脱落を取り消す」を押してください");
+        }
+
+        if (command.type === "ready") {
+          // 回答は消さない（出し直しでも、始めるまでは取りやめられる）
+          this.saveProgress({
+            ...progress,
+            phase: "idle",
+            number: null,
+            tiebreak: null,
+            paused: pausedOf(progress),
+            ready: number,
+          });
+          return { ok: true };
         }
 
         // 出し直しは、その問題の回答を消してやり直す
