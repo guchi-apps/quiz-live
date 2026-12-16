@@ -190,6 +190,12 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   return only("idle");
 }
 
+/**
+ * 正解発表を観戦として出すか。脱落した人でも、回答が残っている問題（脱落したセクションの問題へ
+ * 司会が戻したとき）は自分の正誤を出す。脱落した後の問題には回答できない
+ */
+export const watchingReveal = (me: PlayerState["me"]): boolean => me?.eliminated === true && me.answer === null;
+
 export type Verdict = "correct" | "wrong" | "unanswered";
 
 export function verdict(answer: number, choice: number | null): Verdict {

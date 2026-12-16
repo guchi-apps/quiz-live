@@ -13,13 +13,14 @@ import type { Team } from "../../shared/config.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
-import { formatSeconds } from "../common/seconds.js";
+import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
 import { textColorOn } from "../common/color.js";
 import {
   answerView,
   guessView,
   screenOf,
   verdict,
+  watchingReveal,
   type AnswerView,
   type Receipt,
   type ScreenInput,
@@ -193,7 +194,7 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
   const label = (index: number) => (marksOnly ? "" : question.choices[index]!);
 
   const heading = element("verdict");
-  const watching = state.me?.eliminated === true;
+  const watching = watchingReveal(state.me);
   heading.className = watching ? "unanswered" : result;
   heading.textContent = watching ? "👀 観戦中" : VERDICTS[result];
   // 回答時間は設定でオンの大会だけ。未回答・1チーム1回答・古いサーバーでは出さない
@@ -306,7 +307,8 @@ function renderRanking(state: PlayerState) {
   const time = state.showAnswerTime ? standing?.time : undefined;
   const standingTime = element("standing-time");
   standingTime.hidden = time === undefined;
-  standingTime.textContent = time === undefined ? "" : `正解した問題の回答時間 合計 ${formatSeconds(time)}`;
+  standingTime.textContent =
+    time === undefined ? "" : `正解した問題の回答時間 合計 ${formatTotalSeconds(time, standing!.correct)}`;
   element("team-standing").hidden = !team;
   if (team) {
     element("team-name").textContent = `${team.name}の順位`;
