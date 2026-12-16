@@ -233,6 +233,7 @@
             <input type="search" id="players-search" placeholder="名前・チームで絞り込む" aria-label="名前・チームで絞り込む" autocomplete="off" />
             <select id="players-sort" aria-label="並び順">
               <option value="rank">順位順</option>
+              <option value="time">順位（同点は回答時間の短い順）</option>
               <option value="answered">回答率の低い順</option>
               <option value="joined">登録順</option>
             </select>
@@ -242,7 +243,7 @@
           <button type="button" id="players-retry" class="btn" hidden>もう一度読み込む</button>
           <div id="players-table" hidden>
             <div class="player-row player-head" aria-hidden="true">
-              <span class="p-rank">順位</span><span class="p-name">ニックネーム</span><span class="p-team">チーム</span><span class="p-score">得点</span><span class="p-correct">正解率</span><span class="p-answered">回答率</span><span class="p-marks">問題ごと</span>
+              <span class="p-rank">順位</span><span class="p-name">ニックネーム</span><span class="p-team">チーム</span><span class="p-score">得点</span><span class="p-correct">正解率</span><span class="p-answered">回答率</span><span class="p-time">回答時間</span><span class="p-marks">問題ごと</span>
             </div>
             <ul id="players-list" class="players-list"></ul>
           </div>

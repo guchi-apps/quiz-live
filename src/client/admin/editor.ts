@@ -1347,6 +1347,7 @@ function summaryChips(): string[] {
       ? "正解は司会の操作で強調"
       : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
     `ランキング ${draft.rankingSize.trim() || "10"}人`,
+    ...(draft.showAnswerTime ? ["回答時間を表示"] : []),
     rank === "0" ? "同点決勝 行わない" : `同点決勝 ${rank || "3"}位まで`,
   ];
 }
@@ -1407,6 +1408,15 @@ function progressSection() {
     group(
       "ランキング・同点決勝",
       unitField("rankingSize", "rankingSize", "ランキングの表示人数", number("rankingSize", "10"), "人", "rankingSize"),
+      switchField(
+        "showAnswerTime",
+        "回答時間を表示",
+        draft.showAnswerTime === true,
+        (value) => (draft.showAnswerTime = value),
+        draft.showAnswerTime
+          ? "スクリーンのランキングと参加者のスマホに、回答にかかった秒数を出します。順位の決め方は変わりません。"
+          : "回答時間は司会用画面の「参加者」とCSVにだけ出します。オンにすると、スクリーンのランキングと参加者のスマホにも出します。",
+      ),
       helpedSegment<"numeric" | "none">(
         "tiebreak",
         "tiebreak",

@@ -3,6 +3,7 @@
  *
  * - 選択肢の番号は1始まり。`counts`は`counts[0]`が選択肢1の回答数
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
+ * - 回答時間は、サーバーの出題時刻から押した瞬間までのミリ秒（`docs/spec.md`の「回答時間」）
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
 import type { CutRule, CutSetting } from "./cut.js";
@@ -120,6 +121,8 @@ export interface RankingEntry {
   score: number;
   /** 正解した問題数 */
   correct: number;
+  /** 正解した問題の回答時間の合計（ミリ秒）。順位には使わない。古いサーバーからは届かない */
+  time?: number;
   /** 足切りで脱落した人。勝ち残っている人には付かない */
   eliminated?: true;
 }
@@ -202,6 +205,8 @@ interface BaseState {
   participantCount: number;
   /** 1チーム1回答の大会。回答・正解発表の内訳・順位はチーム単位で数える */
   sharedAnswer: boolean;
+  /** スクリーンのランキングと参加者の画面に回答時間を出す（設定の`showAnswerTime`）。古いサーバーからは届かない */
+  showAnswerTime?: boolean;
   /** 回答できる数。回答数の分母に使う（参加者数。1チーム1回答では参加者のいるチームの数） */
   answerTargets: number;
   question: QuestionView | null;
@@ -228,6 +233,8 @@ export interface PlayerSelf {
   team: TeamInfo | null;
   /** 今の問題に記録されている回答（1チーム1回答ではチームの回答） */
   answer: number | null;
+  /** 今の問題の自分の回答時間（ミリ秒）。1チーム1回答・未回答・古いサーバーでは`null`か無し */
+  answerTime?: number | null;
   /** 1チーム1回答の大会で、チームの回答と押した人。まだ無ければ`null` */
   teamAnswer: { choice: number; nickname: string; mine: boolean } | null;
   /**
@@ -239,7 +246,7 @@ export interface PlayerSelf {
    * 自分の順位。`reveal`・`ranking`で、集計に含まれていれば入る（`reveal`で司会の操作を待つ間は`null`）。
    * 1チーム1回答ではチームの順位（`total`はチームの数）
    */
-  standing: { rank: number; total: number; score: number; correct: number } | null;
+  standing: { rank: number; total: number; score: number; correct: number; time?: number } | null;
   /** 足切りで脱落していて、観戦だけができる */
   eliminated?: boolean;
   /** 足切りの結果を映している間の、自分のセクションの得点。発表より後に登録した人は`null` */
@@ -346,6 +353,21 @@ export interface AnswerResult {
   value?: number | null;
 }
 
+/**
+ * 回答時間の計測に、回答へ添えて送る値（通常の問題だけ）。サーバーは
+ * 受け付けた時刻 − 出題した時刻 − `heldMs` − `rttMs`÷2 を回答時間として記録する。
+ * 付いていなければ、受け付けた時刻までを回答時間にする
+ */
+export interface AnswerTiming {
+  /** 押してから、この送信までの時間（切断中の待ちと送り直しを含む） */
+  heldMs?: number;
+  /** 直近に測った往復時間（`ping`から`pong`まで）。上りの遅れの見積もりに半分を使う */
+  rttMs?: number;
+}
+
+/** 回答時間の見積もりに使う往復時間の上限。大きすぎる値で回答時間を縮めさせない */
+export const MAX_RTT_MS = 3000;
+
 export type AnswerInput = {
   /** 端末で作る一意のID。届くまで同じIDで送り直す */
   answerId: string;
@@ -367,7 +389,7 @@ export const GUESS_LIMIT = 1_000_000_000;
 export type ClientMessage =
   | { type: "hello"; participantId: string | null }
   | { type: "auth"; key: string }
-  | ({ type: "answer" } & AnswerInput);
+  | ({ type: "answer" } & AnswerInput & AnswerTiming);
 
 export type ServerMessage =
   | { type: "state"; state: EventState }
@@ -521,6 +543,10 @@ export interface PlayerResult {
   score: number;
   /** `questions`と同じ並びの回答。未回答は`null` */
   choices: (number | null)[];
+  /** `questions`と同じ並びの回答時間（ミリ秒）。未回答・記録の無い回答は`null`。古いサーバーからは届かない */
+  times?: (number | null)[];
+  /** 正解した問題の回答時間の合計（ミリ秒） */
+  time?: number;
 }
 
 /** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */

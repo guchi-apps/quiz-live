@@ -8,6 +8,7 @@ import type { ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture } from "../common/picture.js";
+import { formatSeconds } from "../common/seconds.js";
 import {
   cutCondition,
   formatScore,
@@ -531,6 +532,8 @@ export function createScreen(
         view.teams && entry.teamName ? h("span", "of", entry.teamName) : null,
         entry.eliminated ? h("span", "of", "脱落") : null,
         h("span", "score", `${formatScore(entry.score)}点`),
+        // 正解した問題の回答時間の合計。並び順は点数のまま（設定でオンの大会だけ）
+        state.showAnswerTime && entry.time !== undefined ? h("span", "time", formatSeconds(entry.time)) : null,
       ),
     );
     const teams = view.teams?.map((team) => {

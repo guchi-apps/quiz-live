@@ -114,8 +114,10 @@ describe("チームの同点決勝", () => {
         headers: { Authorization: `Bearer ${ADMIN_KEY}` },
       })
     ).text();
-    expect(csv).toContain("あか1,赤組,う,,350\r\n");
-    expect(csv).toContain("あか2,赤組,う,,\r\n");
+    // 回答時間は実行時間で変わるので、置き換えてから確かめる
+    const rows = csv.replace(/\d+\.\d\d/g, "T");
+    expect(rows).toContain("あか1,赤組,う,,T,,350\r\n");
+    expect(rows).toContain("あか2,赤組,う,,T,,\r\n");
   });
 
   it("変更可なら同じチームの誰でも上書きでき、上書きされた人の送り直しにはチームの予想を返す", async () => {

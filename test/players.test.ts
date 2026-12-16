@@ -67,8 +67,8 @@ describe("参加者の一覧のAPI", () => {
     const result = await players("pl-before");
     expect(result.questions).toEqual([]);
     expect(result.players).toEqual([
-      { no: 1, nickname: "たろう", teamName: null, rank: null, score: 0, choices: [] },
-      { no: 2, nickname: "たろう", teamName: null, rank: null, score: 0, choices: [] },
+      { no: 1, nickname: "たろう", teamName: null, rank: null, score: 0, choices: [], times: [], time: 0 },
+      { no: 2, nickname: "たろう", teamName: null, rank: null, score: 0, choices: [], times: [], time: 0 },
     ]);
     expect(JSON.stringify(result)).not.toContain(first);
   });

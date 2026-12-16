@@ -65,8 +65,10 @@ describe("結果の書き出し", () => {
     expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(new TextDecoder().decode(bytes)).toBe(
-      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,数値予想問題1（正解: 333）\r\nたろう,,う,,\r\n",
+    // 回答時間はテストの実行時間で変わるので、形だけを確かめる
+    expect(new TextDecoder().decode(bytes).replace(/\d+\.\d\d/g, "T")).toBe(
+      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,第1問 回答時間（秒）,第2問 回答時間（秒）,数値予想問題1（正解: 333）\r\n" +
+        "たろう,,う,,T,,\r\n",
     );
     expect((await admin("/api/events/adm-csv/export?kind=x")).status).toBe(400);
   });
@@ -90,13 +92,14 @@ describe("結果の書き出し", () => {
           teamName: null,
           score: 1,
           correct: 1,
+          time: 1234,
         })),
       },
     });
     expect(csv.split("\r\n").slice(1, 4)).toEqual([
-      `1,"'=HYPERLINK(""x"")",,1,1`,
-      '2,"a,b",,1,1',
-      "3,-5,,1,1",
+      `1,"'=HYPERLINK(""x"")",,1,1,1.23`,
+      '2,"a,b",,1,1,1.23',
+      "3,-5,,1,1,1.23",
     ]);
   });
 
