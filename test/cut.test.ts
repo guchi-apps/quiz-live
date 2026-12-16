@@ -10,6 +10,7 @@ import { draftOf, toInput } from "../src/client/admin/editor-model";
 import { questionsFromCsv, questionsToCsv } from "../src/client/admin/questions-csv";
 import { answerView, screenOf } from "../src/client/player/model";
 import { cutCondition } from "../src/client/screen/logic";
+import { computeStandings } from "../src/server/scoring";
 import { parseConfig } from "../src/shared/config";
 import { cutCounts, passingScore } from "../src/shared/cut";
 import type { AdminState, PlayerState, ScreenState } from "../src/shared/protocol";
@@ -192,6 +193,32 @@ describe("足切りの進行", () => {
     await run(id, { type: "open" }, { type: "close" }, { type: "reveal" });
     expect((await state<AdminState>(id, "admin")).cutting).toBeNull();
     expect((await command(id, { type: "cut", after: 1, rule: { type: "points", value: 0 } })).status).toBe(409);
+  });
+});
+
+describe("足切りと同点決勝", () => {
+  const parsed = parseConfig(config());
+  if (!parsed.ok) throw new Error(parsed.errors.join());
+  const standings = (scores: Record<string, number>, minScore: number) =>
+    computeStandings({
+      config: parsed.config,
+      questions: parsed.config.questions,
+      revealed: [1],
+      participants: Object.keys(scores).map((id) => ({ id, nickname: id, teamCode: null })),
+      // 全員が正解して、総得点は同じ
+      answers: Object.keys(scores).map((participantId) => ({ participantId, question: 1, choice: 3 })),
+      cuts: [{ after: 1, rule: { type: "points", value: minScore }, minScore, scores }],
+    });
+
+  it("脱落した人どうしの同点は、同点決勝の対象にしない", () => {
+    const result = standings({ a: 1, b: 0, c: 0 }, 1);
+    expect(result.individuals.map(({ rank }) => rank)).toEqual([1, 2, 2]);
+    expect(result.ties).toEqual([]);
+  });
+
+  it("勝ち残った人の同点は対象のままで、脱落した人は同じ組に入らない", () => {
+    const result = standings({ a: 1, b: 1, c: 0 }, 1);
+    expect(result.ties).toEqual([{ rank: 1, ids: ["a", "b"] }]);
   });
 });
 

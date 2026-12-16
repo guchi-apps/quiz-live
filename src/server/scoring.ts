@@ -229,7 +229,8 @@ export function computeStandings(input: ScoringInput): Standings {
   return {
     individuals: individualEntries(config, participants, totals, groups, eliminatedIn),
     teams: [],
-    ties: tiesOf(config, groups),
+    // 足切りで脱落した人は観戦だけなので、同点決勝の対象にしない（同じ順位のまま）
+    ties: tiesOf(config, groups, (id) => eliminatedIn(id) === null),
     tiebreaks: outcomes,
   };
 }
