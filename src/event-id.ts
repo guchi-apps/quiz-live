@@ -7,15 +7,18 @@ export function isValidEventId(value: string): boolean {
 const ID_CHARACTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 const ID_LENGTH = 6;
 
-/** 新しく作る大会のID。使用済みかどうかは呼び出し側で確かめる。 */
-export function newEventId(): string {
+/** 見間違えやすい文字を除いた、`length`文字のランダムな文字列 */
+export function randomCode(length: number): string {
   // 文字ごとの出やすさが偏らないように、割り切れない端の値は捨てる
   const limit = 256 - (256 % ID_CHARACTERS.length);
-  let id = "";
-  while (id.length < ID_LENGTH) {
-    for (const byte of crypto.getRandomValues(new Uint8Array(ID_LENGTH))) {
-      if (byte < limit && id.length < ID_LENGTH) id += ID_CHARACTERS[byte % ID_CHARACTERS.length];
+  let code = "";
+  while (code.length < length) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(length))) {
+      if (byte < limit && code.length < length) code += ID_CHARACTERS[byte % ID_CHARACTERS.length];
     }
   }
-  return id;
+  return code;
 }
+
+/** 新しく作る大会のID。使用済みかどうかは呼び出し側で確かめる。 */
+export const newEventId = () => randomCode(ID_LENGTH);

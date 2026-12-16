@@ -37,9 +37,7 @@
         <div class="sec">
           <h2><span class="ic ic-teams" aria-hidden="true">＋</span>新しい大会を作る</h2>
           <button type="button" id="create" class="btn blue">新しい大会を作る</button>
-          <p class="hint">配られた「大会を作るためのキー」を上のアクセスキーに入れて押します。大会IDは自動で決まり、続けてその大会のアクセスキーを決めます。</p>
         </div>
-        <button type="button" id="forget" class="btn" hidden>保存したキーを消す</button>
         <p class="hint"><a href="/about/">このアプリの使い方</a></p>
       </form>
     </section>
@@ -329,18 +327,19 @@
       </form>
     </dialog>
 
-    <dialog id="create-dialog">
+    <dialog id="created-dialog" class="created">
       <form method="dialog">
-        <h2>この大会のアクセスキーを決める</h2>
-        <p>この大会の司会画面を開くときに入力します。司会を手伝う人にも伝えます。参加者には教えないでください。</p>
-        <label>
-          アクセスキー（半角4〜64文字）
-          <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
-        </label>
-        <div class="pair">
-          <button type="button" id="create-cancel" class="btn">やめる</button>
-          <button type="submit" value="ok" class="btn blue">大会を作る</button>
-        </div>
+        <h2>大会を作りました</h2>
+        <p class="created-warn">この<b>大会IDとアクセスキー</b>を保存しておいてください。アクセスキーは<b>この画面を閉じると二度と表示できません</b>。</p>
+        <dl class="created-list">
+          <div><dt>大会ID</dt><dd id="created-id" class="code"></dd><button type="button" class="mini" data-copy="created-id">コピー</button></div>
+          <div><dt>アクセスキー</dt><dd id="created-key" class="code"></dd><button type="button" class="mini" data-copy="created-key">コピー</button></div>
+          <div><dt>司会用画面のURL<span class="wide-only">（アクセスキーを入れて開きます）</span></dt><dd id="created-admin-url" class="url"></dd><button type="button" class="mini" data-copy="created-admin-url">コピー</button></div>
+          <div><dt>参加者用のURL<span class="wide-only">（参加者に配ります）</span></dt><dd id="created-join-url" class="url"></dd><button type="button" class="mini" data-copy="created-join-url">コピー</button></div>
+        </dl>
+        <button type="button" id="created-copy-all" class="btn">4つをまとめてコピー</button>
+        <label class="created-check"><input type="checkbox" id="created-saved" />大会IDとアクセスキーを保存しました</label>
+        <button type="submit" value="ok" id="created-open" class="btn blue" disabled>司会用画面へ進む</button>
       </form>
     </dialog>
 

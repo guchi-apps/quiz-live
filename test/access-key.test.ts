@@ -46,16 +46,12 @@ describe("アクセスキー", () => {
     expect((await open("ak-use", ADMIN_KEY)).status).toBe(200);
   });
 
-  it("別の大会には使えず、作成と変更もできない", async () => {
+  it("別の大会には使えず、キーの変更もできない", async () => {
     await create("ak-own");
     await create("ak-other");
     await setKey("ak-own", KEY);
     expect((await open("ak-other", KEY)).status).toBe(401);
     expect((await setKey("ak-own", "another-key", KEY)).status).toBe(401);
-    expect(
-      (await request("/api/events", { method: "POST", headers: { Authorization: `Bearer ${KEY}` } }))
-        .status,
-    ).toBe(401);
   });
 
   it("短いキーと半角でないキーは断る。無い大会には決められない", async () => {
@@ -156,11 +152,6 @@ describe("アクセスキー", () => {
     for (const id of ["b", "c", "d", "e", "f"]) store.remember(id);
     // 一覧から外れた大会のキーは残さない
     expect(store.keyFor("a")).toBe("owner");
-
-    store.saveKeyFor("f", KEY);
-    store.forgetKeys();
-    expect(store.keyFor("f")).toBeNull();
-    expect(store.hasSavedKey()).toBe(false);
   });
 
   it("最後に開いた大会は、キーが残っている間だけ戻り先になる", () => {
@@ -180,11 +171,11 @@ describe("アクセスキー", () => {
     store.rejectKeyFor("a");
     expect(store.lastOpened()).toBeNull();
 
-    // 管理キーで開ける大会は戻れる。保存したキーを消すと戻らない
+    // 管理キーで開ける大会は戻れる。管理キーが通らなくなると戻らない
     store.saveKey("admin");
     store.setLastOpened("b");
     expect(store.lastOpened()).toBe("b");
-    store.forgetKeys();
+    store.rejectKeyFor("b");
     expect(store.lastOpened()).toBeNull();
   });
 });

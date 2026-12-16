@@ -4,7 +4,6 @@ import type {
   AdminCommand,
   AdminState,
   ApiResult,
-  CreateEventRequest,
   CreateEventResult,
   ExportKind,
   Phase,
@@ -48,6 +47,7 @@ import {
   type AdminView,
   type Confirmation,
 } from "./model.js";
+import { joinUrl } from "../screen/logic.js";
 import { writeDraft } from "./editor-model.js";
 import { setupMenu } from "./nav.js";
 import { setupPlayers } from "./players.js";
@@ -929,7 +929,8 @@ function showLogin(message = "") {
   element("app-view").hidden = true;
   element("login-view").hidden = false;
   element("login-error").textContent = message;
-  for (const id of ["dialog", "key-dialog", "create-dialog"]) {
+  // 作った直後の小窓は、アクセスキーを一度しか出せないので閉じない
+  for (const id of ["dialog", "key-dialog"]) {
     const dialog = element<HTMLDialogElement>(id);
     if (dialog.open) dialog.close();
   }
@@ -938,7 +939,6 @@ function showLogin(message = "") {
   const input = form.elements.namedItem("event") as HTMLInputElement;
   // URLやこの画面で大会が決まっているときだけ入れる
   input.value = eventId;
-  element("forget").hidden = !store.hasSavedKey();
   element("recent").replaceChildren(
     ...store.recent().map((id) => {
       const button = node("button", "chip", id);
@@ -1105,63 +1105,96 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
-// 大会を作る。入力したキー（作成用のキーか管理キー）が無ければ、保存した管理キーで作る。
-// 作った人が後から決められなくならないように、その大会のアクセスキーは作成と同時に決める
-let createKey = "";
-const createDialog = element<HTMLDialogElement>("create-dialog");
-
-element<HTMLButtonElement>("create").addEventListener("click", () => {
-  const error = element("login-error");
-  createKey = field("access").trim() || (store.key() ?? "");
-  error.textContent = createKey ? "" : "大会を作るためのキーをアクセスキーに入れてください";
-  if (!createKey) return;
-  createDialog.querySelector("form")!.reset();
-  createDialog.returnValue = "";
-  createDialog.showModal();
-});
-element("create-cancel").addEventListener("click", () => createDialog.close());
-createDialog.addEventListener("close", () => {
-  if (createDialog.returnValue !== "ok") return;
-  const accessKey = String(new FormData(createDialog.querySelector("form")!).get("accessKey"));
-  void createEvent(createKey, accessKey);
-});
-
-async function createEvent(key: string, accessKey: string): Promise<void> {
+// 大会を作る。キーは要らず、大会IDとアクセスキーはサーバーが決める。
+// 保存した管理キーがあれば送る（作成の回数の制限を受けない）
+async function createEvent(): Promise<void> {
   const button = element<HTMLButtonElement>("create");
   const error = element("login-error");
+  error.textContent = "";
   // 二度押しで大会が2つできないようにする
   button.disabled = true;
   try {
+    const adminKey = store.key();
     const response = await fetch("/api/events", {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ accessKey } satisfies CreateEventRequest),
+      headers: adminKey ? { Authorization: `Bearer ${adminKey}` } : {},
     });
     const result = (await response.json()) as CreateEventResult;
     if (!result.ok) {
-      // 保存した管理キーが通らなくなったら消す。入力したキーは打ち間違いのことがあるので残す
-      if (response.status === 401 && key === store.key()) store.clearKey();
       error.textContent = result.error;
       return;
     }
-    if (result.admin) store.saveKey(key);
-    // 作成用のキーで作った大会は、決めたアクセスキーで開く（管理キーなら管理キーで開く）
-    else store.saveKeyFor(result.eventId, accessKey);
-    // 一覧に出ないIDを失わないように、開く前に覚える
+    // 小窓の間に再読み込みしても大会に入れるように、見せる前に覚える。
+    // 管理キーで作れたら管理キーで開く（管理キーだけの機能を使えるように）
+    store.saveKeyFor(result.eventId, result.admin && adminKey ? adminKey : result.accessKey);
     store.remember(result.eventId);
-    loginForm.reset();
-    resetView();
-    open(result.eventId);
+    store.setLastOpened(result.eventId);
+    showCreated(result.eventId, result.accessKey);
   } catch {
-    error.textContent = "作成できませんでした。通信とキーを確かめてください";
+    error.textContent = "作成できませんでした。通信を確かめてください";
   } finally {
     button.disabled = false;
   }
 }
 
-element("forget").addEventListener("click", () => {
-  store.forgetKeys();
-  showLogin();
+element<HTMLButtonElement>("create").addEventListener("click", () => void createEvent());
+
+// ---- 作った直後の小窓 ----
+
+const createdDialog = element<HTMLDialogElement>("created-dialog");
+const createdSaved = element<HTMLInputElement>("created-saved");
+let createdId = "";
+
+function showCreated(id: string, accessKey: string) {
+  createdId = id;
+  element("created-id").textContent = id;
+  element("created-key").textContent = accessKey;
+  element("created-admin-url").textContent = adminPageUrl(location.origin, id);
+  element("created-join-url").textContent = joinUrl(location.origin, id, null);
+  createdSaved.checked = false;
+  element<HTMLButtonElement>("created-open").disabled = true;
+  createdDialog.returnValue = "";
+  createdDialog.showModal();
+}
+
+/** コピーできなければ、`target`を選択した状態にして手でコピーしてもらう */
+async function copyText(button: HTMLElement, text: string, target: Element, label: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "コピー済み ✓";
+    setTimeout(() => (button.textContent = label), 3000);
+  } catch {
+    getSelection()?.selectAllChildren(target);
+    toast("コピーできませんでした。選択された部分を手でコピーしてください", true);
+  }
+}
+
+for (const button of createdDialog.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+  button.addEventListener("click", () => {
+    const target = element(button.dataset.copy!);
+    void copyText(button, target.textContent!, target, "コピー");
+  });
+}
+element("created-copy-all").addEventListener("click", (event) => {
+  const list = createdDialog.querySelector(".created-list")!;
+  const text = [...list.querySelectorAll("div")]
+    .map((row) => `${row.querySelector("dt")!.firstChild!.textContent}: ${row.querySelector("dd")!.textContent}`)
+    .join("\n");
+  void copyText(event.currentTarget as HTMLElement, text, list, "4つをまとめてコピー");
+});
+createdSaved.addEventListener("change", () => {
+  element<HTMLButtonElement>("created-open").disabled = !createdSaved.checked;
+});
+// Escでは閉じない。閉じられても、「司会用画面へ進む」以外なら出し直す
+createdDialog.addEventListener("cancel", (event) => event.preventDefault());
+createdDialog.addEventListener("close", () => {
+  if (createdDialog.returnValue !== "ok") {
+    createdDialog.showModal();
+    return;
+  }
+  loginForm.reset();
+  resetView();
+  open(createdId);
 });
 
 // ---- アクセスキー ----
