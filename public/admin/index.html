@@ -124,6 +124,45 @@
         </div>
         </section>
 
+        <section class="sec cut" id="cut" aria-labelledby="cut-title" hidden>
+          <h2><span class="ic ic-tiebreaks" aria-hidden="true">✂</span><span id="cut-title"></span></h2>
+          <div class="card">
+            <div id="cut-closed" hidden>
+              <button type="button" id="cut-open" class="btn">✂ ここで区切って足切り</button>
+            </div>
+            <div id="cut-form" hidden>
+              <div class="seg cut-tabs" role="group" aria-label="決め方">
+                <button type="button" data-cut-type="points" aria-pressed="false">点数で決める</button>
+                <button type="button" data-cut-type="percent" aria-pressed="false">割合で決める</button>
+              </div>
+              <div class="cut-pick">
+                <button type="button" id="cut-minus" class="cut-step" aria-label="条件を下げる">−</button>
+                <p id="cut-rule" role="status"><span></span><b></b><span></span></p>
+                <button type="button" id="cut-plus" class="cut-step" aria-label="条件を上げる">＋</button>
+              </div>
+              <ul id="cut-dist" class="cut-dist"></ul>
+              <div class="cut-counts">
+                <div class="stat"><small>いま</small><strong id="cut-now"></strong></div>
+                <div class="stat in"><small>勝ち残り</small><strong id="cut-in"></strong></div>
+                <div class="stat out"><small>脱落</small><strong id="cut-out"></strong></div>
+              </div>
+              <p id="cut-note" class="hint"></p>
+              <button type="button" id="cut-skip" class="btn">足切りせずに進む</button>
+            </div>
+            <div id="cut-done" hidden>
+              <dl class="cut-summary">
+                <div><dt>通過の条件</dt><dd id="cut-done-rule"></dd></div>
+                <div><dt>勝ち残り</dt><dd id="cut-done-in"></dd></div>
+                <div><dt>脱落</dt><dd id="cut-done-out"></dd></div>
+              </dl>
+              <div class="cut-actions">
+                <button type="button" id="cut-show" class="btn">スクリーンに結果を出す</button>
+                <button type="button" id="cut-undo" class="btn cut-undo">脱落を取り消す</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="card tie" id="tie" aria-labelledby="tie-title" hidden>
           <p id="tie-title" class="tie-title"></p>
           <ul id="tie-groups" class="tie-groups"></ul>

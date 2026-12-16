@@ -7,7 +7,11 @@ import type { AiQuestion } from "../../shared/protocol.js";
 // 入力欄の値は、打ちかけ（空欄や「-」）も残せるように文字列で持つ。
 // 型にない項目は元の設定のまま引き継ぐので、組み立て直すときは必ず展開（...）する。
 
-export type DraftQuestion = Omit<Question, "points" | "seconds" | "note"> & {
+/** 問題の後のセクションの区切り。`value`は`live`では使わないが、切り替えて戻れるように持つ */
+export type DraftCut = { type: "live" | "points" | "percent"; value: string };
+
+export type DraftQuestion = Omit<Question, "points" | "seconds" | "note" | "cut"> & {
+  cut?: DraftCut;
   /** 0は、まだ選んでいない */
   answer: number;
   points: string;
@@ -179,8 +183,9 @@ export function fromConfig(config: EventConfig): Draft {
     revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
     revealHighlight: config.revealHighlight ?? "auto",
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
-    questions: rest.questions.map((question) => ({
+    questions: rest.questions.map(({ cut, ...question }) => ({
       ...question,
+      ...(cut ? { cut: { type: cut.type, value: cut.type === "live" ? "" : String(cut.value) } } : {}),
       points: String(question.points),
       // 初期値と同じ問題は空欄にして、初期値を変えたら追従するようにする
       seconds: question.seconds === config.defaultSeconds ? "" : String(question.seconds),
@@ -217,8 +222,12 @@ export function toInput(draft: Draft): Record<string, unknown> {
     // 出さない（既定）は送らない。前の版へ戻しても入力ページで保存し直せるように
     showAnswerTime: draft.showAnswerTime ? true : undefined,
     tiebreak: rank === 0 ? { type: "none" } : { type: "numeric", upToRank: rank },
-    questions: draft.questions.map(({ ai: _ai, ...question }) => ({
+    questions: draft.questions.map(({ ai: _ai, cut, ...question }) => ({
       ...question,
+      // 足切りは個人戦だけ
+      ...(cut && draft.mode === "individual"
+        ? { cut: cut.type === "live" ? { type: cut.type } : { type: cut.type, value: numeric(cut.value) } }
+        : {}),
       points: numeric(question.points),
       seconds: numeric(question.seconds),
     })),
@@ -268,6 +277,8 @@ const ITEM_LABELS: Record<string, string> = {
 };
 
 function label(path: string): string {
+  const cut = /^questions\[(\d+)\]\.cut/.exec(path);
+  if (cut) return `第${cut[1]}問の後の足切り`;
   const item = /^(questions|tiebreakQuestions|teams)\[(\d+)\](?:\.(\w+)(?:\[(\d+)\])?)?$/.exec(path);
   if (!item) return LABELS[path] ?? path;
   const [, list, number, key, choice] = item;

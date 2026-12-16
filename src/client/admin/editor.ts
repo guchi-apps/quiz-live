@@ -44,6 +44,7 @@ import {
   toInput,
   writeDraft,
   type Draft,
+  type DraftCut,
   type DraftQuestion,
   type FieldError,
 } from "./editor-model.js";
@@ -745,6 +746,64 @@ function questionCard(question: DraftQuestion, index: number) {
   return card;
 }
 
+/** 問題の後の、セクションの区切り（足切り）。区切っていなければ、区切るためのボタン */
+function cutRow(question: DraftQuestion, index: number) {
+  const id = `q-${index}-cut`;
+  const cut = question.cut;
+  if (!cut) {
+    const add = button("＋ ここでセクションを区切る", "cut-add", () => {
+      question.cut = { type: "live", value: "" };
+      restructured(`${id}-remove`);
+    }, `${id}-add`);
+    add.setAttribute("aria-label", `第${index + 1}問の後でセクションを区切る`);
+    return add;
+  }
+
+  const section = draft.questions.slice(0, index + 1).filter((item) => item.cut).length;
+  const path = `questions[${index + 1}].cut`;
+  const box = node(
+    "div",
+    "cut-box",
+    node(
+      "div",
+      "cut-head",
+      node("b", "", `✂ ここまでが第${section}セクション（足切り）`),
+      button("外す", "mini", () => {
+        delete question.cut;
+        restructured(`${id}-add`);
+      }, `${id}-remove`),
+    ),
+    segment<DraftCut["type"]>(
+      id,
+      "条件",
+      [["live", "当日に決める"], ["points", "◯点以上で通過"], ["percent", "下位◯%が脱落"]],
+      cut.type,
+      (type) => {
+        if (type !== cut.type) cut.value = type === "percent" ? "30" : type === "points" ? "3" : "";
+        cut.type = type;
+      },
+    ),
+    ...(cut.type === "live"
+      ? []
+      : [
+          field(
+            `${path}.value`,
+            cut.type === "points" ? "通過に必要な、このセクションの得点" : "脱落する割合（1〜99%）",
+            numberInput(`${id}-value`, cut.value, (value) => (cut.value = value)),
+          ),
+        ]),
+    node(
+      "p",
+      "hint",
+      cut.type === "live"
+        ? "正解発表の後に、司会が得点を見て条件を決めます。"
+        : "司会の画面に、この条件を入れた状態で出ます。当日に変えられます。",
+    ),
+  );
+  box.dataset.path = path;
+  return box;
+}
+
 function addQuestion(question: DraftQuestion) {
   draft.questions.push(question);
   opened.add(question);
@@ -752,7 +811,15 @@ function addQuestion(question: DraftQuestion) {
 }
 
 function questionSection() {
-  const list = node("div", "grp qlist", ...draft.questions.map(questionCard));
+  const list = node(
+    "div",
+    "grp qlist",
+    ...draft.questions.flatMap((question, index) => [
+      questionCard(question, index),
+      // 足切りは個人戦だけ
+      ...(draft.mode === "individual" ? [cutRow(question, index)] : []),
+    ]),
+  );
   list.dataset.path = "questions";
   const add = button("＋ 問題を追加", "btn add", () => addQuestion(newQuestion()), "add-question");
   const marks = button("＋ 〇×問題を追加", "btn add", () => addQuestion(newQuestion(["〇", "×"])));

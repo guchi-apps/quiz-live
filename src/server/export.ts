@@ -29,8 +29,12 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const times = input.times ?? new Map<number, Map<string, number>>();
 
   if (kind === "ranking") {
+    // 足切りで脱落した人がいる大会だけ、列を足す
+    const cut = standings.individuals.some((entry) => entry.eliminated);
+    const eliminated = (section: number | undefined) =>
+      section === undefined ? null : section === 0 ? "足切りの後に参加" : `第${section}セクション`;
     return [
-      ["順位", "ニックネーム", "チーム", "得点", "正解数", "回答時間（正解の合計・秒）"],
+      ["順位", "ニックネーム", "チーム", "得点", "正解数", "回答時間（正解の合計・秒）", ...(cut ? ["脱落"] : [])],
       ...standings.individuals.map((entry) => [
         entry.rank,
         entry.nickname,
@@ -38,6 +42,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
         entry.score,
         entry.correct,
         seconds(entry.time),
+        ...(cut ? [eliminated(entry.eliminatedIn)] : []),
       ]),
     ];
   }

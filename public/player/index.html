@@ -140,6 +140,13 @@
       #top .label, #tb-groups .label { flex: 1; min-width: 0; }
       #top .value, #tb-groups .value { white-space: nowrap; }
 
+      .watch { margin-bottom: 10px; padding: 10px; border-radius: 12px; background: var(--panel); border: 2px solid var(--ng); font-weight: 700; }
+      #cut-emoji { font-size: 5.5rem; line-height: 1; }
+      #cut-heading { font-size: 2.5rem; }
+      #cut-heading.passed { color: var(--ok); }
+      #cut-heading.out { color: var(--ng); }
+      #cut-card { margin-top: 0; width: 100%; }
+      #cut-score { color: var(--t-ink); font-size: 2.75rem; font-weight: 900; }
       [data-screen="intro"] { gap: 12px; }
       [data-screen="intro"] .badge { align-self: center; padding: 3px 18px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-weight: 900; }
       #intro-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; text-align: left; }
@@ -243,7 +250,20 @@
         <p class="sub">画面を開いたままお待ちください</p>
       </section>
 
+      <section data-screen="cut" class="center" hidden>
+        <p id="cut-emoji" aria-hidden="true"></p>
+        <h2 id="cut-heading"></h2>
+        <div id="cut-card" class="card">
+          <p id="cut-label" class="sub"></p>
+          <p id="cut-score"></p>
+          <p id="cut-rule" class="sub"></p>
+        </div>
+        <p id="cut-message"></p>
+        <p id="cut-next" class="sub"></p>
+      </section>
+
       <section data-screen="question" hidden>
+        <p id="watching" class="watch" hidden>👀 観戦中（回答はできません）</p>
         <div class="meta"><span id="number"></span><span id="points" hidden></span></div>
         <div id="timer">
           <div class="track"><div id="bar"></div></div>

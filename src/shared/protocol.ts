@@ -6,6 +6,7 @@
  * - 回答時間は、サーバーの出題時刻から押した瞬間までのミリ秒（`docs/spec.md`の「回答時間」）
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
  */
+import type { CutRule, CutSetting } from "./cut.js";
 import type {
   EventConfig,
   EventMode,
@@ -122,6 +123,8 @@ export interface RankingEntry {
   correct: number;
   /** 正解した問題の回答時間の合計（ミリ秒）。順位には使わない。古いサーバーからは届かない */
   time?: number;
+  /** 足切りで脱落した人。勝ち残っている人には付かない */
+  eliminated?: true;
 }
 
 export interface TeamRankingEntry {
@@ -139,6 +142,35 @@ export interface RankingView {
   teams: TeamRankingEntry[] | null;
   /** 全問の正解発表が済んでいれば`true`（途中経過は`false`） */
   final: boolean;
+}
+
+/** 発表した足切りの結果 */
+export interface CutView {
+  /** 第何セクションか（1始まり） */
+  section: number;
+  /** セクションの問題の範囲（両端を含む番号） */
+  from: number;
+  to: number;
+  /** セクションの満点 */
+  max: number;
+  rule: CutRule;
+  /** 通過に必要だったセクションの得点 */
+  minScore: number;
+  survivors: number;
+  eliminated: number;
+}
+
+/** 司会が今から行える足切り */
+export interface CutCandidate {
+  section: number;
+  from: number;
+  /** 区切る問題（最後に正解を発表した問題）。`cut`に添えて送る */
+  to: number;
+  max: number;
+  /** いま勝ち残っている人の、セクションの得点。並びに意味はない */
+  scores: number[];
+  /** 設定でこの問題の後に置いた区切り。置いていなければ`null` */
+  planned: CutSetting | null;
 }
 
 /**
@@ -189,6 +221,11 @@ interface BaseState {
    * 待機として読めるように、段階は足さずに待機中の印にしている
    */
   intro: IntroView | null;
+  /**
+   * 足切りの結果を映している間だけ（`phase`は`idle`のまま。操作説明と同じ作り）。
+   * 古いサーバーからは届かない
+   */
+  cut?: CutView | null;
 }
 
 export interface PlayerSelf {
@@ -210,6 +247,10 @@ export interface PlayerSelf {
    * 1チーム1回答ではチームの順位（`total`はチームの数）
    */
   standing: { rank: number; total: number; score: number; correct: number; time?: number } | null;
+  /** 足切りで脱落していて、観戦だけができる */
+  eliminated?: boolean;
+  /** 足切りの結果を映している間の、自分のセクションの得点。発表より後に登録した人は`null` */
+  sectionScore?: number | null;
 }
 
 export interface PlayerState extends BaseState {
@@ -280,6 +321,10 @@ export interface AdminState extends BaseState {
   tiebreakQuestions: AdminTiebreakQuestion[];
   /** 同点決勝が必要な順位と、その順位の人（チーム戦ではチーム。`color`はチームの色） */
   ties: { rank: number; members: { name: string; color: string | null }[] }[];
+  /** 今から足切りできる区切り。できないときは`null` */
+  cutting?: CutCandidate | null;
+  /** 発表済みの最後の足切り。まだ無ければ`null` */
+  lastCut?: CutView | null;
   /** 出題中の同点決勝の対象と予想値。`rank`は出題前の順位。項目は`TiebreakEntry`と同じ */
   tiebreakGuesses:
     | { rank: number; nickname: string; color: string | null; by: string | null; value: number | null }[]
@@ -468,6 +513,12 @@ export type AdminCommand =
   | { type: "intro" }
   /** ランキング・待機へ切り替える前の問題（締め切り・正解発表）の画面へ戻す */
   | { type: "resume" }
+  /** 第`after`問までをセクションとして区切り、条件に届かない人を脱落させて結果を映す */
+  | { type: "cut"; after: number; rule: CutRule }
+  /** 最後の足切り（第`section`セクション）を取り消す */
+  | { type: "uncut"; section: number }
+  /** 最後の足切りの結果を、もう一度映す */
+  | { type: "showCut" }
   /** カラーテーマを変える。どの段階でも使える */
   | { type: "theme"; theme: ThemeId }
   | { type: "resetAnswers" }

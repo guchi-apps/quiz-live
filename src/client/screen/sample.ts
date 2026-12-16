@@ -150,6 +150,14 @@ const samples: [string, string, ScreenState][] = [
   ],
   ["intro", "操作説明（個人戦・押し直し不可）", { ...base, intro: { allowChange: false, scoring: "individual", next: 1 } }],
   [
+    "cut",
+    "足切りの結果",
+    {
+      ...base,
+      cut: { section: 1, from: 1, to: 5, max: 5, rule: { type: "points", value: 3 }, minScore: 3, survivors: 146, eliminated: 41 },
+    },
+  ],
+  [
     "intro-shared",
     "操作説明（1チーム1回答・押し直し可）",
     {
