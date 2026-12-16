@@ -709,13 +709,13 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
 
 /* ---- 足切り（入力ページ） ---- */
 .editor .cut-add { display: block; width: 100%; padding: 8px; border: 0; background: none; color: var(--t-link); font: inherit; font-size: 0.85rem; cursor: pointer; }
-.editor .cut-box { margin: 10px; padding: 12px 14px; border: 2px dashed var(--t-ng); border-radius: 14px; display: grid; gap: 10px; min-width: 0; }
-.editor .cut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.editor .cut-box .field { display: grid; gap: 6px; padding: 0; min-width: 0; }
-.editor .cut-box .seg { display: flex; }
-.editor .cut-box .seg label { flex: 1; min-width: 0; }
-.editor .cut-box .seg span { padding: 8px 6px; white-space: normal; }
-.editor .cut-box .hint { margin: 0; }
+.editor .cut-row { display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); min-height: 44px; margin: 2px 10px; padding: 6px 12px; border: 1.5px dashed var(--t-ng); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.editor .cut-row:hover { background: var(--t-raised); }
+.editor .cut-row.bad { border-style: solid; background: color-mix(in srgb, var(--t-ng) 12%, transparent); }
+.cut-row b { min-width: 0; font-size: 0.84rem; }
+.cut-row span { flex: 1; min-width: 4em; text-align: right; font-size: 0.78rem; color: var(--t-sub); }
+.cut-row i { flex: none; font-style: normal; font-size: 1.25rem; line-height: 1; color: var(--t-link); }
+.editor .cut-title { margin: 0 0 14px; font-weight: bold; }
 
 /* 大会の一覧の、カウントダウンの効果音 */
 .sound-grp {
