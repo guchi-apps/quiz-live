@@ -71,8 +71,22 @@
 
       <main>
         <div class="live">
+        <details id="preview" class="sec preview" open>
+          <summary><h2><span class="ic ic-plain" aria-hidden="true">▣</span>スクリーンの映像</h2><span class="toggle-text" aria-hidden="true"></span></summary>
+          <div class="frames">
+            <figure>
+              <figcaption><i aria-hidden="true"></i>いまの画面</figcaption>
+              <div id="preview-frame" class="frame"></div>
+            </figure>
+            <figure class="next">
+              <figcaption><i aria-hidden="true"></i>次の画面</figcaption>
+              <div class="frame"><div id="next-frame"></div><p id="next-note" hidden></p></div>
+            </figure>
+          </div>
+        </details>
+
         <section class="sec">
-        <h2><span class="ic ic-basic" aria-hidden="true">▶</span>問題</h2>
+        <h2 class="wide-only"><span class="ic ic-basic" aria-hidden="true">▶</span>問題</h2>
         <div class="card" id="question-card">
           <div id="pager" class="pager" hidden>
             <button type="button" id="prev-question" class="arrow" aria-label="前の問題" title="前の問題（←キー）">◀</button>
@@ -182,16 +196,14 @@
             <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
             <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
-          <p class="hint wide-only">別の問題は、問題の一覧の「出題」から（操作説明を飛ばすときも）。</p>
-          <button type="button" id="sound-button" class="btn"></button>
-          <p class="hint">10秒の問題の間、この端末からカウントダウンの音が鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
+          <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
         </div>
         </section>
+        <section class="card sound" aria-label="カウントダウンの音">
+          <button type="button" id="sound-button" class="btn"></button>
+          <p class="hint">10秒の問題の間、この端末からカウントダウンの音が鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
+        </section>
 
-        <details id="preview" class="sec preview" open>
-          <summary><h2><span class="ic ic-plain" aria-hidden="true">▣</span>スクリーンの映像（プレビュー）</h2><span class="toggle-text" aria-hidden="true"></span></summary>
-          <div class="card"><div id="preview-frame" class="frame"></div></div>
-        </details>
         </div>
 
         <section class="sec rank">

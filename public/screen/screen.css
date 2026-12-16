@@ -100,6 +100,12 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .timer.low b { color: #ffe45c; }
 .timer.low .light { stroke: #ff3b45; filter: drop-shadow(0 0 14px rgb(255 59 69 / 90%)); }
 
+/* 問題だけを先に出している間。選択肢の場所に、回答時間を出す */
+.standby { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-radius: 48px; border: 8px dashed rgb(255 255 255 / 55%); background: rgb(16 21 73 / 40%); font-size: 64px; text-align: center; }
+.standby b { font-size: 240px; line-height: 1.05; color: #ffe45c; font-variant-numeric: tabular-nums; text-shadow: 0 8px 0 rgb(0 0 40 / 40%); }
+.compact .standby { gap: 8px; font-size: 50px; }
+.compact .standby b { font-size: 160px; }
+
 /* 長い問題文は左の上に横書きする */
 .q-wide { flex: none; height: 290px; padding: 16px 40px; border-radius: 32px; border: 8px solid #8f9be8; background: linear-gradient(#eef0ff, #d3d9f6); color: #14185e; font-size: 52px; line-height: 1.45; }
 .tb-guide { margin: auto 0; padding: 56px 72px; border-radius: 40px; background: linear-gradient(#171d5c, #101549 45%, #1c2f9e); border: 6px solid #7d92e6; font-size: 56px; line-height: 1.6; text-align: center; }

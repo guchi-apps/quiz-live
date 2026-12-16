@@ -134,6 +134,7 @@ export type ScreenName =
   | "idle"
   | "intro"
   | "cut"
+  | "standby"
   | "question"
   | "reveal"
   | "tiebreak"
@@ -187,6 +188,7 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   if (state.phase !== "idle" && state.question) return only("question");
   if (state.intro) return only("intro");
   if (state.cut && state.me) return only("cut");
+  if (state.standby) return only("standby");
   return only("idle");
 }
 

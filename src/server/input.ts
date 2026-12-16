@@ -65,7 +65,10 @@ export function parseCommand(value: unknown): AdminCommand | null {
     }
     case "uncut":
       return Number.isInteger(section) ? { type, section: section as number } : null;
+    case "start":
+      return Number.isInteger(number) ? { type, number: number as number } : null;
     case "showCut":
+    case "ready":
     case "open":
     case "openTiebreak":
       if (number === undefined) return { type };

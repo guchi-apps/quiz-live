@@ -22,7 +22,9 @@ function localStore(): KeyValueStore | null {
 }
 const eventId = parseEventId(location.search);
 
-if (eventId === null) {
+if (eventId !== null && new URLSearchParams(location.search).get("preview") === "next") {
+  showNext(eventId);
+} else if (eventId === null) {
   viewport.textContent = new URLSearchParams(location.search).has("event")
     ? "大会IDが正しくありません。URLを確かめてください。"
     : "大会IDが指定されていません。司会用画面の「スクリーン画面」から開いてください。";
@@ -79,6 +81,27 @@ if (eventId === null) {
   addEventListener("online", () => connection.wake());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") connection.wake();
+  });
+}
+
+/**
+ * 司会画面の「次の画面」。サーバーにはつながず、司会画面が組み立てて渡す状態を映す
+ * （`src/client/admin/main.ts`）
+ */
+function showNext(id: string) {
+  const screen = createScreen(viewport, { eventId: id, origin: location.origin, still: true });
+  let shown = "";
+  addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== parent) return;
+    const data = event.data as { type?: unknown; state?: ScreenState } | null;
+    if (data?.type !== "quiz-live:next-screen" || !data.state) return;
+    const key = JSON.stringify(data.state);
+    if (key === shown) return;
+    shown = key;
+    // 人数や正解の強調は足していく作りなので、内容が変わるたびに最初から組む
+    screen.reset();
+    applyTheme(data.state.theme, localStore());
+    screen.render(data.state);
   });
 }
 

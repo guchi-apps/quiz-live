@@ -16,11 +16,11 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: var(--t-sub); }
 .btn.red { background: #d5303a; border-color: #d5303a; color: #fff; }
 .btn.primary { background: var(--t-accent); border-color: var(--t-accent); color: var(--t-on-accent); font-size: 1.5rem; padding: 20px 10px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--t-accent) 22%, transparent); margin: 5px 0 13px; min-height: 100px; }
 .btn.primary small { display: block; font-size: 0.8rem; font-weight: 600; }
-/* 次の問題を開始（押すとすぐ回答の受付が始まり戻せない）だけ、他の大きなボタンと色を分ける */
+/* 選択肢を出して開始（押すとすぐ回答の受付が始まり戻せない）だけ、他の大きなボタンと色を分ける */
 .btn.primary.go { background: #d9480f; border-color: #d9480f; color: #fff; box-shadow: 0 0 0 5px rgb(217 72 15 / 30%); }
 .btn.primary.go span::before { content: "▶ "; }
-/* 次の問題を確認（この画面にだけ出す）は、出題する朱色と取り違えないよう青にする */
-.btn.primary.check { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
+/* 問題だけを出す操作は、開始する朱色と取り違えないよう青にする */
+.btn.primary.ready { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
 /* スクリーンの表示の4択。今映している方を白地と●で示す */
 .seg-label { margin: 0 0 6px; font-size: 0.8rem; color: var(--t-sub); font-weight: bold; }
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--well); border-radius: 11px; padding: 3px; gap: 2px; }
@@ -104,6 +104,7 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 .mini.gold:not(:disabled) { background: var(--t-accent); border-color: var(--t-accent); color: var(--t-on-accent); font-weight: 800; }
 #guesses-table { margin-top: 12px; }
 .control { grid-area: ops; display: grid; gap: 24px; min-width: 0; }
+.sound .hint { margin-top: 8px; }
 .rank { grid-area: rank; }
 .list { grid-area: list; }
 @media (min-width: 1300px) {
@@ -117,8 +118,16 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 .preview summary .toggle-text::after { content: "開く ⌄"; }
 .preview[open] summary .toggle-text::after { content: "閉じる ⌃"; }
 .preview summary:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; border-radius: 6px; }
-.preview .card { padding: 12px; }
-.preview .frame { aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--well); }
+/* いまの画面の右に、次の画面を小さく並べる */
+.frames { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.frames figure { margin: 0; min-width: 0; }
+.frames figcaption { display: flex; align-items: center; gap: 6px; margin: 0 0 5px 2px; font-size: 0.75rem; font-weight: bold; color: var(--t-sub); white-space: nowrap; }
+.frames figcaption i { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; }
+.frames .next figcaption i { background: #2563eb; }
+.preview .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--well); }
+.frames .next .frame { outline: 2px dashed #2563eb; outline-offset: 1px; }
+#next-frame { position: absolute; inset: 0; }
+#next-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 6px; background: var(--well); color: var(--t-sub); font-size: 0.75rem; font-weight: bold; text-align: center; }
 /* 見るだけの小窓。中へ操作や入力の先が移らないようにする */
 .preview iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 
@@ -180,6 +189,8 @@ th { color: var(--t-sub); font-size: 0.75rem; white-space: nowrap; }
 td:not(.grow) { white-space: nowrap; }
 td.grow { width: 100%; overflow-wrap: anywhere; }
 tr.current { background: var(--t-raised); }
+tr.picked { background: color-mix(in srgb, #2563eb 14%, transparent); }
+main .mini.on:not(:disabled) { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: bold; }
 .mini { border: 1px solid var(--t-border); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 0.8rem; background: var(--t-raised); color: inherit; cursor: pointer; }
 /* 表の中のボタンは、枠だけの青い字にする（入力ページのボタンは変えない） */
 main .mini, .events-page .mini { border-color: var(--t-border); background: transparent; color: var(--t-link); }
@@ -241,14 +252,27 @@ header:has(+ .menu) { border-bottom: 0; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
-  main { display: flex; flex-direction: column; align-items: stretch; padding: 12px; gap: 22px; }
-  .live { gap: 22px; }
+  main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 16px; }
+  .live { gap: 12px; }
+  /* 映像・問題・操作を、スクロールせずに1画面に収める */
+  .preview.sec summary h2 { font-size: 0.8rem; }
+  .preview summary { margin-bottom: 4px; }
+  .preview summary .ic { display: none; }
+  #question-card { padding: 10px 12px; }
+  #question-card .pager { grid-template-columns: 48px minmax(0, 1fr) 48px; margin-bottom: 8px; }
+  #question-card .arrow { min-height: 42px; }
+  #question-card .qtext { margin: 6px 0; }
+  #question-card .choices { margin-top: 6px; }
+  #question-card .choices li { margin: 4px 0; }
+  #question-card .choices .mark { width: 27px; height: 27px; }
+  #question-card .bar { padding: 3px 8px; }
+  /* 問題の一覧は順位より先に出す */
+  .rank { order: 1; }
   .control, .ops-sec { display: contents; }
   /* 後ろの `.sec > h2` に負けないように、クラスを重ねて指定する */
   .ops-sec.sec > h2, .sec > h2.wide-only { display: none; }
-  .preview { order: -1; }
   /* 操作ボタンは画面の下に固定し、その高さだけ下を空ける */
-  #app-view[data-view="live"] { padding-bottom: 190px; }
+  #app-view[data-view="live"] { padding-bottom: 160px; }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; border-top: 1px solid var(--t-border); background: var(--t-panel); padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .ops .btn.primary { min-height: 0; font-size: 1.25rem; padding: 12px; }
   .ops .seg-label { display: none; }

@@ -113,6 +113,11 @@
       #answer-status.sending, #answer-status.late { color: var(--warn); }
       #answer-status.sent { color: var(--ok); }
 
+      #standby-points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-size: 0.875rem; }
+      #standby-text { margin: 14px 0 18px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
+      #standby-box { display: grid; gap: 6px; padding: 28px 12px; border: 2px dashed var(--accent); border-radius: 16px; font-weight: bold; }
+      #standby-box b { color: var(--t-ink); font-size: 3.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
       #verdict { margin: 4px 0 2px; font-size: 2.5rem; }
       #verdict.correct { color: var(--ok); }
       #verdict.wrong { color: var(--ng); }
@@ -272,6 +277,16 @@
         <p id="text"></p>
         <div id="answers"></div>
         <p id="answer-status" role="status"></p>
+      </section>
+
+      <section data-screen="standby" hidden>
+        <div class="meta"><span id="standby-number"></span><span id="standby-points" hidden></span></div>
+        <p id="standby-text"></p>
+        <div id="standby-box">
+          <p>回答時間</p>
+          <b id="standby-seconds"></b>
+          <p id="standby-note" role="status"></p>
+        </div>
       </section>
 
       <section data-screen="reveal" hidden>

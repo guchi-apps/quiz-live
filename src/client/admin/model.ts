@@ -6,8 +6,11 @@ import type {
   CutCandidate,
   CutView,
   QuestionView,
+  ScreenState,
+  StandbyView,
 } from "../../shared/protocol.js";
 import { cutCounts, type CutRule } from "../../shared/cut.js";
+import { nextQuestionNumber } from "../../shared/next.js";
 import type { KeyValueStore } from "../common/connection.js";
 import { revealStats } from "../screen/logic.js";
 
@@ -22,10 +25,19 @@ export function correctRate(state: AdminState): { percent: number; count: number
   return rate === null ? null : { percent: rate, count: counts[answer - 1] ?? 0 };
 }
 
-/** サーバーが次に出す問題の番号。残りが無ければ`null`（番号の決め方はサーバーの`open`と同じ） */
+/** サーバーが次に出す問題の番号。残りが無ければ`null` */
 export function nextNumber(state: AdminState): number | null {
-  const next = Math.max(0, ...state.questions.filter((q) => q.asked).map((q) => q.number)) + 1;
-  return next <= state.questions.length ? next : null;
+  const asked = state.questions.filter((q) => q.asked).map((q) => q.number);
+  return nextQuestionNumber(state.questions.length, asked, state.lastCut?.to ?? 0);
+}
+
+/** 一覧で選んだ「次に出す問題」を、今の状態に合わせる。出せなくなっていれば`null` */
+export function pickedNumber(state: AdminState, picked: number | null): number | null {
+  if (picked === null || picked > state.questions.length || picked <= (state.lastCut?.to ?? 0)) return null;
+  // その問題を出したら、選んだ役目は終わり
+  if (picked === state.standby?.number) return null;
+  if (state.phase === "question" && picked === state.question?.number) return null;
+  return picked;
 }
 
 /**
@@ -33,7 +45,7 @@ export function nextNumber(state: AdminState): number | null {
  * 同点決勝の間と、全問を出して問題が出ていないときは`null`
  */
 export function homeNumber(state: AdminState): number | null {
-  return state.tiebreak ? null : (state.question?.number ?? nextNumber(state));
+  return state.tiebreak ? null : (state.question?.number ?? state.standby?.number ?? nextNumber(state));
 }
 
 /** カードで他の問題を見ている番号を、今の状態に合わせる。普段の表示なら`null` */
@@ -62,19 +74,26 @@ export interface MainAction {
   command: AdminCommand;
   label: string;
   sub: string;
-  /** 次の問題を開始する（押すとすぐ回答の受付が始まり戻せない）。他と色を分ける */
+  /** 選択肢を出して開始する（押すとすぐ回答の受付が始まり戻せない）。他と色を分ける */
   go?: boolean;
+  /** 問題文と回答時間だけを出す */
+  ready?: boolean;
 }
 
-/** 今押すべきボタン。無ければ`null`。 */
-export function mainAction(state: AdminState): MainAction | null {
+/** 今押すべきボタン。無ければ`null`。`picked`は一覧で「次に出す」に選んだ問題 */
+export function mainAction(state: AdminState, picked: number | null = null): MainAction | null {
   if (!state.configured) return null;
-  const next = nextNumber(state);
-  // 番号は指定しない。古い画面から押しても、出題済みの問題を出し直して回答を消さないように
-  const open: MainAction | null =
+  const next = picked ?? nextNumber(state);
+  // 選んでいなければ番号は指定しない。古い画面から押しても、出題済みの問題を指さないように
+  const ready: MainAction | null =
     next === null
       ? null
-      : { command: { type: "open" }, label: "次の問題を開始", sub: `第${next}問`, go: true };
+      : {
+          command: picked === null ? { type: "ready" } : { type: "ready", number: picked },
+          label: `第${next}問を出す（問題だけ）`,
+          sub: "選択肢とカウントダウンは、次に押すまで始まりません",
+          ready: true,
+        };
 
   switch (state.phase) {
     case "question":
@@ -93,19 +112,126 @@ export function mainAction(state: AdminState): MainAction | null {
           sub: "スクリーンと参加者の画面で正解が光ります",
         };
       }
-      return open ?? lastAction(state);
+      return ready ?? lastAction(state);
     case "idle":
-      // まだ1問も出していなければ、先に遊び方を映す（説明中は「次の問題を開始」）
-      if (!state.intro && open && !state.questions.some((question) => question.asked)) {
+      if (state.standby && (picked === null || picked === state.standby.number)) {
+        return {
+          command: { type: "start", number: state.standby.number },
+          label: "選択肢を出してスタート",
+          sub: `第${state.standby.number}問・カウントダウンと回答の受付が始まります`,
+          go: true,
+        };
+      }
+      // まだ1問も出していなければ、先に遊び方を映す
+      if (!state.intro && !state.standby && picked === null && ready && !state.questions.some((question) => question.asked)) {
         return {
           command: { type: "intro" },
           label: "操作説明を映す",
           sub: "スクリーンと参加者のスマホに遊び方が出ます",
         };
       }
-      return open ?? lastAction(state);
+      return ready ?? lastAction(state);
     case "ranking":
-      return open;
+      return ready;
+  }
+}
+
+// ---- 次の画面 ----
+
+/** 「次の画面」に出すもの。`screen`が無ければ、`note`の文だけを出す */
+export type NextScreen = { screen: ScreenState } | { note: string };
+
+/** 大きなボタンを押した後に、スクリーンに映る画面 */
+export function nextScreen(state: AdminState, picked: number | null): NextScreen {
+  const base: ScreenState = {
+    role: "screen",
+    phase: "idle",
+    configured: state.configured,
+    title: state.title,
+    mode: state.mode,
+    teamJoin: state.teamJoin,
+    screenQr: state.screenQr,
+    theme: state.theme,
+    participantCount: state.participantCount,
+    sharedAnswer: state.sharedAnswer,
+    showAnswerTime: state.showAnswerTime,
+    answerTargets: state.answerTargets,
+    question: null,
+    reveal: null,
+    ranking: null,
+    tiebreak: null,
+    intro: null,
+    teams: state.teams,
+    teamCounts: [],
+    answeredCount: 0,
+  };
+  const action = mainAction(state, picked);
+  if (!action) return { note: "次の画面はありません" };
+  switch (action.command.type) {
+    case "intro":
+      return {
+        screen: {
+          ...base,
+          // 文面の出し分けのうち、押し直しの可否は司会の状態に無いので既定で出す
+          intro: {
+            allowChange: false,
+            scoring: state.mode === "team" ? (state.sharedAnswer ? "shared" : "average") : "individual",
+            next: nextNumber(state),
+          },
+        },
+      };
+    case "ready": {
+      const question = state.questions[(picked ?? nextNumber(state))! - 1]!;
+      const standby: StandbyView = {
+        number: question.number,
+        total: state.questions.length,
+        text: question.text,
+        choices: question.choices,
+        ...(question.images ? { images: question.images } : {}),
+        points: question.points,
+        seconds: question.seconds,
+      };
+      return { screen: { ...base, standby } };
+    }
+    case "start": {
+      const standby = state.standby!;
+      return {
+        screen: {
+          ...base,
+          phase: "question",
+          question: { ...standby, round: 0, allowChange: false, remainingMs: standby.seconds * 1000, graceRemainingMs: 0 },
+        },
+      };
+    }
+    case "close":
+    case "reveal":
+    case "highlight": {
+      const { question, current } = state;
+      if (!question || !current) {
+        return { note: action.command.type === "close" ? "締め切り" : "同点決勝の結果" };
+      }
+      const closing = action.command.type === "close";
+      return {
+        screen: {
+          ...base,
+          phase: closing ? "closed" : "reveal",
+          question: { ...question, remainingMs: 0, graceRemainingMs: 0 },
+          answeredCount: state.answeredCount,
+          reveal: closing
+            ? null
+            : {
+                answer: current.answer,
+                note: state.questions[question.number - 1]?.note ?? null,
+                counts: current.counts,
+                highlightInMs: action.command.type === "reveal" && state.revealHighlight === "manual" ? null : 0,
+              },
+        },
+      };
+    }
+    case "ranking":
+      return { screen: { ...base, phase: "ranking", ranking: state.ranking } };
+    default:
+      return { note: "次の画面はありません" };
   }
 }
 
@@ -185,16 +311,6 @@ export function cutAction(candidate: CutCandidate, form: CutForm) {
 
 /** 通過の条件の文。スクリーン・参加者画面と同じ言い方にする */
 export const cutRuleText = (cut: Pick<CutView, "minScore">) => `${cut.minScore}点以上で通過`;
-
-/**
- * 大きなボタンを「次の問題を確認」にするときの、確認する問題の番号。今の操作のままなら`null`。
- * 次の問題を開始する前に、その問題がこの画面のカードに出ていなければ確認を挟む
- */
-export function nextCheck(state: AdminState, browsing: number | null): number | null {
-  const next = nextNumber(state);
-  if (!mainAction(state)?.go || (browsing ?? homeNumber(state)) === next) return null;
-  return next;
-}
 
 /**
  * 締め切り後のボタン。押すとまず選択肢ごとの人数が出るので、その名前にする
@@ -281,7 +397,10 @@ const awaitingReveal = (state: AdminState) => state.phase === "closed" && state.
 export function isAvailable(type: AdminCommand["type"], state: AdminState): boolean {
   switch (type) {
     case "open":
+    case "ready":
       return state.configured && state.phase !== "question";
+    case "start":
+      return !!state.standby;
     case "openTiebreak":
       return state.configured && state.phase !== "question" && !awaitingReveal(state);
     case "close":
@@ -293,7 +412,7 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
     case "ranking":
       return state.configured && state.phase !== "question" && state.phase !== "ranking";
     case "idle":
-      return state.phase !== "idle" || state.intro !== null;
+      return state.phase !== "idle" || state.intro !== null || !!state.standby;
     case "intro":
       return state.configured && state.phase !== "question" && state.intro === null;
     case "resume":
@@ -317,6 +436,7 @@ export type ScreenChoice = "resume" | "intro" | "ranking" | "idle";
 /** スクリーンの表示の4択で、今選ばれているもの */
 export function screenChoice(state: AdminState): ScreenChoice {
   if (state.intro) return "intro";
+  if (state.standby) return "resume";
   if (state.phase === "ranking" || state.phase === "idle") return state.phase;
   return "resume";
 }
@@ -342,7 +462,8 @@ export function confirmationFor(
             ok: "締め切る",
           }
         : null;
-    case "open": {
+    case "open":
+    case "start": {
       const question = command.number === undefined ? null : state.questions[command.number - 1];
       if (!question?.asked) return null;
       return {
@@ -430,6 +551,7 @@ export function viewOf(hash: string): AdminView {
 
 /** 進行以外の画面に出す帯の文。操作を待っていなければ`null` */
 export function liveAlert(state: AdminState): string | null {
+  if (state.standby) return `第${state.standby.number}問の問題だけを出しています（開始の前です）`;
   if (state.phase !== "question" && state.phase !== "closed") return null;
   const { question, tiebreak } = state;
   const name = tiebreak ? "同点決勝" : question ? `第${question.number}問` : "問題";

@@ -18,12 +18,14 @@ import {
   type QuestionView,
   type RankingView,
   type RevealView,
+  type StandbyView,
   type Role,
   type ScreenState,
   type TiebreakResult,
   type TiebreakView,
   type ThemeId,
 } from "../shared/protocol";
+import { nextQuestionNumber } from "../shared/next";
 import { survivedCut, type Cut, type RankGroup, type Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
@@ -63,6 +65,8 @@ export interface Progress {
   cuts?: Cut[];
   /** 待機中に、最後の足切りの結果を映している。待機以外へ移る操作では消す */
   cutShown?: boolean;
+  /** 待機中に、この番号の問題の問題文と回答時間だけを出している。他の操作では消す */
+  ready?: number | null;
 }
 
 export interface Paused {
@@ -246,11 +250,25 @@ function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
 
 function introView({ config, progress }: Snapshot): IntroView | null {
   if (!config || progress.phase !== "idle" || !progress.intro) return null;
-  const next = Math.max(0, ...progress.asked) + 1;
   return {
     allowChange: config.allowChange,
     scoring: config.mode === "team" ? config.teamScoring : "individual",
-    next: next <= config.questions.length ? next : null,
+    next: nextQuestionNumber(config.questions.length, progress.asked, progress.cuts?.at(-1)?.after ?? 0),
+  };
+}
+
+function standbyView({ config, progress }: Snapshot): StandbyView | null {
+  if (!config || progress.phase !== "idle" || !progress.ready) return null;
+  const question = config.questions[progress.ready - 1];
+  if (!question) return null;
+  return {
+    number: progress.ready,
+    total: config.questions.length,
+    text: question.q,
+    choices: question.choices,
+    ...(question.images ? { images: question.images } : {}),
+    points: question.points,
+    seconds: question.seconds,
   };
 }
 
@@ -482,6 +500,7 @@ export function buildState(
     ),
     intro: introView(snapshot),
     cut: progress.phase === "idle" && progress.cutShown ? lastCutView(snapshot) : null,
+    standby: standbyView(snapshot),
   } as const;
   const answeredCount = progress.tiebreak ? snapshot.guesses.size : snapshot.answers.size;
 
