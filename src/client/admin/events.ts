@@ -21,6 +21,7 @@ import {
   type EventFilter,
 } from "./events-model.js";
 import { adminStore } from "./model.js";
+import { createSoundTuner } from "./sound-tuner.js";
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -93,19 +94,19 @@ async function load(key: string): Promise<LoadResult> {
 
 // ---- カウントダウンの効果音 ----
 
-let soundUrl: string | null = null;
+const tuner = createSoundTuner((zeroMs) =>
+  changeSound(
+    { method: "PATCH", body: JSON.stringify({ zeroMs } satisfies SoundZeroRequest) },
+    "開始時刻を保存しました",
+  ),
+);
 
 function showSound(sound: { blob: Blob; zeroMs: number } | null, status: string) {
-  if (soundUrl) URL.revokeObjectURL(soundUrl);
-  soundUrl = sound && URL.createObjectURL(sound.blob);
   element("sound-status").textContent = status;
   element("sound-registered").hidden = !sound;
   element("sound-delete").hidden = !sound;
   element("sound-choose").textContent = sound ? "別のMP3に差し替える" : "MP3を選んで登録";
-  const player = element<HTMLAudioElement>("sound-player");
-  if (soundUrl) player.src = soundUrl;
-  else player.removeAttribute("src");
-  if (sound) element<HTMLInputElement>("sound-zero").value = String(sound.zeroMs / 1000);
+  void tuner.load(sound);
 }
 
 async function loadSound() {
@@ -149,14 +150,6 @@ element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
   if (!file) return;
   if (file.size > MAX_SOUND_BYTES) return toast("ファイルが大きすぎます（1.5MBまで）");
   void changeSound({ method: "PUT", body: file }, "効果音を登録しました");
-});
-element<HTMLFormElement>("sound-zero-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const zeroMs = Math.round(element<HTMLInputElement>("sound-zero").valueAsNumber * 1000);
-  void changeSound(
-    { method: "PATCH", body: JSON.stringify({ zeroMs } satisfies SoundZeroRequest) },
-    "位置を保存しました",
-  );
 });
 element("sound-delete").addEventListener("click", () => {
   if (confirm("効果音を削除しますか？ すべての大会で鳴らなくなります")) {
