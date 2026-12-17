@@ -156,8 +156,12 @@ export function skipAction(state: AdminState, picked: number | null): MainAction
 /** 「次の画面」に出すもの。`screen`が無ければ、`note`の文だけを出す */
 export type NextScreen = { screen: ScreenState } | { note: string };
 
-/** 大きなボタンを押した後に、スクリーンに映る画面 */
-export function nextScreen(state: AdminState, picked: number | null): NextScreen {
+/** 大きなボタンを押した後に、スクリーンに映る画面。`planned`はモーダルで選んだ映すもの */
+export function nextScreen(
+  state: AdminState,
+  picked: number | null,
+  planned: ScreenChoice | null = null,
+): NextScreen {
   const base: ScreenState = {
     role: "screen",
     phase: "idle",
@@ -180,7 +184,7 @@ export function nextScreen(state: AdminState, picked: number | null): NextScreen
     teamCounts: [],
     answeredCount: 0,
   };
-  const action = mainAction(state, picked);
+  const action = plannedAction(state, planned) ?? mainAction(state, picked);
   if (!action) return { note: "次の画面はありません" };
   switch (action.command.type) {
     case "intro":
@@ -245,6 +249,10 @@ export function nextScreen(state: AdminState, picked: number | null): NextScreen
     }
     case "ranking":
       return { screen: { ...base, phase: "ranking", ranking: state.ranking } };
+    case "idle":
+      return { screen: base };
+    case "resume":
+      return { note: "直前の画面に戻ります" };
     default:
       return { note: "次の画面はありません" };
   }
@@ -455,6 +463,28 @@ export function screenChoice(state: AdminState): ScreenChoice | null {
   if (state.standby) return state.resumable ? null : "resume";
   if (state.phase === "ranking" || state.phase === "idle") return state.phase;
   return "resume";
+}
+
+/**
+ * モーダルで映すものを選んだ後の、覚えておく値。「進行中」は直前の画面へ戻せるときだけ操作になり、
+ * それ以外は選ぶのをやめて普段の進行に戻る（`null`）。今は使えない操作も`null`
+ */
+export function keptChoice(state: AdminState, choice: ScreenChoice | null): ScreenChoice | null {
+  return choice !== null && isAvailable(choice, state) ? choice : null;
+}
+
+/** モーダルで映すものを選んでいる間の、大きなボタン。選んでいなければ`null` */
+export function plannedAction(state: AdminState, planned: ScreenChoice | null): MainAction | null {
+  const choice = keptChoice(state, planned);
+  if (choice === null) return null;
+  const stopping = choice === "idle" && state.phase === "question";
+  const [label, sub] = {
+    resume: ["進行中の画面に戻す", "直前の画面に戻ります"],
+    intro: ["説明を映す", "スクリーンと参加者のスマホに遊び方が出ます"],
+    ranking: ["ランキングを映す", "押すとスクリーンが切り替わります"],
+    idle: [stopping ? "出題を中止して待機にする" : "待機画面にする", "押すとスクリーンが切り替わります"],
+  }[choice] as [string, string];
+  return { command: { type: choice }, label, sub };
 }
 
 export interface Confirmation {

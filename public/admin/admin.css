@@ -23,6 +23,10 @@ h2 { margin: 0 0 8px; font-size: 0.85rem; color: var(--t-sub); }
 .btn.skip { margin: -3px 0 13px; border-color: #2563eb; }
 .btn.skip[hidden] { display: none; }
 .btn.primary.ready { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 0 0 5px rgb(37 99 235 / 30%); }
+/* 大きなボタンの右端の「▾」はスマホだけに出す（PC・iPadは下の4択が使える） */
+.main-row { display: flex; gap: 3px; }
+.main-row .btn.primary { flex: 1; min-width: 0; }
+.next-more { display: none; }
 /* スクリーンの表示の4択。今映している方を白地と●で示す */
 .seg-label { margin: 0 0 6px; font-size: 0.8rem; color: var(--t-sub); font-weight: bold; }
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--well); border-radius: 11px; padding: 3px; gap: 2px; }
@@ -128,6 +132,17 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 .frames .next figcaption i { background: #2563eb; }
 .preview .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--well); }
 .frames .next .frame { outline: 2px dashed #2563eb; outline-offset: 1px; }
+.frames .next { position: relative; }
+.frames .next figcaption span { margin-left: auto; color: var(--t-link); }
+.frames .next.planned .frame { outline: 3px solid var(--t-accent); }
+.next-open { position: absolute; inset: 0; border: 0; border-radius: 9px; background: none; cursor: pointer; touch-action: manipulation; }
+.next-open:disabled { cursor: default; }
+.next-open:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; }
+.next-options { display: grid; gap: 8px; }
+.next-options .btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 14px; }
+.next-options .btn small { font-size: 0.75rem; color: #d9480f; }
+dialog .next-options .btn[aria-pressed="true"] { background: var(--t-text); color: var(--t-bg); }
+#next-dialog > form > .btn { margin-top: 8px; }
 #next-frame { position: absolute; inset: 0; }
 #next-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 6px; background: var(--well); color: var(--t-sub); font-size: 0.75rem; font-weight: bold; text-align: center; }
 /* 見るだけの小窓。中へ操作や入力の先が移らないようにする */
@@ -277,8 +292,15 @@ header:has(+ .menu) { border-bottom: 0; }
   #app-view[data-view="live"] { padding-bottom: var(--ops-height, 160px); }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; border-top: 1px solid var(--t-border); background: var(--t-panel); padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .ops .btn.primary { min-height: 0; font-size: 1.25rem; padding: 12px; }
-  .ops .seg-label { display: none; }
-  .ops .seg button { font-size: 0.85rem; padding: 10px 2px; }
+  /* 映すものの切り替えは、「▾」と「次の画面」のモーダルから */
+  .ops .seg-label, .ops .seg { display: none; }
+  .main-row { margin: 5px 0 0; }
+  .main-row .btn.primary { margin: 0; border-radius: 11px 0 0 11px; box-shadow: none; }
+  .next-more { display: block; flex: none; width: 58px; border: 0; border-radius: 0 11px 11px 0; background: var(--t-accent); color: var(--t-on-accent); filter: brightness(0.86); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .main-row:has(.ready) .next-more { background: #2563eb; color: #fff; }
+  .main-row:has(.go) .next-more { background: #d9480f; color: #fff; }
+  .next-more:disabled { opacity: 0.33; cursor: default; }
+  .ops .btn.skip { margin: 8px 0 0; }
   .stat { padding: 6px 8px; }
   .stat strong { font-size: 1.5rem; }
   .qtext { font-size: 1.1rem; }
