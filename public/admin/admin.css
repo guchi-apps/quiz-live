@@ -766,6 +766,13 @@ button[aria-expanded="true"] .p-name::before { content: "▾"; content: "▾" / 
 .editor .cut-title { margin: 0 0 14px; font-weight: bold; }
 
 /* 大会の一覧の、カウントダウンの効果音 */
+.sound-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sound-kinds button { border: 1.5px solid var(--t-border); border-radius: 12px; padding: 8px 4px; min-height: 44px; background: transparent; color: var(--t-text); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.sound-kinds button[aria-pressed="true"] { border-color: #ffd23f; background: #ffd23f; color: #10142b; font-weight: bold; }
+/* 出来事の音は、秒読みと開始時刻合わせを出さない */
+.sound-grp #sound-registered.oneshot { grid-template-columns: minmax(0, 1fr); }
+.oneshot .sound-caption, .oneshot .sound-timer, .oneshot .sound-mark, .oneshot #sound-play-end, .oneshot .sound-ctl { display: none; }
+.oneshot .sound-plays { grid-template-columns: minmax(0, 1fr); }
 .sound-grp {
   display: grid;
   gap: 10px;

@@ -63,7 +63,8 @@ const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
 /** 制限時間の欄の下に出す注記 */
-const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒のときだけ鳴ります（${SOUND_SECONDS}秒以外では鳴りません）。`;
+const SOUND_LIMITS = `${SOUND_SECONDS.join("・")}秒`;
+const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_LIMITS}のときだけ鳴ります。`;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -1350,7 +1351,7 @@ function tiebreakSection() {
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
     "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
-    `カウントダウンの効果音は、制限時間が${SOUND_SECONDS}秒の問題だけで鳴ります。${SOUND_SECONDS}秒以外では鳴りません。`,
+    `カウントダウンの効果音は、制限時間が${SOUND_LIMITS}の問題だけで鳴ります（秒数ごとに大会の一覧で登録します）。`,
   ],
   graceSeconds: [
     "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",

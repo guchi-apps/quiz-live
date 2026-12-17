@@ -5,8 +5,7 @@
 import type { ScreenState } from "../../shared/protocol.js";
 import { adminStore } from "../admin/model.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
-import { createCountdownSound, ENABLE_ERRORS } from "../common/sound.js";
-import { cueOf } from "../common/sound-model.js";
+import { createEventSound, ENABLE_ERRORS } from "../common/sound.js";
 import { outdated } from "../player/model.js";
 import { applyTheme } from "../common/theme.js";
 import { parseEventId } from "./logic.js";
@@ -32,7 +31,7 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
 } else {
   const screen = createScreen(viewport, { eventId, origin: location.origin });
   const preview = new URLSearchParams(location.search).get("preview") === "1";
-  const sound = createCountdownSound();
+  const sound = createEventSound();
   // 効果音は、司会用画面を開いたことのあるブラウザだけで鳴らせる。司会用画面の小窓では鳴らさない
   const keys = adminStore(localStore());
   if (!preview && keys.keyFor(eventId) !== null) setupSoundButton(eventId);
@@ -91,7 +90,7 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
       version ??= state.version;
       applyTheme(state.theme, localStore());
       screen.render(state as ScreenState);
-      sound.update(cueOf(state));
+      sound.update(state);
     },
     onStatus: (status) => screen.setReconnecting(status === "reconnecting"),
     onNotFound: () => {

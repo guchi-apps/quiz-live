@@ -1,4 +1,4 @@
-/** カウントダウンの効果音の、鳴らす条件と位置。画面の部品（`sound.ts`）から分けてある */
+/** 効果音の、鳴らす条件と位置。画面の部品（`sound.ts`）から分けてある */
 import { SOUND_SECONDS } from "../../shared/config.js";
 import type { EventState } from "../../shared/protocol.js";
 
@@ -6,14 +6,79 @@ import type { EventState } from "../../shared/protocol.js";
 export interface Cue {
   round: number;
   remainingMs: number;
+  /** 制限時間。鳴らすカウントダウンの音を選ぶ */
+  seconds: number;
 }
 
-/** 効果音を鳴らす出題か。10秒の問題（同点決勝を含む）の出題中だけ */
+/** カウントダウンを鳴らす出題か。10・15・20秒の問題（同点決勝を含む）の出題中だけ */
 export function cueOf(state: Pick<EventState, "phase" | "question" | "tiebreak">): Cue | null {
   if (state.phase !== "question") return null;
   const asking = state.question ?? state.tiebreak;
-  if (!asking || asking.seconds !== SOUND_SECONDS) return null;
-  return { round: asking.round, remainingMs: asking.remainingMs };
+  if (!asking || !(SOUND_SECONDS as readonly number[]).includes(asking.seconds)) return null;
+  return { round: asking.round, remainingMs: asking.remainingMs, seconds: asking.seconds };
+}
+
+/** 出来事の音を決めるのに使う、状態の中の場面 */
+export interface Scene {
+  phase: EventState["phase"];
+  /** 出題中・締め切り・正解発表の出題の通し番号 */
+  round: number | null;
+  tiebreak: boolean;
+  seconds: number | null;
+  /** 問題だけを先に出している問題の番号 */
+  standby: number | null;
+  /** 正解を強調するまでの残り。正解発表でないか、司会の操作待ちなら`null` */
+  highlightInMs: number | null;
+}
+
+export function sceneOf(
+  state: Pick<EventState, "phase" | "question" | "tiebreak" | "reveal" | "standby">,
+): Scene {
+  const asking = state.question ?? state.tiebreak;
+  const highlightInMs = state.reveal?.highlightInMs ?? state.tiebreak?.result?.highlightInMs ?? null;
+  return {
+    phase: state.phase,
+    round: asking?.round ?? null,
+    tiebreak: !state.question && !!state.tiebreak,
+    seconds: asking?.seconds ?? null,
+    standby: state.standby?.number ?? null,
+    highlightInMs: state.phase === "reveal" ? highlightInMs : null,
+  };
+}
+
+/** 場面が同じ間は、鳴らした音を止めない */
+export const sceneKey = (scene: Scene) => `${scene.phase}:${scene.round}:${scene.standby}`;
+
+export interface Moment {
+  kind: "question" | "counts" | "answer";
+  delayMs: number;
+}
+
+/**
+ * 場面の切り替わりで鳴らす音。`previous`は1つ前の場面（開いた直後は`null`）。
+ * すでに過ぎた場面（開き直し・「直前の画面に戻る」）では鳴らさない
+ */
+export function momentsBetween(previous: Scene | null, next: Scene): Moment[] {
+  const moments: Moment[] = [];
+  const sameRound = previous !== null && previous.round === next.round;
+  if (previous && next.standby !== null && previous.standby !== next.standby) {
+    moments.push({ kind: "question", delayMs: 0 });
+  }
+  // 同点決勝は問題だけを先に出さないので、出題で鳴らす
+  if (previous && next.tiebreak && next.phase === "question" && !(sameRound && previous.phase === "question")) {
+    moments.push({ kind: "question", delayMs: 0 });
+  }
+  if (next.phase !== "reveal") return moments;
+  const revealed = sameRound && previous.phase === "closed";
+  if (revealed && !next.tiebreak) moments.push({ kind: "counts", delayMs: 0 });
+  const { highlightInMs } = next;
+  if (highlightInMs === null) return moments;
+  const pressed = sameRound && previous.phase === "reveal" && previous.highlightInMs === null;
+  // 開き直しても、強調がまだ先なら鳴らす
+  if (revealed || pressed || (!previous && highlightInMs > 0)) {
+    moments.push({ kind: "answer", delayMs: highlightInMs });
+  }
+  return moments;
 }
 
 /**
@@ -59,7 +124,7 @@ interface Target {
  */
 export function soundAction(
   playing: Target | null,
-  cue: Cue | null,
+  cue: Pick<Cue, "round" | "remainingMs"> | null,
   now: number,
 ): "stop" | "keep" | "start" {
   if (!cue) return "stop";
