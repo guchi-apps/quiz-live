@@ -7,6 +7,8 @@ import {
   correctRate,
   homeNumber,
   isAvailable,
+  keptChoice,
+  plannedAction,
   liveAlert,
   mainAction,
   nextNumber,
@@ -471,6 +473,32 @@ describe("問題の先出し", () => {
     await run("adm-pick-closed", { type: "highlight" });
     expect(skipAction(await current(), 2)).toBeNull();
     expect(mainAction(await current(), 2)?.command).toEqual({ type: "ready", number: 2 });
+  });
+
+  it("モーダルで選んだ映すものが、大きなボタンと次の画面に入る", async () => {
+    await setup("adm-planned");
+    const current = () => adminState("adm-planned");
+    const idle = await current();
+    // 待機中の「待機」と、戻せない「進行中」は、選ばないのと同じ
+    expect(keptChoice(idle, "idle")).toBeNull();
+    expect(keptChoice(idle, "resume")).toBeNull();
+    expect(plannedAction(idle, null)).toBeNull();
+    expect(plannedAction(idle, "ranking")).toMatchObject({ label: "ランキングを映す", command: { type: "ranking" } });
+    expect(nextScreen(idle, null, "ranking")).toMatchObject({ screen: { phase: "ranking" } });
+    expect(nextScreen(idle, null, "intro")).toMatchObject({ screen: { intro: { next: 1 } } });
+
+    await run("adm-planned", { type: "open" });
+    const asking = await current();
+    expect(keptChoice(asking, "ranking")).toBeNull();
+    expect(plannedAction(asking, "idle")?.label).toBe("出題を中止して待機にする");
+    expect(nextScreen(asking, null, "idle")).toMatchObject({ screen: { phase: "idle", question: null } });
+
+    await run("adm-planned", { type: "close" }, { type: "reveal" }, { type: "ranking" });
+    const ranking = await current();
+    expect(plannedAction(ranking, "resume")?.command).toEqual({ type: "resume" });
+    expect(nextScreen(ranking, null, "resume")).toEqual({ note: "直前の画面に戻ります" });
+    // 映している間に同じものは選べず、普段の進行に戻る
+    expect(keptChoice(ranking, "ranking")).toBeNull();
   });
 
   it("次の画面は、締め切り・人数・正解の順に進む", async () => {

@@ -36,6 +36,8 @@ import {
   withCutType,
   type CutForm,
   isAvailable,
+  keptChoice,
+  plannedAction,
   liveAlert,
   mainAction,
   nextNumber,
@@ -50,6 +52,7 @@ import {
   viewOf,
   type AdminView,
   type Confirmation,
+  type ScreenChoice,
 } from "./model.js";
 import { joinUrl } from "../screen/logic.js";
 import { writeDraft } from "./editor-model.js";
@@ -112,6 +115,8 @@ let shownTie = "";
 let browsing: number | null = null;
 /** 問題の一覧で「次に出す」に選んだ問題（この画面だけ） */
 let picked: number | null = null;
+/** モーダルで選んだ、次に映すもの（この画面だけ）。大きなボタンを押すまで送らない */
+let planned: ScreenChoice | null = null;
 /** 足切りの条件の入力（この画面だけ） */
 let cutForm: CutForm | null = null;
 
@@ -200,6 +205,7 @@ async function send(command: AdminCommand) {
   // 操作の結果が見えるように、今の問題の表示へ戻す。出題は、新しい問題が届くまで下見のままにする
   // （先に戻すと、送っている間だけ大きなボタンが「次の問題を確認」に戻る）
   if (command.type !== "start") browsing = null;
+  planned = null;
   sending = true;
   render();
   try {
@@ -563,7 +569,10 @@ function renderLive(current: AdminState) {
 
 /** 条件を決めている足切りのボタン。決めていなければ`null` */
 function cuttingAction(current: AdminState) {
-  return current.cutting && cutForm?.open && browsing === null ? cutAction(current.cutting, cutForm) : null;
+  // モーダルで映すものを選んでいる間は、そちらを優先する
+  return planned === null && current.cutting && cutForm?.open && browsing === null
+    ? cutAction(current.cutting, cutForm)
+    : null;
 }
 
 function renderCut(current: AdminState) {
@@ -640,17 +649,19 @@ function setCutForm(update: (form: CutForm) => CutForm) {
 
 function renderOps(current: AdminState) {
   const cutting = cuttingAction(current);
-  const action = cutting ?? mainAction(current, picked);
+  const override = plannedAction(current, planned);
+  const action = cutting ?? override ?? mainAction(current, picked);
   const main = element<HTMLButtonElement>("main-action");
   const locked = sending || Date.now() < lockedUntil;
   main.querySelector("span")!.textContent = action?.label ?? "—";
   main.querySelector("small")!.textContent =
     action?.sub ?? (current.configured ? "全問を出題しました" : "設定を入力してください");
   main.disabled = locked || !action || !!cutting?.disabled;
-  const step = cutting ? null : mainAction(current, picked);
+  element("next-frame").closest("figure")!.classList.toggle("planned", !!override);
+  const step = cutting || override ? null : mainAction(current, picked);
   main.classList.toggle("ready", !!step?.ready);
   main.classList.toggle("go", !!step?.go);
-  const skip = cutting ? null : skipAction(current, picked);
+  const skip = cutting ? null : override ? { label: "やめる（元の操作に戻す）" } : skipAction(current, picked);
   const skipButton = element<HTMLButtonElement>("skip-action");
   skipButton.hidden = !skip;
   skipButton.textContent = skip?.label ?? "";
@@ -663,6 +674,28 @@ function renderOps(current: AdminState) {
     // 選ばれている方は、薄くせずに今映しているものとして見せる（押しても何もしない）
     button.disabled = !selected && (locked || !isAvailable(type, current));
   }
+  const unusable = !current.configured || !!current.ended;
+  element<HTMLButtonElement>("next-open").disabled = unusable;
+  element<HTMLButtonElement>("next-more").disabled = unusable;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-next]")) {
+    const type = button.dataset.next as ScreenChoice;
+    const selected = type === (planned ?? chosen);
+    button.setAttribute("aria-pressed", String(selected));
+    button.querySelector("small")!.textContent = !selected ? "" : planned ? "● 選択中" : "● 映っています";
+    // 「進行中」は、選ぶのをやめる意味でいつでも押せる
+    button.disabled = !selected && type !== "resume" && (locked || !isAvailable(type, current));
+  }
+}
+
+/** モーダルで映すものを選ぶ。送るのは大きなボタンを押してから */
+function plan(choice: ScreenChoice | null) {
+  if (!state) return;
+  planned = keptChoice(state, choice);
+  browsing = null;
+  element<HTMLDialogElement>("next-dialog").close();
+  // 大きなボタンの中身が替わるので、押そうとしていた操作と取り違えないようにする
+  lockOps();
+  render();
 }
 
 function renderQuestions(current: AdminState) {
@@ -706,6 +739,7 @@ function renderQuestions(current: AdminState) {
 /** 一覧から、次に出す問題を選ぶ。出すのは大きなボタンを押してから */
 function pick(number: number | null) {
   picked = number;
+  planned = null;
   browsing = null;
   // 大きなボタンの中身が替わるので、押そうとしていた操作と取り違えないようにする
   lockOps();
@@ -715,7 +749,7 @@ function pick(number: number | null) {
 /** 「次の画面」に渡した最後の内容 */
 function renderNext(current: AdminState) {
   const cutting = cuttingAction(current);
-  const next = cutting ? { note: "脱落の発表" } : nextScreen(current, picked);
+  const next = cutting ? { note: "脱落の発表" } : nextScreen(current, picked, planned);
   const note = element("next-note");
   note.hidden = "screen" in next;
   note.textContent = "note" in next ? next.note : "";
@@ -841,6 +875,7 @@ function renderRanking(current: AdminState) {
 function render() {
   if (!state) return;
   picked = pickedNumber(state, picked);
+  planned = keptChoice(state, planned);
   element("title").textContent = state.configured ? state.title : "（未設定の大会）";
   const { player, screen, admin } = state.connections;
   element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
@@ -984,7 +1019,7 @@ function showLogin(message = "") {
   element("login-view").hidden = false;
   element("login-error").textContent = message;
   // 作った直後の小窓は、アクセスキーを一度しか出せないので閉じない
-  for (const id of ["dialog", "key-dialog"]) {
+  for (const id of ["dialog", "key-dialog", "next-dialog"]) {
     const dialog = element<HTMLDialogElement>(id);
     if (dialog.open) dialog.close();
   }
@@ -1015,6 +1050,7 @@ function open(id: string) {
   shownTie = "";
   browsing = null;
   picked = null;
+  planned = null;
   nextState = null;
   cutForm = null;
   players.reset();
@@ -1034,7 +1070,7 @@ function open(id: string) {
   }
   element<HTMLAnchorElement>("poster-button").href = `/admin/poster?event=${id}`;
   // 届くまでは、前の大会の内容と操作を残さない
-  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-view button[data-command], #main-action, #skip-action")) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#app-view button[data-command], #main-action, #skip-action, #next-open, #next-more")) {
     button.disabled = true;
   }
   for (const part of ["question", "number", "phase", "note", "connections", "participants"]) {
@@ -1107,8 +1143,12 @@ function open(id: string) {
           // 「脱落を発表」の後も、同じボタンが次の操作に替わる
           previous.lastCut?.section !== state.lastCut?.section ||
           // 問題だけを出した後は、同じボタンが「スタート」に替わる（`phase`も`round`も変わらない）
-          previous.standby?.number !== state.standby?.number)
+          previous.standby?.number !== state.standby?.number ||
+          // 操作説明を映した後も同じ
+          !!previous.intro !== !!state.intro)
       ) {
+        // 進行が進んだら（別の端末の操作を含む）、選んでおいた映すものは忘れる
+        planned = null;
         lockOps();
       }
       render();
@@ -1355,10 +1395,11 @@ element("main-action").addEventListener("click", () => {
     if (!cutting.disabled) void send(cutting.command);
     return;
   }
-  const action = state && mainAction(state, picked);
+  const action = state && (plannedAction(state, planned) ?? mainAction(state, picked));
   if (action) void send(action.command);
 });
 element("skip-action").addEventListener("click", () => {
+  if (planned !== null) return plan(null);
   const action = state && skipAction(state, picked);
   if (action) void send(action.command);
 });
@@ -1367,6 +1408,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-c
     if (button.getAttribute("aria-pressed") === "true") return;
     void send({ type: button.dataset.command } as AdminCommand);
   });
+}
+const nextDialog = element<HTMLDialogElement>("next-dialog");
+for (const id of ["next-open", "next-more"]) {
+  element(id).addEventListener("click", () => {
+    if (!nextDialog.open) nextDialog.showModal();
+  });
+}
+// 外側の暗い部分を押しても閉じる
+nextDialog.addEventListener("click", (event) => {
+  if (event.target === nextDialog) nextDialog.close();
+});
+for (const button of nextDialog.querySelectorAll<HTMLButtonElement>("button[data-next]")) {
+  button.addEventListener("click", () => plan(button.dataset.next as ScreenChoice));
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-export]")) {
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
