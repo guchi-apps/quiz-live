@@ -17,7 +17,8 @@ export function timerSegments(seconds: number) {
 }
 
 export function timerView(remainingMs: number, seconds: number) {
-  const number = Math.ceil(Math.max(0, remainingMs) / 1000);
+  // 数え始める前の「ため」の間は、制限時間の秒数のままにする
+  const number = Math.min(seconds, Math.ceil(Math.max(0, remainingMs) / 1000));
   const { unit, count } = timerSegments(seconds);
   return {
     number,

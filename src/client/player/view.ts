@@ -87,7 +87,7 @@ export function renderTimer(asking: QuestionView | TiebreakView, remainingMs: nu
   // 通常の問題と同点決勝で、置き場所だけが違う
   const prefix = "groups" in asking ? "tb-" : "";
   element(`${prefix}bar`).style.transform = `scaleX(${ratio})`;
-  element(`${prefix}seconds`).textContent = `残り ${Math.ceil(remainingMs / 1000)} 秒`;
+  element(`${prefix}seconds`).textContent = `残り ${Math.min(asking.seconds, Math.ceil(remainingMs / 1000))} 秒`;
 }
 
 const STATUS_TEXT = {

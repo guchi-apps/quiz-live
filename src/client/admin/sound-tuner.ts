@@ -2,12 +2,14 @@
  * 大会の一覧の、効果音の開始時刻合わせ。スクリーンと同じ残り時間の表示と、効果音を一緒に動かす。
  * 鳴らす位置の計算は本番と同じ`playback`、数字はスクリーンと同じ`timerView`を使う。
  */
-import { SOUND_SECONDS } from "../../shared/config.js";
+import { SOUND_LEAD_MS, SOUND_SECONDS } from "../../shared/config.js";
 import { playback } from "../common/sound-model.js";
 import { timerSegments, timerView } from "../screen/logic.js";
 import { shiftEarlier, startLabel } from "./sound-tuner-model.js";
 
 const FULL_MS = SOUND_SECONDS * 1000;
+/** 出題した瞬間の残り。本番と同じく、数え始める前の「ため」を含む */
+const FROM_MS = FULL_MS + SOUND_LEAD_MS;
 const END_MS = 3000;
 
 const element = <T extends Element = HTMLElement>(id: string) =>
@@ -171,7 +173,7 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
     });
   }
 
-  playFull.addEventListener("click", () => (playing ? stop() : void play(FULL_MS)));
+  playFull.addEventListener("click", () => (playing ? stop() : void play(FROM_MS)));
   playEnd.addEventListener("click", () => void play(END_MS));
   for (const step of steps) {
     step.addEventListener("click", () => change(shiftEarlier(zeroMs, Number(step.dataset.earlier))));
