@@ -43,8 +43,9 @@
 
       <div class="events-wrap">
         <section class="sec">
-          <h2><span class="ic ic-tiebreaks" aria-hidden="true">♪</span>カウントダウンの効果音</h2>
+          <h2><span class="ic ic-tiebreaks" aria-hidden="true">♪</span>効果音</h2>
           <div class="grp sound-grp">
+            <div id="sound-kinds" class="sound-kinds" role="group" aria-label="効果音の種類"></div>
             <p id="sound-status" class="hint" role="status"></p>
             <div id="sound-registered" hidden>
               <div class="sound-stage">
@@ -55,7 +56,7 @@
                 </div>
                 <div class="sound-wave" aria-hidden="true">
                   <canvas id="sound-wave"></canvas>
-                  <i id="sound-mark-start" class="sound-mark"><span>画面 10</span></i>
+                  <i id="sound-mark-start" class="sound-mark"><span>数え始め</span></i>
                   <i id="sound-mark-zero" class="sound-mark end"><span>画面 0</span></i>
                   <i id="sound-head" class="sound-head" hidden></i>
                 </div>
@@ -90,7 +91,7 @@
             </div>
             <input type="file" id="sound-file" accept=".mp3,audio/mpeg" hidden />
           </div>
-          <p class="foot">MP3（1.5MBまで）を1つ登録すると、すべての大会の、制限時間が10秒の問題で鳴らせます。聴けるのは司会用画面を開ける人だけで、参加者には配られません。ただし大会は誰でも作れるので、大会を作れば誰でも聴けます。</p>
+          <p class="foot">MP3（1.5MBまで）を種類ごとに1つずつ登録でき、すべての大会で鳴らせます。10・15・20秒の音は制限時間がその秒数の出題中に、ほかの音は問題を出した時・回答人数が出た時・正解が出た時に鳴ります。聴けるのは司会用画面を開ける人だけで、参加者には配られません。ただし大会は誰でも作れるので、大会を作れば誰でも聴けます。</p>
         </section>
 
         <section class="sec">

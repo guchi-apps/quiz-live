@@ -79,8 +79,9 @@
               <div id="preview-frame" class="frame"></div>
             </figure>
             <figure class="next">
-              <figcaption><i aria-hidden="true"></i>次の画面</figcaption>
+              <figcaption><i aria-hidden="true"></i>次の画面<span aria-hidden="true">変更 ▾</span></figcaption>
               <div class="frame"><div id="next-frame"></div><p id="next-note" hidden></p></div>
+              <button type="button" id="next-open" class="next-open" aria-haspopup="dialog" aria-label="次の画面に映すものを選ぶ"></button>
             </figure>
           </div>
         </details>
@@ -188,7 +189,10 @@
         <section class="sec ops-sec" aria-label="進行の操作">
         <h2><span class="ic ic-questions" aria-hidden="true">★</span>進行の操作</h2>
         <div class="card ops">
-          <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
+          <div class="main-row">
+            <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
+            <button type="button" id="next-more" class="next-more" aria-haspopup="dialog" aria-label="映すものを選ぶ">▾</button>
+          </div>
           <button type="button" id="skip-action" class="btn skip" hidden></button>
           <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
           <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
@@ -200,9 +204,9 @@
           <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
         </div>
         </section>
-        <section class="card sound" aria-label="カウントダウンの音">
+        <section class="card sound" aria-label="効果音">
           <button type="button" id="sound-button" class="btn"></button>
-          <p class="hint">10秒の問題の間、この端末からカウントダウンの音が鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
+          <p class="hint">登録してある効果音が、この端末から鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
         </section>
 
         </div>
@@ -353,6 +357,20 @@
         <button type="button" id="created-copy-all" class="btn">4つをまとめてコピー</button>
         <label class="created-check"><input type="checkbox" id="created-saved" />大会IDとアクセスキーを保存しました</label>
         <button type="submit" value="ok" id="created-open" class="btn blue" disabled>司会用画面へ進む</button>
+      </form>
+    </dialog>
+
+    <dialog id="next-dialog" aria-labelledby="next-title">
+      <form method="dialog">
+        <h2 id="next-title">次の画面に映すもの</h2>
+        <div class="next-options">
+          <button type="button" class="btn" data-next="resume">進行中<small></small></button>
+          <button type="button" class="btn" data-next="intro">説明<small></small></button>
+          <button type="button" class="btn" data-next="ranking">ランキング<small></small></button>
+          <button type="button" class="btn" data-next="idle">待機<small></small></button>
+        </div>
+        <p class="hint">選んだだけでは映りません。大きなボタンを押すと切り替わります。</p>
+        <button value="cancel" class="btn">閉じる</button>
       </form>
     </dialog>
 

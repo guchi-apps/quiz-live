@@ -21,6 +21,10 @@ import {
   MAX_SOUND_BYTES,
   MAX_SOUND_ZERO_MS,
   SOUND_ZERO_HEADER,
+  isSoundKind,
+  soundSeconds,
+  type SoundKind,
+  type SoundListResult,
   type AccessKind,
   type AccessLogResult,
   type AiStatusResult,
@@ -32,7 +36,7 @@ import {
 export { EventRegistry } from "./server/event-registry";
 export { QuizEvent } from "./server/quiz-event";
 
-const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images|ai-questions|sound)$/;
+const EVENT_PATH = /^\/api\/events\/([^/]+)\/(ws|state|answers|config|commands|participants|recover|export|players|data|access-key|images|ai-questions|sound|sounds)$/;
 /** 保存した画像1枚の場所 */
 const IMAGE_PATH = /^\/api\/events\/([^/]+)\/images\/([0-9a-f]{32})$/;
 
@@ -183,8 +187,8 @@ async function createEvent(env: Env, admin: boolean): Promise<Response> {
 }
 
 /** 効果音の応答。読める人が限られるので、キャッシュには残さない */
-async function soundResponse(env: Env): Promise<Response> {
-  const sound = await registryOf(env).getSound();
+async function soundResponse(env: Env, kind: SoundKind): Promise<Response> {
+  const sound = await registryOf(env).getSound(kind);
   if (!sound) return failure(404, "効果音が登録されていません");
   return new Response(sound.data, {
     headers: {
@@ -196,22 +200,37 @@ async function soundResponse(env: Env): Promise<Response> {
   });
 }
 
+/** `?kind=`の効果音の種類。省くと10秒のカウントダウン（開いたままの前の版の画面のため） */
+function soundKindOf(request: Request): SoundKind | null {
+  const kind = new URL(request.url).searchParams.get("kind") ?? "countdown10";
+  return isSoundKind(kind) ? kind : null;
+}
+
+async function soundList(env: Env): Promise<Response> {
+  return json({ ok: true, sounds: await registryOf(env).soundKinds() } satisfies SoundListResult);
+}
+
 /** MP3の先頭（ID3タグかフレームの同期語）か */
 function looksLikeMp3(data: ArrayBuffer): boolean {
   const [a, b, c] = new Uint8Array(data);
   return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && ((b ?? 0) & 0xe0) === 0xe0);
 }
 
-/** `/api/sound`。カウントダウンの効果音の登録・試聴・削除。管理キーだけ */
+/** `/api/sound`（登録・試聴・削除）と`/api/sounds`（登録してある種類）。管理キーだけ */
 async function handleSound(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!(await isAdminRequest(request, env))) {
     countDenied(request, env, ctx);
     return failure(401, "管理キーが違います");
   }
   const registry = registryOf(env);
+  if (new URL(request.url).pathname === "/api/sounds") {
+    return request.method === "GET" ? soundList(env) : failure(405, "method not allowed");
+  }
+  const kind = soundKindOf(request);
+  if (!kind) return failure(400, "効果音の種類が正しくありません");
   switch (request.method) {
     case "GET":
-      return soundResponse(env);
+      return soundResponse(env, kind);
     case "PUT": {
       if (Number(request.headers.get("Content-Length")) > MAX_SOUND_BYTES) {
         return failure(413, "ファイルが大きすぎます（1.5MBまで）");
@@ -219,20 +238,21 @@ async function handleSound(request: Request, env: Env, ctx: ExecutionContext): P
       const data = await request.arrayBuffer();
       if (data.byteLength > MAX_SOUND_BYTES) return failure(413, "ファイルが大きすぎます（1.5MBまで）");
       if (!looksLikeMp3(data)) return failure(400, "MP3のファイルを選んでください");
-      await registry.setSound(data);
+      await registry.setSound(kind, data);
       return json({ ok: true });
     }
     case "PATCH": {
+      if (soundSeconds(kind) === null) return failure(400, "この効果音は開始時刻を変えられません");
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const zeroMs = body?.zeroMs;
       if (typeof zeroMs !== "number" || !Number.isInteger(zeroMs) || zeroMs < 0 || zeroMs > MAX_SOUND_ZERO_MS) {
         return failure(400, "位置は0〜60秒で指定してください");
       }
-      if (!(await registry.setSoundZero(zeroMs))) return failure(404, "効果音が登録されていません");
+      if (!(await registry.setSoundZero(kind, zeroMs))) return failure(404, "効果音が登録されていません");
       return json({ ok: true });
     }
     case "DELETE":
-      await registry.deleteSound();
+      await registry.deleteSound(kind);
       return json({ ok: true });
     default:
       return failure(405, "method not allowed");
@@ -339,11 +359,14 @@ async function handleEvent(
     }
 
     // 司会用画面を開ける人（管理キー・その大会のアクセスキー）だけが聴ける
-    case "GET sound": {
+    case "GET sound":
+    case "GET sounds": {
       const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       if ((await event().summary()) === null) return notFound();
-      return soundResponse(env);
+      if (action === "sounds") return soundList(env);
+      const kind = soundKindOf(request);
+      return kind ? soundResponse(env, kind) : failure(400, "効果音の種類が正しくありません");
     }
 
     case "POST images": {
@@ -477,7 +500,7 @@ export default {
 
     if (pathname === "/api/events") return handleEvents(request, env, ctx);
     if (pathname === "/api/access") return handleAccessLog(request, env, ctx);
-    if (pathname === "/api/sound") return handleSound(request, env, ctx);
+    if (pathname === "/api/sound" || pathname === "/api/sounds") return handleSound(request, env, ctx);
 
     const [, imageEventId, imageId] = IMAGE_PATH.exec(pathname) ?? [];
     if (imageEventId !== undefined && imageId !== undefined) {

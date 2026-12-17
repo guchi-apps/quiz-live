@@ -59,8 +59,15 @@ export const TIEBREAK_SECONDS = 30;
 
 /** 制限時間の初期値 */
 export const DEFAULT_SECONDS = 10;
-/** カウントダウンの効果音が鳴る制限時間。音源がこの長さに合わせて作られている */
-export const SOUND_SECONDS = 10;
+/** カウントダウンの効果音が鳴る制限時間。音源はそれぞれの長さに合わせて登録する */
+export const SOUND_SECONDS = [10, 15, 20] as const;
+/**
+ * 10秒の問題で、数え始める前に置く「ため」（ミリ秒）。出題と同時に音を途中から鳴らすと頭が欠けるので、
+ * この間に鳴り始められるようにする。画面は制限時間の秒数を出したままで、締め切りもこの分だけ後ろになる
+ */
+export const SOUND_LEAD_MS = 500;
+/** その制限時間の問題に置く「ため」。効果音の登録の有無によらず同じ */
+export const leadMs = (seconds: number): number => (seconds === 10 ? SOUND_LEAD_MS : 0);
 
 export interface EventConfig {
   title: string;

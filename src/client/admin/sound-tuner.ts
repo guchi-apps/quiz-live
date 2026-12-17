@@ -1,13 +1,13 @@
 /**
- * 大会の一覧の、効果音の開始時刻合わせ。スクリーンと同じ残り時間の表示と、効果音を一緒に動かす。
- * 鳴らす位置の計算は本番と同じ`playback`、数字はスクリーンと同じ`timerView`を使う。
+ * 大会の一覧の、効果音の試聴と開始時刻合わせ。カウントダウンの音は、スクリーンと同じ残り時間の表示と
+ * 一緒に動かす。鳴らす位置の計算は本番と同じ`playback`、数字はスクリーンと同じ`timerView`を使う。
+ * 出来事の音（秒数なし）は、頭から鳴らすだけ
  */
-import { SOUND_SECONDS } from "../../shared/config.js";
+import { leadMs } from "../../shared/config.js";
 import { playback } from "../common/sound-model.js";
 import { timerSegments, timerView } from "../screen/logic.js";
 import { shiftEarlier, startLabel } from "./sound-tuner-model.js";
 
-const FULL_MS = SOUND_SECONDS * 1000;
 const END_MS = 3000;
 
 const element = <T extends Element = HTMLElement>(id: string) =>
@@ -16,24 +16,31 @@ const element = <T extends Element = HTMLElement>(id: string) =>
 export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
   const timer = element("sound-timer");
   const number = timer.querySelector("b")!;
-  const { count } = timerSegments(SOUND_SECONDS);
-  const arcs = Array.from({ length: count }, (_, index) => {
-    const arc = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    const around = 2 * Math.PI * 164;
-    const gap = 9;
-    const length = around / count - gap;
-    for (const [name, value] of Object.entries({
-      cx: 180,
-      cy: 180,
-      r: 164,
-      "stroke-dasharray": `${length} ${around - length}`,
-      transform: `rotate(${(360 / count) * index - 90 + (180 * gap) / around} 180 180)`,
-    })) {
-      arc.setAttribute(name, String(value));
-    }
-    return arc;
-  });
-  timer.querySelector("svg")!.replaceChildren(...arcs);
+  let arcs: SVGCircleElement[] = [];
+  /** 表示中の音の制限時間。出来事の音は`null` */
+  let limit: number | null = null;
+  const fullMs = () => (limit ?? 0) * 1000;
+
+  function drawRing(seconds: number) {
+    const { count } = timerSegments(seconds);
+    arcs = Array.from({ length: count }, (_, index) => {
+      const arc = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      const around = 2 * Math.PI * 164;
+      const gap = 9;
+      const length = around / count - gap;
+      for (const [name, value] of Object.entries({
+        cx: 180,
+        cy: 180,
+        r: 164,
+        "stroke-dasharray": `${length} ${around - length}`,
+        transform: `rotate(${(360 / count) * index - 90 + (180 * gap) / around} 180 180)`,
+      })) {
+        arc.setAttribute(name, String(value));
+      }
+      return arc;
+    });
+    timer.querySelector("svg")!.replaceChildren(...arcs);
+  }
 
   const canvas = element<HTMLCanvasElement>("sound-wave");
   const head = element("sound-head");
@@ -58,7 +65,8 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
   let playGeneration = 0;
 
   function showTimer(remainingMs: number) {
-    const view = timerView(remainingMs, SOUND_SECONDS);
+    if (limit === null) return;
+    const view = timerView(remainingMs, limit);
     number.textContent = String(view.number);
     timer.classList.toggle("low", view.low);
     arcs.forEach((arc, index) => arc.classList.toggle("off", index >= view.lit));
@@ -70,16 +78,19 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
   }
 
   function render() {
-    const label = startLabel(zeroMs);
-    element("sound-start").textContent = label.value;
-    element("sound-start-detail").textContent = label.detail;
-    place(startMark, zeroMs - FULL_MS);
-    place(zeroMark, zeroMs);
+    if (limit !== null) {
+      const label = startLabel(zeroMs, limit);
+      element("sound-start").textContent = label.value;
+      element("sound-start-detail").textContent = label.detail;
+      startMark.querySelector("span")!.textContent = `画面 ${limit}`;
+      place(startMark, zeroMs - fullMs());
+      place(zeroMark, zeroMs);
+    }
     saveButton.disabled = resetButton.disabled = saving || zeroMs === savedZeroMs;
     for (const step of steps) {
       step.disabled = saving || shiftEarlier(zeroMs, Number(step.dataset.earlier)) === zeroMs;
     }
-    playFull.textContent = playing ? "■ 止める" : "▶ 画面と一緒に鳴らす";
+    playFull.textContent = playing ? "■ 止める" : limit === null ? "▶ 鳴らす" : "▶ 画面と一緒に鳴らす";
     playEnd.textContent = `▶ 残り${END_MS / 1000}秒から`;
   }
 
@@ -95,7 +106,7 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
     if (playing) cancelAnimationFrame(playing.frame);
     playing = null;
     head.hidden = true;
-    showTimer(FULL_MS);
+    showTimer(fullMs());
     render();
   }
 
@@ -171,7 +182,7 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
     });
   }
 
-  playFull.addEventListener("click", () => (playing ? stop() : void play(FULL_MS)));
+  playFull.addEventListener("click", () => (playing ? stop() : void play(fullMs() + (limit === null ? 0 : leadMs(limit)))));
   playEnd.addEventListener("click", () => void play(END_MS));
   for (const step of steps) {
     step.addEventListener("click", () => change(shiftEarlier(zeroMs, Number(step.dataset.earlier))));
@@ -190,9 +201,14 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
 
   return {
     /** 登録してある音源と位置を読み込む。`null`なら未登録 */
-    async load(registered: { blob: Blob; zeroMs: number } | null) {
+    async load(registered: { blob: Blob; zeroMs: number; seconds: number | null } | null) {
       const mine = ++loadGeneration;
       buffer = null;
+      if (registered) {
+        limit = registered.seconds;
+        if (limit !== null) drawRing(limit);
+        element("sound-registered").classList.toggle("oneshot", limit === null);
+      }
       stop();
       if (!registered) return;
       savedZeroMs = zeroMs = registered.zeroMs;

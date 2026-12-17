@@ -80,11 +80,35 @@ export interface RevealView {
 
 /** 保存できる効果音の大きさ。Durable ObjectsのSQLiteの1行（2MB）に収める */
 export const MAX_SOUND_BYTES = 1536 * 1024;
+/**
+ * 効果音の種類。`countdown*`は制限時間がその秒数の出題中、`question`は問題を出したとき、
+ * `counts`は回答人数が出たとき、`answer`は正解を強調したときに鳴る
+ */
+export const SOUND_KINDS = ["countdown10", "countdown15", "countdown20", "question", "counts", "answer"] as const;
+export type SoundKind = (typeof SOUND_KINDS)[number];
+
+export const isSoundKind = (value: unknown): value is SoundKind =>
+  (SOUND_KINDS as readonly unknown[]).includes(value);
+
+/** カウントダウンの音の秒数。出来事に合わせて鳴らす音は`null` */
+export function soundSeconds(kind: SoundKind): number | null {
+  return kind.startsWith("countdown") ? Number(kind.slice("countdown".length)) : null;
+}
+
 /** 効果音の「0秒になる位置」（音の頭からのミリ秒）の初期値と上限 */
-export const DEFAULT_SOUND_ZERO_MS = 10_050;
+export function defaultSoundZeroMs(kind: SoundKind): number {
+  const seconds = soundSeconds(kind);
+  return seconds === null ? 0 : seconds * 1000 + 50;
+}
 export const MAX_SOUND_ZERO_MS = 60_000;
 /** 効果音の応答で、「0秒になる位置」を返すヘッダー */
 export const SOUND_ZERO_HEADER = "X-Sound-Zero-Ms";
+
+/** 登録してある効果音の種類 */
+export interface SoundListResult {
+  ok: true;
+  sounds: SoundKind[];
+}
 
 export interface SoundZeroRequest {
   zeroMs: number;

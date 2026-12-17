@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  DEFAULT_SOUND_ZERO_MS,
+  defaultSoundZeroMs,
+  SOUND_KINDS,
+  type SoundKind,
   type AccessCount,
   type AccessKind,
   type AccessLogResult,
@@ -41,11 +43,17 @@ export class EventRegistry extends DurableObject<Env> {
         ip_hash TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
-      -- カウントダウンの効果音。サーバー全体で1つ
+      -- 10秒のカウントダウンの効果音。サーバー全体で1つ
       CREATE TABLE IF NOT EXISTS countdown_sound (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         data BLOB NOT NULL,
         -- 「0秒になる位置」（音の頭からのミリ秒）
+        zero_ms INTEGER NOT NULL
+      );
+      -- ほかの効果音。サーバー全体で種類ごとに1つ
+      CREATE TABLE IF NOT EXISTS sounds (
+        kind TEXT PRIMARY KEY,
+        data BLOB NOT NULL,
         zero_ms INTEGER NOT NULL
       );
       -- アクセスの件数（1時間・大会・種類ごと）。IPアドレスや端末の情報は持たない
@@ -77,35 +85,58 @@ export class EventRegistry extends DurableObject<Env> {
     return true;
   }
 
-  // ---- カウントダウンの効果音 ----
-  // 公開リポジトリに置けない音源なので、ここに持つ。読めるかどうかはWorkerが確かめる
+  // ---- 効果音 ----
+  // 公開リポジトリに置けない音源なので、ここに持つ。読めるかどうかはWorkerが確かめる。
+  // 10秒のカウントダウンだけは、前の版へ戻しても鳴るように`countdown_sound`のまま
 
-  getSound(): { data: ArrayBuffer; zeroMs: number } | null {
-    const row = this.ctx.storage.sql
-      .exec<{ data: ArrayBuffer; zero_ms: number }>("SELECT data, zero_ms FROM countdown_sound")
-      .toArray()[0];
+  getSound(kind: SoundKind): { data: ArrayBuffer; zeroMs: number } | null {
+    const { sql } = this.ctx.storage;
+    const row = (
+      kind === "countdown10"
+        ? sql.exec<{ data: ArrayBuffer; zero_ms: number }>("SELECT data, zero_ms FROM countdown_sound")
+        : sql.exec<{ data: ArrayBuffer; zero_ms: number }>("SELECT data, zero_ms FROM sounds WHERE kind = ?", kind)
+    ).toArray()[0];
     return row ? { data: row.data, zeroMs: row.zero_ms } : null;
   }
 
-  /** 登録・差し替え。位置は音源ごとに違うので、初期値へ戻す */
-  setSound(data: ArrayBuffer): void {
-    this.ctx.storage.sql.exec(
-      "INSERT OR REPLACE INTO countdown_sound (id, data, zero_ms) VALUES (1, ?, ?)",
-      data,
-      DEFAULT_SOUND_ZERO_MS,
+  /** 登録してある種類。音源そのものは読まない */
+  soundKinds(): SoundKind[] {
+    const stored = new Set(
+      this.ctx.storage.sql
+        .exec<{ kind: string }>(
+          "SELECT kind FROM sounds UNION ALL SELECT 'countdown10' AS kind FROM countdown_sound",
+        )
+        .toArray()
+        .map((row) => row.kind),
     );
+    return SOUND_KINDS.filter((kind) => stored.has(kind));
+  }
+
+  /** 登録・差し替え。位置は音源ごとに違うので、初期値へ戻す */
+  setSound(kind: SoundKind, data: ArrayBuffer): void {
+    const zeroMs = defaultSoundZeroMs(kind);
+    const { sql } = this.ctx.storage;
+    if (kind === "countdown10") {
+      sql.exec("INSERT OR REPLACE INTO countdown_sound (id, data, zero_ms) VALUES (1, ?, ?)", data, zeroMs);
+    } else {
+      sql.exec("INSERT OR REPLACE INTO sounds (kind, data, zero_ms) VALUES (?, ?, ?)", kind, data, zeroMs);
+    }
   }
 
   /** 音源が無ければ`false` */
-  setSoundZero(zeroMs: number): boolean {
-    return (
-      this.ctx.storage.sql.exec("UPDATE countdown_sound SET zero_ms = ? RETURNING id", zeroMs).toArray()
-        .length > 0
-    );
+  setSoundZero(kind: SoundKind, zeroMs: number): boolean {
+    const { sql } = this.ctx.storage;
+    const updated =
+      kind === "countdown10"
+        ? sql.exec("UPDATE countdown_sound SET zero_ms = ? RETURNING id", zeroMs)
+        : sql.exec("UPDATE sounds SET zero_ms = ? WHERE kind = ? RETURNING kind", zeroMs, kind);
+    return updated.toArray().length > 0;
   }
 
-  deleteSound(): void {
-    this.ctx.storage.sql.exec("DELETE FROM countdown_sound");
+  deleteSound(kind: SoundKind): void {
+    const { sql } = this.ctx.storage;
+    if (kind === "countdown10") sql.exec("DELETE FROM countdown_sound");
+    else sql.exec("DELETE FROM sounds WHERE kind = ?", kind);
   }
 
   // ---- アクセスの記録 ----
