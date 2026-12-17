@@ -17,6 +17,14 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.18.1",
+    date: "2026-12-18",
+    changes: [
+      "iPhoneで効果音のMP3ファイルを登録できなかった不具合を直しました。",
+      "読み込めない効果音が1つあっても、ほかの効果音は通常どおり鳴るようになりました。",
+    ],
+  },
+  {
     version: "0.18.0",
     date: "2026-12-18",
     changes: [
