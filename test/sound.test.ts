@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { soundChangeResult } from "../src/client/admin/events-model";
 import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
-import { cueOf, holdsDeadline, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
+import { cueOf, holdsDeadline, loadSounds, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
 import { timerView } from "../src/client/screen/logic";
 import { leadMs } from "../src/shared/config";
-import { defaultSoundZeroMs, SOUND_ZERO_HEADER, type ScreenState } from "../src/shared/protocol";
+import { defaultSoundZeroMs, MAX_SOUND_BYTES, SOUND_ZERO_HEADER, type ScreenState } from "../src/shared/protocol";
 import { ADMIN_KEY, create, request, run, setup, state } from "./helpers";
 
 // 中身は読まれないので、ID3タグの印だけを持つ架空のデータ
@@ -91,6 +92,32 @@ describe("効果音のAPI", () => {
 
   it("MP3でないものは登録しない", async () => {
     expect((await put(ADMIN_KEY, new TextEncoder().encode("hello"))).status).toBe(400);
+  });
+
+  it("上限ちょうどの大きさまで登録でき、超えると断る", async () => {
+    const data = new Uint8Array(MAX_SOUND_BYTES + 1);
+    data.set(MP3);
+    expect((await put(ADMIN_KEY, data.subarray(0, MAX_SOUND_BYTES))).status).toBe(200);
+    expect((await (await call("/api/sound", ADMIN_KEY)).arrayBuffer()).byteLength).toBe(MAX_SOUND_BYTES);
+    expect((await put(ADMIN_KEY, data)).status).toBe(413);
+  });
+});
+
+describe("効果音の登録への応答の文言", () => {
+  it("サーバーの文言はそのまま、JSONでない応答は状態コードを添える", () => {
+    expect(soundChangeResult(200, '{"ok":true}')).toEqual({ ok: true });
+    expect(soundChangeResult(400, '{"ok":false,"error":"MP3のファイルを選んでください"}')).toEqual({
+      ok: false,
+      error: "MP3のファイルを選んでください",
+    });
+    expect(soundChangeResult(413, "<html>Payload Too Large</html>")).toEqual({
+      ok: false,
+      error: "ファイルが大きすぎます（1.5MBまで）",
+    });
+    expect(soundChangeResult(502, "<html>Bad Gateway</html>")).toEqual({
+      ok: false,
+      error: "サーバーが受け付けませんでした（502）。もう一度お試しください",
+    });
   });
 });
 
@@ -239,5 +266,22 @@ describe("画面との合わせ方", () => {
     expect(shiftEarlier(10_050, -500)).toBe(9_550);
     expect(shiftEarlier(200, -500)).toBe(0);
     expect(shiftEarlier(59_900, 500)).toBe(60_000);
+  });
+});
+
+describe("効果音の読み込み", () => {
+  it("読めない音があっても、ほかの音は使い、読めなかった種類を返す", async () => {
+    const { loaded, skipped } = await loadSounds(["countdown10", "question", "answer"], async (kind) => {
+      if (kind === "question") throw new Error("decode");
+      return kind;
+    });
+    expect([...loaded.keys()]).toEqual(["countdown10", "answer"]);
+    expect(skipped).toEqual(["question"]);
+  });
+
+  it("全部読めなければ、使える音は無い", async () => {
+    const { loaded, skipped } = await loadSounds(["counts"], () => Promise.reject(new Error("404")));
+    expect(loaded.size).toBe(0);
+    expect(skipped).toEqual(["counts"]);
   });
 });

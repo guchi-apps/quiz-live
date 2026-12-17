@@ -1,6 +1,28 @@
 /** 効果音の、鳴らす条件と位置。画面の部品（`sound.ts`）から分けてある */
 import { SOUND_SECONDS } from "../../shared/config.js";
-import type { EventState } from "../../shared/protocol.js";
+import type { EventState, SoundKind } from "../../shared/protocol.js";
+
+/** 画面に出す効果音の名前 */
+export const SOUND_NAMES: Record<SoundKind, string> = {
+  countdown10: "10秒のカウントダウン",
+  countdown15: "15秒のカウントダウン",
+  countdown20: "20秒のカウントダウン",
+  question: "問題を出す時の音",
+  counts: "回答人数を出す時の音",
+  answer: "正解を出す時の音",
+};
+
+/** 種類ごとに読み込む。読めない音があっても、ほかの音は使う（読めなかった種類は`skipped`） */
+export async function loadSounds<T>(kinds: readonly SoundKind[], load: (kind: SoundKind) => Promise<T>) {
+  const settled = await Promise.allSettled(kinds.map(async (kind) => load(kind)));
+  const loaded = new Map<SoundKind, T>();
+  const skipped: SoundKind[] = [];
+  settled.forEach((result, index) => {
+    if (result.status === "fulfilled") loaded.set(kinds[index]!, result.value);
+    else skipped.push(kinds[index]!);
+  });
+  return { loaded, skipped };
+}
 
 /** 音を合わせる相手。効果音を鳴らす出題中だけある */
 export interface Cue {
