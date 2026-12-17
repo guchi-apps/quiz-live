@@ -12,6 +12,7 @@ import {
   type SoundZeroRequest,
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
+import { SOUND_NAMES } from "../common/sound-model.js";
 import {
   countByFilter,
   eventPageUrl,
@@ -98,13 +99,13 @@ async function load(key: string): Promise<LoadResult> {
 
 // ---- 効果音 ----
 
-const SOUND_LABELS: Record<SoundKind, { tab: string; name: string }> = {
-  countdown10: { tab: "10秒", name: "10秒のカウントダウン" },
-  countdown15: { tab: "15秒", name: "15秒のカウントダウン" },
-  countdown20: { tab: "20秒", name: "20秒のカウントダウン" },
-  question: { tab: "出題", name: "問題を出す時の音" },
-  counts: { tab: "回答人数", name: "回答人数を出す時の音" },
-  answer: { tab: "正解", name: "正解を出す時の音" },
+const SOUND_TABS: Record<SoundKind, string> = {
+  countdown10: "10秒",
+  countdown15: "15秒",
+  countdown20: "20秒",
+  question: "出題",
+  counts: "回答人数",
+  answer: "正解",
 };
 
 /** 登録・試聴する種類 */
@@ -136,13 +137,13 @@ element("sound-kinds").replaceChildren(...soundTabs.map((tab) => tab.button));
 
 function renderSoundTabs() {
   for (const { kind, button } of soundTabs) {
-    button.textContent = `${SOUND_LABELS[kind].tab}${registeredSounds.has(kind) ? " ✓" : ""}`;
+    button.textContent = `${SOUND_TABS[kind]}${registeredSounds.has(kind) ? " ✓" : ""}`;
     button.setAttribute("aria-pressed", String(kind === soundKind));
   }
 }
 
 function showSound(sound: { blob: Blob; zeroMs: number } | null, status: string) {
-  element("sound-status").textContent = `${SOUND_LABELS[soundKind].name}：${status}`;
+  element("sound-status").textContent = `${SOUND_NAMES[soundKind]}：${status}`;
   element("sound-registered").hidden = !sound;
   element("sound-delete").hidden = !sound;
   element("sound-choose").textContent = sound ? "別のMP3に差し替える" : "MP3を選んで登録";
@@ -213,7 +214,7 @@ element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
 });
 element("sound-delete").addEventListener("click", () => {
   const kind = soundKind;
-  if (confirm(`${SOUND_LABELS[kind].name}を削除しますか？ すべての大会で鳴らなくなります`)) {
+  if (confirm(`${SOUND_NAMES[kind]}を削除しますか？ すべての大会で鳴らなくなります`)) {
     void changeSound(kind, { method: "DELETE" }, "効果音を削除しました");
   }
 });

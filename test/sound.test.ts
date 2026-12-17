@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
-import { cueOf, holdsDeadline, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
+import { cueOf, holdsDeadline, loadSounds, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
 import { timerView } from "../src/client/screen/logic";
 import { leadMs } from "../src/shared/config";
 import { defaultSoundZeroMs, SOUND_ZERO_HEADER, type ScreenState } from "../src/shared/protocol";
@@ -239,5 +239,22 @@ describe("画面との合わせ方", () => {
     expect(shiftEarlier(10_050, -500)).toBe(9_550);
     expect(shiftEarlier(200, -500)).toBe(0);
     expect(shiftEarlier(59_900, 500)).toBe(60_000);
+  });
+});
+
+describe("効果音の読み込み", () => {
+  it("読めない音があっても、ほかの音は使い、読めなかった種類を返す", async () => {
+    const { loaded, skipped } = await loadSounds(["countdown10", "question", "answer"], async (kind) => {
+      if (kind === "question") throw new Error("decode");
+      return kind;
+    });
+    expect([...loaded.keys()]).toEqual(["countdown10", "answer"]);
+    expect(skipped).toEqual(["question"]);
+  });
+
+  it("全部読めなければ、使える音は無い", async () => {
+    const { loaded, skipped } = await loadSounds(["counts"], () => Promise.reject(new Error("404")));
+    expect(loaded.size).toBe(0);
+    expect(skipped).toEqual(["counts"]);
   });
 });

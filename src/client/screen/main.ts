@@ -5,7 +5,7 @@
 import type { ScreenState } from "../../shared/protocol.js";
 import { adminStore } from "../admin/model.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
-import { createEventSound, ENABLE_ERRORS } from "../common/sound.js";
+import { createEventSound, ENABLE_ERRORS, skippedMessage } from "../common/sound.js";
 import { outdated } from "../player/model.js";
 import { applyTheme } from "../common/theme.js";
 import { parseEventId } from "./logic.js";
@@ -58,9 +58,11 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
     const button = document.createElement("button");
     button.type = "button";
     button.className = "sound-button";
-    const show = (label: string) => {
+    let dimTimer: ReturnType<typeof setTimeout> | undefined;
+    const show = (label: string, dim = sound.enabled) => {
+      clearTimeout(dimTimer);
       button.textContent = label;
-      button.classList.toggle("on", sound.enabled);
+      button.classList.toggle("on", dim);
     };
     show("🔇 音を出す");
     button.addEventListener("click", async () => {
@@ -74,7 +76,11 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
       show("読み込み中…");
       const result = await sound.enable(id, keys.keyFor(id));
       button.disabled = false;
-      show(result === "ok" ? "🔊 音あり" : ENABLE_ERRORS[result]);
+      if (result !== "ok") return show(ENABLE_ERRORS[result]);
+      if (sound.skipped.length === 0) return show("🔊 音あり");
+      // 読めない音の知らせは、読める間だけ薄くしない
+      show(`🔊 音あり。${skippedMessage(sound.skipped)}`, false);
+      dimTimer = setTimeout(() => button.classList.add("on"), 8000);
     });
     document.body.append(button);
   }

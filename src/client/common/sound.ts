@@ -12,12 +12,14 @@ import {
 } from "../../shared/protocol.js";
 import {
   cueOf,
+  loadSounds,
   momentsBetween,
   nextDeadline,
   playback,
   sceneKey,
   sceneOf,
   soundAction,
+  SOUND_NAMES,
   type Moment,
   type Scene,
 } from "./sound-model.js";
@@ -30,6 +32,10 @@ export const ENABLE_ERRORS: Record<Exclude<EnableResult, "ok">, string> = {
   failed: "効果音を読み込めませんでした。もう一度押してください",
 };
 
+/** 一部の音だけ読めなかったときの知らせ */
+export const skippedMessage = (skipped: readonly SoundKind[]) =>
+  `読めない効果音があります（${skipped.map((kind) => SOUND_NAMES[kind]).join("・")}）。ほかの音は鳴ります`;
+
 interface Loaded {
   buffer: AudioBuffer;
   zeroMs: number;
@@ -38,6 +44,8 @@ interface Loaded {
 export function createEventSound() {
   let context: AudioContext | null = null;
   let loaded: Map<SoundKind, Loaded> | null = null;
+  /** 登録してあるのに読み込めなかった種類 */
+  let skipped: SoundKind[] = [];
   let source: AudioBufferSourceNode | null = null;
   /** 最後に届いた出題の、制限時間が0になる時刻（`performance.now()`の時刻） */
   let target: { round: number; deadline: number; seconds: number } | null = null;
@@ -108,11 +116,17 @@ export function createEventSound() {
     void context?.close();
     context = null;
     loaded = null;
+    skipped = [];
   }
 
   return {
     get enabled() {
       return loaded !== null;
+    },
+
+    /** 音を出せても、読み込めずに鳴らない種類 */
+    get skipped(): readonly SoundKind[] {
+      return skipped;
     },
 
     /** 状態が届くたびに呼ぶ。大会を離れたら`null` */
@@ -152,18 +166,17 @@ export function createEventSound() {
         if (listed.status === 401) result = "denied";
         else if (listed.ok) {
           const { sounds } = (await listed.json()) as SoundListResult;
-          const entries = await Promise.all(
-            sounds.map(async (kind): Promise<[SoundKind, Loaded]> => {
-              const response = await get(`sound?kind=${kind}`);
-              if (!response.ok) throw new Error(String(response.status));
-              const buffer = await created.decodeAudioData(await response.arrayBuffer());
-              return [kind, { buffer, zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)) }];
-            }),
-          );
+          const read = await loadSounds(sounds, async (kind): Promise<Loaded> => {
+            const response = await get(`sound?kind=${kind}`);
+            if (!response.ok) throw new Error(String(response.status));
+            const buffer = await created.decodeAudioData(await response.arrayBuffer());
+            return { buffer, zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)) };
+          });
           if (mine !== generation) return "failed";
-          if (entries.length === 0) result = "missing";
-          else {
-            loaded = new Map(entries);
+          if (sounds.length === 0) result = "missing";
+          else if (read.loaded.size > 0) {
+            loaded = read.loaded;
+            skipped = read.skipped;
             sync();
             return "ok";
           }
