@@ -897,6 +897,9 @@ for (const theme of THEMES) {
 setupColorMode(element<HTMLButtonElement>("color-mode"), localStore(), { withLabel: true });
 
 const closeMenu = setupMenu();
+// 画面の下に固定する操作の帯（スマホ幅）に隠れないよう、下の余白を帯の高さに合わせる
+const ops = document.querySelector<HTMLElement>(".ops")!;
+new ResizeObserver(() => element("app-view").style.setProperty("--ops-height", `${ops.offsetHeight}px`)).observe(ops, { box: "border-box" });
 const players = setupPlayers({
   load: () => api("players"),
   eventId: () => eventId,
