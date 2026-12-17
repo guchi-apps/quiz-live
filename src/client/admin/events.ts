@@ -4,7 +4,6 @@ import {
   SOUND_KINDS,
   SOUND_ZERO_HEADER,
   soundSeconds,
-  type ApiResult,
   type EventListResult,
   type EventSummary,
   type SoundKind,
@@ -18,6 +17,7 @@ import {
   FILTERS,
   formatTime,
   hasDetails,
+  soundChangeResult,
   statusLabel,
   statusOf,
   titleText,
@@ -188,14 +188,17 @@ async function changeSound(kind: SoundKind, init: RequestInit, done: string): Pr
       store.clearKey();
       return showLogin("キーが違います");
     }
-    const result = (await response.json()) as ApiResult;
+    const result = soundChangeResult(response.status, await response.text());
     if (!result.ok) return toast(result.error);
     toast(done, false);
     await loadSound();
-  } catch {
-    toast("通信できませんでした。もう一度お試しください");
+  } catch (error) {
+    // 次に調べるときの手掛かりに、例外の種類を添える
+    toast(`通信できませんでした（${errorName(error)}）。電波のよい場所で、もう一度お試しください`);
   }
 }
+
+const errorName = (error: unknown) => (error instanceof Error ? error.name : "不明");
 
 /** ファイルを選び始めたときの種類。選んでいる間に切り替えても、そちらへは登録しない */
 let choosingKind: SoundKind = soundKind;
@@ -206,10 +209,24 @@ element("sound-choose").addEventListener("click", () => {
 element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
-  input.value = "";
+  const kind = choosingKind;
   if (!file) return;
-  if (file.size > MAX_SOUND_BYTES) return toast("ファイルが大きすぎます（1.5MBまで）");
-  void changeSound(choosingKind, { method: "PUT", body: file }, "効果音を登録しました");
+  if (file.size > MAX_SOUND_BYTES) {
+    input.value = "";
+    return toast("ファイルが大きすぎます（1.5MBまで）");
+  }
+  // iPhoneのSafariは、選択を空にすると選んだファイル（一時コピー）を読めなくなる。
+  // 送る前に中身を読み切ってから、同じファイルを選び直せるように空にする（#230）
+  void file.arrayBuffer().then(
+    (data) => {
+      input.value = "";
+      void changeSound(kind, { method: "PUT", body: data }, "効果音を登録しました");
+    },
+    (error: unknown) => {
+      input.value = "";
+      toast(`ファイルを読み込めませんでした（${errorName(error)}）。端末に保存してから選び直してください`);
+    },
+  );
 });
 element("sound-delete").addEventListener("click", () => {
   const kind = soundKind;

@@ -108,3 +108,22 @@ export function formatTime(at: number | null, now: number): string {
 
 /** 「開く」の行き先。管理キーで入るので、アクセスキーは聞かれない */
 export const eventPageUrl = (eventId: string) => `/admin/?event=${encodeURIComponent(eventId)}`;
+
+/**
+ * 効果音の登録・削除・位置の変更への応答を、成功か利用者へ出す文言にする。
+ * サーバーの手前（Cloudflare）が返すJSONでない応答も、通信の失敗とは分けて状態コードを添える
+ */
+export function soundChangeResult(status: number, text: string): { ok: true } | { ok: false; error: string } {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  if (typeof body === "object" && body !== null && "ok" in body) {
+    if (body.ok === true) return { ok: true };
+    if ("error" in body && typeof body.error === "string") return { ok: false, error: body.error };
+  }
+  if (status === 413) return { ok: false, error: "ファイルが大きすぎます（1.5MBまで）" };
+  return { ok: false, error: `サーバーが受け付けませんでした（${status}）。もう一度お試しください` };
+}
