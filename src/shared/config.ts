@@ -59,8 +59,8 @@ export const TIEBREAK_SECONDS = 30;
 
 /** 制限時間の初期値 */
 export const DEFAULT_SECONDS = 10;
-/** カウントダウンの効果音が鳴る制限時間。音源がこの長さに合わせて作られている */
-export const SOUND_SECONDS = 10;
+/** カウントダウンの効果音が鳴る制限時間。音源はそれぞれの長さに合わせて登録する */
+export const SOUND_SECONDS = [10, 15, 20] as const;
 
 export interface EventConfig {
   title: string;

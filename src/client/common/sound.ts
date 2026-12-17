@@ -1,11 +1,26 @@
 /**
- * カウントダウンの効果音。司会用画面とスクリーンで共用する。
+ * 効果音。司会用画面とスクリーンで共用する。
  *
  * 音源は公開できないので、司会用画面を開いたときに保存したキーでサーバーから読む。
  * ブラウザは操作があるまで音を出させないため、`enable`はボタンを押した中で呼ぶ。
  */
-import { SOUND_ZERO_HEADER } from "../../shared/protocol.js";
-import { nextDeadline, playback, soundAction, type Cue } from "./sound-model.js";
+import {
+  SOUND_ZERO_HEADER,
+  type EventState,
+  type SoundKind,
+  type SoundListResult,
+} from "../../shared/protocol.js";
+import {
+  cueOf,
+  momentsBetween,
+  nextDeadline,
+  playback,
+  sceneKey,
+  sceneOf,
+  soundAction,
+  type Moment,
+  type Scene,
+} from "./sound-model.js";
 
 export type EnableResult = "ok" | "denied" | "missing" | "failed";
 
@@ -15,15 +30,23 @@ export const ENABLE_ERRORS: Record<Exclude<EnableResult, "ok">, string> = {
   failed: "効果音を読み込めませんでした。もう一度押してください",
 };
 
-export function createCountdownSound() {
+interface Loaded {
+  buffer: AudioBuffer;
+  zeroMs: number;
+}
+
+export function createEventSound() {
   let context: AudioContext | null = null;
-  let buffer: AudioBuffer | null = null;
-  let zeroMs = 0;
+  let loaded: Map<SoundKind, Loaded> | null = null;
   let source: AudioBufferSourceNode | null = null;
   /** 最後に届いた出題の、制限時間が0になる時刻（`performance.now()`の時刻） */
-  let target: { round: number; deadline: number } | null = null;
+  let target: { round: number; deadline: number; seconds: number } | null = null;
   /** 鳴らし始めたときに合わせた相手 */
   let playing: { round: number; deadline: number } | null = null;
+  /** 最後に届いた場面。鳴らしていない間も追い、後から「音を出す」を押しても過ぎた音は鳴らさない */
+  let scene: Scene | null = null;
+  /** 出来事の音のうち、鳴っている・予約してあるもの */
+  let shots: AudioBufferSourceNode[] = [];
   /** 読み込み中に止められた・大会を替えたときに、古い読み込みを捨てる */
   let generation = 0;
 
@@ -34,43 +57,80 @@ export function createCountdownSound() {
     playing = null;
   }
 
+  function stopShots() {
+    for (const shot of shots) {
+      shot.stop();
+      shot.disconnect();
+    }
+    shots = [];
+  }
+
+  function start(buffer: AudioBuffer, delay: number, offset: number) {
+    const created = context!.createBufferSource();
+    created.buffer = buffer;
+    created.connect(context!.destination);
+    created.start(context!.currentTime + delay, offset);
+    return created;
+  }
+
   function sync() {
-    if (!context || !buffer) return;
+    if (!context || !loaded) return;
     if (!target) return stop();
     const now = performance.now();
     const action = soundAction(playing, { round: target.round, remainingMs: target.deadline - now }, now);
     if (action === "keep") return;
     stop();
     if (action === "stop") return;
+    const sound = loaded.get(`countdown${target.seconds}` as SoundKind);
+    if (!sound) return;
     const latencyMs = (context.outputLatency || context.baseLatency || 0) * 1000;
-    const at = playback(target.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
+    const at = playback(target.deadline - performance.now(), sound.zeroMs, sound.buffer.duration * 1000, latencyMs);
     if (!at) return;
-    source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.start(context.currentTime + at.delay, at.offset);
-    playing = { ...target };
+    source = start(sound.buffer, at.delay, at.offset);
+    playing = { round: target.round, deadline: target.deadline };
+  }
+
+  function play({ kind, delayMs }: Moment) {
+    const sound = loaded?.get(kind);
+    if (!context || !sound) return;
+    // 同点決勝でカウントダウンが鳴るときは、重ねない
+    if (kind === "question" && target && loaded?.has(`countdown${target.seconds}` as SoundKind)) return;
+    const delay = delayMs / 1000;
+    // 次の音が始まる所で、前の音を止める
+    for (const shot of shots) shot.stop(context.currentTime + delay);
+    shots.push(start(sound.buffer, delay, 0));
   }
 
   function disable() {
     generation++;
     stop();
+    stopShots();
     void context?.close();
     context = null;
-    buffer = null;
+    loaded = null;
   }
 
   return {
     get enabled() {
-      return buffer !== null;
+      return loaded !== null;
     },
 
-    /** 状態が届くたびに呼ぶ。鳴らす出題でなくなったら止める */
-    update(cue: Cue | null) {
+    /** 状態が届くたびに呼ぶ。大会を離れたら`null` */
+    update(state: EventState | null) {
+      const cue = state && cueOf(state);
       // 鳴らしていない間も数字と同じ時刻を持つ（途中で「音を出す」を押しても揃う）
       const previous = cue && target?.round === cue.round ? target.deadline : null;
-      target = cue && { round: cue.round, deadline: nextDeadline(previous, cue.remainingMs, performance.now()) };
+      target = cue && {
+        round: cue.round,
+        seconds: cue.seconds,
+        deadline: nextDeadline(previous, cue.remainingMs, performance.now()),
+      };
       sync();
+      const next = state && sceneOf(state);
+      const moments = next ? momentsBetween(scene, next) : [];
+      if (!next || (scene && sceneKey(scene) !== sceneKey(next))) stopShots();
+      scene = next;
+      moments.forEach(play);
     },
 
     async enable(eventId: string, key: string | null): Promise<EnableResult> {
@@ -81,21 +141,32 @@ export function createCountdownSound() {
       const created = new AudioContext();
       context = created;
       void created.resume();
-      let result: EnableResult = "failed";
-      try {
-        const response = await fetch(`/api/events/${eventId}/sound`, {
+      const get = (path: string) =>
+        fetch(`/api/events/${eventId}/${path}`, {
           headers: { Authorization: `Bearer ${key}` },
           cache: "no-store",
         });
-        if (response.status === 401) result = "denied";
-        else if (response.status === 404) result = "missing";
-        else if (response.ok) {
-          const decoded = await created.decodeAudioData(await response.arrayBuffer());
+      let result: EnableResult = "failed";
+      try {
+        const listed = await get("sounds");
+        if (listed.status === 401) result = "denied";
+        else if (listed.ok) {
+          const { sounds } = (await listed.json()) as SoundListResult;
+          const entries = await Promise.all(
+            sounds.map(async (kind): Promise<[SoundKind, Loaded]> => {
+              const response = await get(`sound?kind=${kind}`);
+              if (!response.ok) throw new Error(String(response.status));
+              const buffer = await created.decodeAudioData(await response.arrayBuffer());
+              return [kind, { buffer, zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)) }];
+            }),
+          );
           if (mine !== generation) return "failed";
-          zeroMs = Number(response.headers.get(SOUND_ZERO_HEADER));
-          buffer = decoded;
-          sync();
-          return "ok";
+          if (entries.length === 0) result = "missing";
+          else {
+            loaded = new Map(entries);
+            sync();
+            return "ok";
+          }
         }
       } catch {
         // 通信か、音声として読めなかった

@@ -1,10 +1,14 @@
 /** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。 */
 import {
   MAX_SOUND_BYTES,
+  SOUND_KINDS,
   SOUND_ZERO_HEADER,
+  soundSeconds,
   type ApiResult,
   type EventListResult,
   type EventSummary,
+  type SoundKind,
+  type SoundListResult,
   type SoundZeroRequest,
 } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
@@ -92,43 +96,94 @@ async function load(key: string): Promise<LoadResult> {
   }
 }
 
-// ---- カウントダウンの効果音 ----
+// ---- 効果音 ----
+
+const SOUND_LABELS: Record<SoundKind, { tab: string; name: string }> = {
+  countdown10: { tab: "10秒", name: "10秒のカウントダウン" },
+  countdown15: { tab: "15秒", name: "15秒のカウントダウン" },
+  countdown20: { tab: "20秒", name: "20秒のカウントダウン" },
+  question: { tab: "出題", name: "問題を出す時の音" },
+  counts: { tab: "回答人数", name: "回答人数を出す時の音" },
+  answer: { tab: "正解", name: "正解を出す時の音" },
+};
+
+/** 登録・試聴する種類 */
+let soundKind: SoundKind = "countdown10";
+let registeredSounds = new Set<SoundKind>();
+/** 読み込み中に種類を切り替えたら、古い結果を捨てる */
+let soundGeneration = 0;
+
+const soundUrl = (kind: SoundKind) => `/api/sound?kind=${kind}`;
 
 const tuner = createSoundTuner((zeroMs) =>
   changeSound(
+    soundKind,
     { method: "PATCH", body: JSON.stringify({ zeroMs } satisfies SoundZeroRequest) },
     "開始時刻を保存しました",
   ),
 );
 
+const soundTabs = SOUND_KINDS.map((kind) => {
+  const button = node("button");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    soundKind = kind;
+    void loadSound();
+  });
+  return { kind, button };
+});
+element("sound-kinds").replaceChildren(...soundTabs.map((tab) => tab.button));
+
+function renderSoundTabs() {
+  for (const { kind, button } of soundTabs) {
+    button.textContent = `${SOUND_LABELS[kind].tab}${registeredSounds.has(kind) ? " ✓" : ""}`;
+    button.setAttribute("aria-pressed", String(kind === soundKind));
+  }
+}
+
 function showSound(sound: { blob: Blob; zeroMs: number } | null, status: string) {
-  element("sound-status").textContent = status;
+  element("sound-status").textContent = `${SOUND_LABELS[soundKind].name}：${status}`;
   element("sound-registered").hidden = !sound;
   element("sound-delete").hidden = !sound;
   element("sound-choose").textContent = sound ? "別のMP3に差し替える" : "MP3を選んで登録";
-  void tuner.load(sound);
+  void tuner.load(sound && { ...sound, seconds: soundSeconds(soundKind) });
 }
 
 async function loadSound() {
+  const kind = soundKind;
+  const mine = ++soundGeneration;
+  const init: RequestInit = {
+    headers: { Authorization: `Bearer ${store.key() ?? ""}` },
+    cache: "no-store",
+  };
+  renderSoundTabs();
+  // 前の種類の音を、切り替えた先のものとして操作できないようにする
+  showSound(null, "読み込んでいます…");
   try {
-    const response = await fetch("/api/sound", {
-      headers: { Authorization: `Bearer ${store.key() ?? ""}` },
-      cache: "no-store",
-    });
-    if (response.status === 404) return showSound(null, "まだ登録していません。");
-    if (!response.ok) throw new Error(String(response.status));
-    const blob = new Blob([await response.arrayBuffer()], { type: "audio/mpeg" });
-    showSound({ blob, zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)) }, "登録してあります ✓");
+    const listed = await fetch("/api/sounds", init);
+    if (!listed.ok) throw new Error(String(listed.status));
+    const { sounds } = (await listed.json()) as SoundListResult;
+    const response = sounds.includes(kind) ? await fetch(soundUrl(kind), init) : null;
+    if (response && !response.ok) throw new Error(String(response.status));
+    const sound = response && {
+      blob: new Blob([await response.arrayBuffer()], { type: "audio/mpeg" }),
+      zeroMs: Number(response.headers.get(SOUND_ZERO_HEADER)),
+    };
+    if (mine !== soundGeneration) return;
+    registeredSounds = new Set(sounds);
+    renderSoundTabs();
+    showSound(sound, sound ? "登録してあります ✓" : "まだ登録していません。");
   } catch {
+    if (mine !== soundGeneration) return;
     showSound(null, "登録してあるかを読み込めませんでした。「最新にする」でもう一度試せます。");
   }
 }
 
-async function changeSound(init: RequestInit, done: string): Promise<void> {
+async function changeSound(kind: SoundKind, init: RequestInit, done: string): Promise<void> {
   const key = store.key();
   if (!key) return showLogin();
   try {
-    const response = await fetch("/api/sound", { ...init, headers: { Authorization: `Bearer ${key}` } });
+    const response = await fetch(soundUrl(kind), { ...init, headers: { Authorization: `Bearer ${key}` } });
     if (response.status === 401) {
       store.clearKey();
       return showLogin("キーが違います");
@@ -142,18 +197,24 @@ async function changeSound(init: RequestInit, done: string): Promise<void> {
   }
 }
 
-element("sound-choose").addEventListener("click", () => element("sound-file").click());
+/** ファイルを選び始めたときの種類。選んでいる間に切り替えても、そちらへは登録しない */
+let choosingKind: SoundKind = soundKind;
+element("sound-choose").addEventListener("click", () => {
+  choosingKind = soundKind;
+  element("sound-file").click();
+});
 element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
   if (file.size > MAX_SOUND_BYTES) return toast("ファイルが大きすぎます（1.5MBまで）");
-  void changeSound({ method: "PUT", body: file }, "効果音を登録しました");
+  void changeSound(choosingKind, { method: "PUT", body: file }, "効果音を登録しました");
 });
 element("sound-delete").addEventListener("click", () => {
-  if (confirm("効果音を削除しますか？ すべての大会で鳴らなくなります")) {
-    void changeSound({ method: "DELETE" }, "効果音を削除しました");
+  const kind = soundKind;
+  if (confirm(`${SOUND_LABELS[kind].name}を削除しますか？ すべての大会で鳴らなくなります`)) {
+    void changeSound(kind, { method: "DELETE" }, "効果音を削除しました");
   }
 });
 

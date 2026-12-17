@@ -15,8 +15,7 @@ import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
-import { createCountdownSound, ENABLE_ERRORS } from "../common/sound.js";
-import { cueOf } from "../common/sound-model.js";
+import { createEventSound, ENABLE_ERRORS } from "../common/sound.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import {
@@ -308,9 +307,9 @@ async function deleteEvent() {
   }
 }
 
-// ---- カウントダウンの効果音 ----
+// ---- 効果音 ----
 
-const sound = createCountdownSound();
+const sound = createEventSound();
 
 function renderSoundButton(loading = false) {
   const button = element<HTMLButtonElement>("sound-button");
@@ -1099,7 +1098,7 @@ function open(id: string) {
         store.remember(id);
         store.setLastOpened(id);
       }
-      sound.update(cueOf(state));
+      sound.update(state);
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (
         previous &&
