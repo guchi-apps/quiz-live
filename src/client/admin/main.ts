@@ -196,7 +196,9 @@ function ask({ title, body, ok }: Confirmation, type?: string): Promise<boolean>
 async function send(command: AdminCommand) {
   if (!state || sending) return;
   const current = asking(state);
-  const left = current ? remaining(current, Date.now() - receivedAt).limitMs : 0;
+  const left = current
+    ? Math.min(remaining(current, Date.now() - receivedAt).limitMs, current.seconds * 1000)
+    : 0;
   const confirmation = confirmationFor(command, state, left);
   const target = eventId;
   if (confirmation && !(await ask(confirmation))) return;
@@ -370,7 +372,8 @@ function renderTimers() {
   if (question && state?.phase === "question") {
     const { limitMs, graceMs } = remaining(question, elapsed);
     element("time-label").textContent = limitMs > 0 ? "残り時間" : "猶予時間の残り";
-    element("time").textContent = `${Math.ceil((limitMs > 0 ? limitMs : graceMs) / 1000)}秒`;
+    const left = limitMs > 0 ? Math.min(limitMs, question.seconds * 1000) : graceMs;
+    element("time").textContent = `${Math.ceil(left / 1000)}秒`;
   } else {
     element("time-label").textContent = "残り時間";
     element("time").textContent = question ? "0秒" : "—";
@@ -932,6 +935,9 @@ for (const theme of THEMES) {
 setupColorMode(element<HTMLButtonElement>("color-mode"), localStore(), { withLabel: true });
 
 const closeMenu = setupMenu();
+// 画面の下に固定する操作の帯（スマホ幅）に隠れないよう、下の余白を帯の高さに合わせる
+const ops = document.querySelector<HTMLElement>(".ops")!;
+new ResizeObserver(() => element("app-view").style.setProperty("--ops-height", `${ops.offsetHeight}px`)).observe(ops, { box: "border-box" });
 const players = setupPlayers({
   load: () => api("players"),
   eventId: () => eventId,

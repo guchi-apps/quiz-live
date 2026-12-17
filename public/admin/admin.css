@@ -288,9 +288,8 @@ header:has(+ .menu) { border-bottom: 0; }
   .control, .ops-sec { display: contents; }
   /* 後ろの `.sec > h2` に負けないように、クラスを重ねて指定する */
   .ops-sec.sec > h2, .sec > h2.wide-only { display: none; }
-  /* 操作ボタンは画面の下に固定し、その高さだけ下を空ける */
-  #app-view[data-view="live"] { padding-bottom: 110px; }
-  #app-view[data-view="live"]:has(#skip-action:not([hidden])) { padding-bottom: 160px; }
+  /* 操作ボタンは画面の下に固定し、その高さだけ下を空ける。高さは出ているボタンで変わるので、main.ts が測って --ops-height に入れる */
+  #app-view[data-view="live"] { padding-bottom: var(--ops-height, 160px); }
   .ops { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; border-top: 1px solid var(--t-border); background: var(--t-panel); padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .ops .btn.primary { min-height: 0; font-size: 1.25rem; padding: 12px; }
   /* 映すものの切り替えは、「▾」と「次の画面」のモーダルから */

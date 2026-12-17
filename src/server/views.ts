@@ -3,7 +3,7 @@
  * （正解を参加者・スクリーンへ早く送らないことも含む）。
  */
 import packageJson from "../../package.json";
-import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question } from "../shared/config";
+import { isSharedAnswer, TIEBREAK_SECONDS, type EventConfig, type Question, leadMs } from "../shared/config";
 import {
   REVEAL_COUNTS_MS,
   type AdminState,
@@ -144,7 +144,7 @@ function questionView(snapshot: Snapshot): QuestionView | null {
   if (!config || !question) return null;
 
   const open = progress.phase === "question";
-  const limitAt = progress.startedAt + question.seconds * 1000;
+  const limitAt = progress.startedAt + leadMs(question.seconds) + question.seconds * 1000;
   return {
     round: progress.round,
     number: progress.number!,
@@ -233,7 +233,7 @@ function tiebreakView(snapshot: Snapshot, size: number): TiebreakView | null {
 
   const open = progress.phase === "question";
   const seconds = question.seconds ?? TIEBREAK_SECONDS;
-  const limitAt = progress.startedAt + seconds * 1000;
+  const limitAt = progress.startedAt + leadMs(seconds) + seconds * 1000;
   return {
     round: progress.round,
     number: current.number,
