@@ -3,6 +3,7 @@
  * 一緒に動かす。鳴らす位置の計算は本番と同じ`playback`、数字はスクリーンと同じ`timerView`を使う。
  * 出来事の音（秒数なし）は、頭から鳴らすだけ
  */
+import { leadMs } from "../../shared/config.js";
 import { playback } from "../common/sound-model.js";
 import { timerSegments, timerView } from "../screen/logic.js";
 import { shiftEarlier, startLabel } from "./sound-tuner-model.js";
@@ -181,7 +182,7 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
     });
   }
 
-  playFull.addEventListener("click", () => (playing ? stop() : void play(fullMs())));
+  playFull.addEventListener("click", () => (playing ? stop() : void play(fullMs() + (limit === null ? 0 : leadMs(limit)))));
   playEnd.addEventListener("click", () => void play(END_MS));
   for (const step of steps) {
     step.addEventListener("click", () => change(shiftEarlier(zeroMs, Number(step.dataset.earlier))));

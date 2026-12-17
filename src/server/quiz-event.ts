@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { isSharedAnswer, parseConfig, TIEBREAK_SECONDS, type EventConfig } from "../shared/config";
+import { isSharedAnswer, parseConfig, TIEBREAK_SECONDS, type EventConfig, leadMs } from "../shared/config";
 import {
   CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
@@ -832,7 +832,7 @@ export class QuizEvent extends DurableObject<Env> {
         this.cache = null;
 
         const now = Date.now();
-        const deadline = now + (question.seconds + config.graceSeconds) * 1000;
+        const deadline = now + leadMs(question.seconds) + (question.seconds + config.graceSeconds) * 1000;
         this.saveProgress({
           ...progress,
           phase: "question",
@@ -882,7 +882,7 @@ export class QuizEvent extends DurableObject<Env> {
         const now = Date.now();
         // 版を上げる前に読み込んだ設定には`seconds`が無い
         const seconds = question.seconds ?? TIEBREAK_SECONDS;
-        const deadline = now + (seconds + config.graceSeconds) * 1000;
+        const deadline = now + leadMs(seconds) + (seconds + config.graceSeconds) * 1000;
         this.saveProgress({
           ...progress,
           phase: "question",

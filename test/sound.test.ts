@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
 import { cueOf, holdsDeadline, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
-import { defaultSoundZeroMs, SOUND_ZERO_HEADER } from "../src/shared/protocol";
-import { ADMIN_KEY, create, request } from "./helpers";
+import { timerView } from "../src/client/screen/logic";
+import { leadMs } from "../src/shared/config";
+import { defaultSoundZeroMs, SOUND_ZERO_HEADER, type ScreenState } from "../src/shared/protocol";
+import { ADMIN_KEY, create, request, run, setup, state } from "./helpers";
 
 // 中身は読まれないので、ID3タグの印だけを持つ架空のデータ
 const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]);
@@ -179,6 +181,32 @@ describe("出来事の音", () => {
   });
 });
 
+describe("数え始める前の「ため」", () => {
+  it("10秒の問題だけに置き、出題した瞬間は音の頭が欠けない", () => {
+    expect(leadMs(10)).toBe(500);
+    expect(leadMs(15)).toBe(0);
+    // 出力の遅れがあっても、待ってから頭（offset 0）を鳴らす
+    expect(playback(10_000 + leadMs(10), defaultSoundZeroMs("countdown10"), 11_100, 200)).toEqual({ delay: 0.25, offset: 0 });
+  });
+
+  it("「ため」の間も、残り秒数は制限時間より大きくしない", () => {
+    expect(timerView(10_500, 10).number).toBe(10);
+    expect(timerView(9_001, 10).number).toBe(10);
+    expect(timerView(9_000, 10).number).toBe(9);
+  });
+
+  it("サーバーの残り時間は、10秒の問題だけ「ため」の分長い", async () => {
+    await setup("snd-lead");
+    await run("snd-lead", { type: "open", number: 1 });
+    const ten = (await state("snd-lead", "screen")) as ScreenState;
+    expect(ten.question!.remainingMs).toBeGreaterThan(10_000);
+    expect(ten.question!.remainingMs).toBeLessThanOrEqual(10_500);
+    await run("snd-lead", { type: "close" }, { type: "reveal" }, { type: "open", number: 2 });
+    const twenty = (await state("snd-lead", "screen")) as ScreenState;
+    expect(twenty.question!.remainingMs).toBeLessThanOrEqual(20_000);
+  });
+});
+
 describe("画面との合わせ方", () => {
   it("150ミリ秒までの揺れは、数字も音も合わせ直さない", () => {
     expect(holdsDeadline(20_000, 5_150, 15_000)).toBe(true);
@@ -198,13 +226,12 @@ describe("画面との合わせ方", () => {
   it("「0秒になる位置」を、開始時刻の早い・遅いで表す", () => {
     expect(startLabel(10_050, 10)).toEqual({
       value: "0.05秒 早く",
-      detail: "音の頭0.05秒を飛ばして、画面の「10」と同時に鳴り始めます",
+      detail: "画面に「10」が出てから0.45秒後に、音の頭から鳴り始めます",
     });
-    expect(startLabel(10_000, 10)).toEqual({ value: "ずらさない", detail: "画面の「10」と同時に、音の頭から鳴り始めます" });
-    expect(startLabel(9_800, 10)).toEqual({
-      value: "0.20秒 遅く",
-      detail: "画面が「10」になってから0.20秒後に鳴り始めます",
-    });
+    expect(startLabel(10_000, 10)).toEqual({ value: "ずらさない", detail: "画面に「10」が出てから0.50秒後に、音の頭から鳴り始めます" });
+    expect(startLabel(9_800, 10).value).toBe("0.20秒 遅く");
+    expect(startLabel(10_500, 10).detail).toBe("画面に「10」が出るのと同時に、音の頭から鳴り始めます");
+    expect(startLabel(10_600, 10).detail).toBe("音の頭0.10秒を飛ばして、画面に「10」が出るのと同時に鳴り始めます");
   });
 
   it("早くすると「0秒になる位置」は後ろへ動き、保存できる範囲に収める", () => {
