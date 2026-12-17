@@ -15,7 +15,7 @@ import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { choiceSymbols } from "../common/choices.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
-import { createEventSound, ENABLE_ERRORS } from "../common/sound.js";
+import { createEventSound, ENABLE_ERRORS, skippedMessage } from "../common/sound.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import {
@@ -336,6 +336,7 @@ async function toggleSound() {
   if (target !== eventId) return;
   renderSoundButton();
   if (result !== "ok") toast(ENABLE_ERRORS[result], true);
+  else if (sound.skipped.length > 0) toast(skippedMessage(sound.skipped), true);
 }
 
 // ---- 司会画面のURL ----
