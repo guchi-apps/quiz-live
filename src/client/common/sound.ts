@@ -10,6 +10,7 @@ import {
   type SoundKind,
   type SoundListResult,
 } from "../../shared/protocol.js";
+import { keepAwake } from "./keep-awake.js";
 import {
   cueOf,
   loadSounds,
@@ -155,6 +156,7 @@ export function createEventSound() {
       const created = new AudioContext();
       context = created;
       void created.resume();
+      keepAwake(created);
       const get = (path: string) =>
         fetch(`/api/events/${eventId}/${path}`, {
           headers: { Authorization: `Bearer ${key}` },

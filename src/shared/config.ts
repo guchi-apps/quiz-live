@@ -78,7 +78,7 @@ export interface EventConfig {
   teamScoring: TeamScoring;
   /** 個人戦では常に`url` */
   teamJoin: TeamJoin;
-  /** 待機中のスクリーンに参加用のQRコードとURLを出すか（`false`は紙で配る運用） */
+  /** 待機中のスクリーンに参加用のQRコードを出すか（`false`は紙で配る運用） */
   screenQr: boolean;
   defaultSeconds: number;
   graceSeconds: number;

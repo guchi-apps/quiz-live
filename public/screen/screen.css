@@ -46,7 +46,6 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .title.small { font-size: 80px; height: 110px; }
 .join { display: flex; align-items: center; gap: 96px; text-align: left; }
 .join-text { display: grid; gap: 36px; max-width: 1080px; }
-.url { font-size: 44px; background: var(--panel); border-radius: 16px; padding: 12px 32px; overflow-wrap: anywhere; }
 .qr { display: block; flex: none; border-radius: 16px; }
 .team-lead { display: flex; justify-content: center; align-items: center; gap: 72px; height: 144px; flex: none; }
 .team-lead .lead { font-size: 48px; }
@@ -60,7 +59,6 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .team-counts .team { padding: 16px 12px 20px; }
 .team-count { font-size: 40px; white-space: nowrap; }
 .team-count b { font-size: 112px; line-height: 1.1; margin-right: 8px; color: var(--gold); font-variant-numeric: tabular-nums; }
-.team-url { font-size: 20px; color: var(--muted); text-align: center; overflow-wrap: anywhere; line-height: 1.3; }
 
 /* 見出し */
 .head { display: flex; align-items: center; gap: 28px; height: 72px; flex: none; font-size: 36px; color: var(--t-text); white-space: nowrap; }
@@ -145,7 +143,8 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .pictures .choice:has(.people) .choice-text { padding-right: 300px; }
 
 /* 正解発表: 出題の画面のまま ① 各選択肢の右の箱に人数 → ② answered で正解を強調する */
-.people { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; align-self: stretch; width: 280px; margin: 12px -6px 12px 0; padding: 0 18px; border-radius: 24px; background: linear-gradient(#6d8c94, #3c5963); border: 4px solid #a8c0c6; color: #0d1350; font-size: 34px; white-space: nowrap; text-shadow: 0 0 6px #fff; animation: appear 0.4s both; }
+.people { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; align-self: stretch; width: 280px; margin: 12px -6px 12px 0; padding: 0 18px; border-radius: 24px; background: linear-gradient(#6d8c94, #3c5963); border: 4px solid #a8c0c6; color: #0d1350; font-size: 34px; white-space: nowrap; text-shadow: 0 0 6px #fff; visibility: hidden; }
+.people.shown { visibility: visible; animation: appear 0.4s both; }
 .people b { font-size: 92px; line-height: 1; font-variant-numeric: tabular-nums; }
 .compact .people b { font-size: 60px; }
 /* 〇×と画像は、人数の箱を右下に重ねる */
@@ -158,7 +157,7 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .answered .choice.right .choice-text { color: #ffe100; -webkit-text-stroke: 10px #8a1020; paint-order: stroke fill; text-shadow: none; }
 .answered .choice.right .people { background: linear-gradient(#ffd98a, #ff9d2e); border-color: #fff0c4; color: #c20d18; }
 @keyframes blink { 50% { border-color: #ffe100; } }
-/* 解説は下に出す。場所は人数と一緒に空けておく */
+/* 解説は下に出す。解説のある問題は、出題中から場所を空けておく */
 .note { flex: none; height: 110px; padding: 4px 36px; border-radius: 26px; background: rgb(8 16 70 / 85%); font-size: 40px; line-height: 1.3; visibility: hidden; }
 .note.shown { visibility: visible; }
 
@@ -235,30 +234,33 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .cut-foot b { color: #ffe45c; }
 @media (prefers-reduced-motion: reduce) { .cut-box b { animation: none; } }
 
-/* カウントダウンの効果音の切り替え。鳴らしている間は、映す内容の邪魔をしない */
-.sound-button {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  z-index: 10;
-  padding: 8px 14px;
-  border: 1px solid rgb(255 255 255 / 40%);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 60%);
-  color: #fff;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+/* 効果音の切り替え。歯車はタップやマウス操作の直後だけ出す（<html>の.awake） */
+:root.awake:fullscreen { cursor: auto; }
+.settings-button {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10;
+  width: 48px; height: 48px; display: grid; place-items: center;
+  border: 1px solid rgb(255 255 255 / 35%); border-radius: 50%;
+  background: rgb(0 0 0 / 55%); color: #fff; cursor: pointer;
+  opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
 }
-
-.sound-button.on {
-  opacity: 0.15;
+.settings-button svg { width: 26px; height: 26px; }
+.settings-button[aria-expanded="true"] { background: rgb(0 0 0 / 80%); }
+.awake .settings-button { opacity: 1; visibility: visible; }
+.settings-panel {
+  position: fixed; right: 16px; bottom: 74px; z-index: 10;
+  width: min(260px, calc(100% - 32px)); padding: 12px 16px;
+  border: 1px solid rgb(255 255 255 / 25%); border-radius: 16px;
+  background: rgb(10 12 30 / 92%); color: #fff; font-size: 16px;
 }
-
-.sound-button.on:hover,
-.sound-button.on:focus-visible {
-  opacity: 1;
-}
+.settings-heading { font-size: 12px; color: #b9bfe0; }
+.settings-row { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.settings-row:disabled { cursor: wait; opacity: 0.6; }
+.settings-switch { position: relative; width: 48px; height: 28px; border-radius: 99px; background: #5a5f7a; }
+.settings-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+[aria-checked="true"] .settings-switch { background: #2fbf73; }
+[aria-checked="true"] .settings-switch::after { transform: translateX(20px); }
+.settings-message { font-size: 13px; line-height: 1.6; }
+.settings-message:empty { display: none; }
 
 /* 開いている間に新しい版が配られ、勝手に読み込み直せないときの案内 */
 .update-button {
