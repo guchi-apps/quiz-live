@@ -302,7 +302,6 @@ export function createScreen(
               "join-text",
               h("p", "lead", isTeam ? "スマホで読み取って、自分のチームを選んで参加" : "スマホで読み取って参加"),
               chips,
-              h("p", "url", url.replace(/^https?:\/\//, "")),
               counter,
             ),
           ),
@@ -320,7 +319,6 @@ export function createScreen(
         "team",
         fitted("team-name", team.name, 20),
         qrCode(url, layout.size),
-        h("p", "team-url", url.replace(/^https?:\/\//, "")),
       );
       card.style.borderColor = team.color;
       return card;
