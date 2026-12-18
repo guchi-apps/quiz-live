@@ -5,13 +5,16 @@
  * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
  */
 import { nextDeadline } from "../common/sound-model.js";
-import type { ScreenState } from "../../shared/protocol.js";
+import type { PickRule, ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks } from "../../shared/picks.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture, preloadPictures } from "../common/picture.js";
 import { formatTotalSeconds } from "../common/seconds.js";
 import {
+  comboSlots,
   cutCondition,
+  pickLabel,
   formatScore,
   isVerticalQuestion,
   joinUrl,
@@ -169,9 +172,14 @@ export function createScreen(
       h("span", "chip", `第${question.number}問`),
       h("span", "", `全${question.total}問`),
       question.points > 1 ? h("span", "points", `${question.points}点問題`) : null,
+      typeChip(question.pick),
       answers,
     );
   }
+
+  /** 複数選択・順番選択の答え方の札 */
+  const typeChip = (rule: PickRule | undefined) =>
+    rule ? h("span", rule.kind === "order" ? "type order" : "type", pickLabel(rule)) : null;
 
   /**
    * 右の問題パネルと残り時間。短い問題文はパネルに縦書きし、長い問題文は左の`wide`に横書きする
@@ -481,36 +489,109 @@ export function createScreen(
       ...cards,
     );
     const panel = questionPanel(view.text, timer.element);
-    const main = h(
-      "div",
-      panel.wide ? "q-main compact" : "q-main",
-      header(state, h("p", "answers", "回答", answered, total)),
-      panel.wide,
-      choices,
-    );
+    const main = h("div", panel.wide ? "q-main compact" : "q-main");
 
     /** 解説の枠。人数と同時に場所を空け、正解の強調と同時に文章を出す（強調のときに選択肢を動かさない） */
     let note: HTMLElement | null = null;
     let counted = false;
     const unit = state.sharedAnswer ? "チーム" : "人";
-    const showCounts = (counts: number[], text: string | null) => {
+    const rule = view.pick;
+    const answers = header(state, h("p", "answers", "回答", answered, total));
+    /** 複数選択・順番選択の、組み合わせ（並び）ごとの人数の板 */
+    const combos = h("div", "combo-rows");
+    /** 順番選択で、各選択肢の左に出す「何番目か」の札 */
+    const orderBadges = cards.map(() => h("span", "order-badge unknown", h("b", "", "?")));
+    let orderApplied = 0;
+    main.append(...[answers, panel.wide, choices].filter((child) => child !== null));
+    const showCounts = (reveal: NonNullable<ScreenState["reveal"]>) => {
       if (counted) return;
       counted = true;
-      cards.forEach((card, index) =>
-        card.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
-      );
-      if (text) {
-        note = fitted("note", `解説　${text}`, 24);
+      cards.forEach((card, index) => {
+        const people = h("p", "people", h("b", "", String(reveal.counts[index] ?? 0)), unit);
+        // 順番選択は、司会がその位置を出すまで人数を出さない
+        if (rule?.kind === "order") {
+          people.prepend(h("small", "", "この位置"));
+          people.classList.add("hold");
+          card.prepend(orderBadges[index]!);
+        }
+        card.append(people);
+      });
+      if (rule) {
+        main.classList.add("combo");
+        main.append(
+          h(
+            "section",
+            "combos",
+            h("h3", "", rule.kind === "order" ? "並びごとの人数" : "組み合わせごとの人数", h("small", "", `回答 ${(reveal.combos ?? []).reduce((sum, { count }) => sum + count, 0) + (reveal.others?.count ?? 0)}${unit}`)),
+            combos,
+          ),
+        );
+        drawCombos(reveal, false);
+      }
+      if (reveal.note) {
+        note = fitted("note", `解説　${reveal.note}`, 24);
         main.append(note);
       }
       // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
       fitText(main);
     };
+    const drawCombos = (reveal: NonNullable<ScreenState["reveal"]>, highlighted: boolean) => {
+      const most = Math.max(1, ...(reveal.combos ?? []).map(({ count }) => count));
+      combos.replaceChildren(
+        ...comboSlots(reveal, highlighted).map((slot) => {
+          if (slot.kind === "others") {
+            return h("div", "combo-row other", h("span", "rank", ""), h("span", "picks", `その他 ${slot.kinds}通り`), h("b", "", String(slot.count), h("small", "", unit)));
+          }
+          const bar = h("i");
+          bar.style.width = `${(slot.count / most) * 100}%`;
+          const picks = decodePicks(slot.code);
+          return h(
+            "div",
+            slot.right ? "combo-row right" : "combo-row",
+            bar,
+            h("span", "rank", slot.rank === null ? "" : String(slot.rank)),
+            h(
+              "span",
+              "picks",
+              ...picks.flatMap((pick, index) => [
+                ...(index > 0 && rule?.kind === "order" ? [h("em", "", "→")] : []),
+                h("span", `c${pick}`, symbols[pick - 1]!),
+              ]),
+            ),
+            h("b", "", String(slot.count), h("small", "", unit)),
+          );
+        }),
+      );
+    };
+    /** 順番選択で、司会が出した位置までの札と人数を出す */
+    const showOrder = (reveal: NonNullable<ScreenState["reveal"]>) => {
+      const correct = decodePicks(reveal.answer);
+      const shown = Math.min(reveal.shown ?? 0, correct.length);
+      for (; orderApplied < shown; orderApplied++) {
+        const index = correct[orderApplied]! - 1;
+        const badge = orderBadges[index];
+        if (!badge) continue;
+        badge.className = "order-badge";
+        badge.replaceChildren(h("b", "", String(orderApplied + 1)), "番目");
+        cards[index]!.classList.add("right", "lit");
+        cards[index]!.querySelector(".people")?.classList.remove("hold");
+      }
+    };
     let answer = 0;
+    let exact = 0;
+    let last: NonNullable<ScreenState["reveal"]> | null = null;
     const highlight = highlighter(() => {
       choices.classList.add("answered");
-      cards[answer - 1]?.classList.add("right");
+      if (rule?.kind === "order") choices.classList.add("order");
+      for (const pick of decodePicks(answer)) cards[pick - 1]?.classList.add("right");
       note?.classList.add("shown");
+      if (rule && last) {
+        drawCombos(last, true);
+        // 回答数の札を、正解の人数に替える
+        answers.querySelector(".answers")?.replaceWith(
+          h("p", "exact", rule.kind === "order" ? "完全正解" : "全部正解", h("b", "", String(exact)), unit),
+        );
+      }
     });
 
     update = (next) => {
@@ -519,7 +600,10 @@ export function createScreen(
       total.textContent = `／ ${next.answerTargets}${next.sharedAnswer ? "チーム" : "人"}`;
       if (next.reveal) {
         answer = next.reveal.answer;
-        showCounts(next.reveal.counts, next.reveal.note);
+        exact = next.reveal.exact ?? 0;
+        last = next.reveal;
+        showCounts(next.reveal);
+        if (rule?.kind === "order") showOrder(next.reveal);
         highlight(next.reveal.highlightInMs);
       }
     };
@@ -554,6 +638,7 @@ export function createScreen(
             h("span", "chip", `第${view.number}問`),
             h("span", "", `全${view.total}問`),
             view.points > 1 ? h("span", "points", `${view.points}点問題`) : null,
+            typeChip(view.pick),
           ),
           panel.wide,
           h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`)),

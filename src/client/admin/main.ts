@@ -13,6 +13,7 @@ import type {
 import { THEMES } from "../../shared/protocol.js";
 import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks, formatCode } from "../../shared/picks.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
 import { createEventSound, ENABLE_ERRORS, skippedMessage } from "../common/sound.js";
@@ -537,12 +538,26 @@ function renderLive(current: AdminState) {
   const list = element("choices");
   list.replaceChildren();
   list.classList.toggle("pictures", !!shown?.images);
+  const pick = question ? question.pick : upcoming?.pick;
+  list.classList.toggle("ordered", pick?.kind === "order");
+  const combos = element("combos");
+  combos.replaceChildren();
+  combos.hidden = true;
   if (shown) {
     const { symbols, marksOnly } = choiceSymbols(shown.choices, shown.images);
-    const answer = question ? current.current?.answer : upcoming?.answer;
+    const answer = (question ? current.current?.answer : upcoming?.answer) ?? 0;
+    // 複数選択・順番選択の正解は番号を並べた数字（#248）
+    const correct = pick ? decodePicks(answer) : [answer];
     const counts = question ? (current.current?.counts ?? []) : null;
     const max = Math.max(1, ...(counts ?? []));
-    shown.choices.forEach((choice, index) => {
+    /** 順番選択で、スクリーンに出した位置の数。下見・出題前は全部を出したものとして並べる */
+    const revealed = question && pick?.kind === "order" ? (current.phase === "reveal" ? (current.reveal?.shown ?? 0) : 0) : correct.length;
+    // 順番選択は正しい順に並べる（スクリーンは選択肢の位置を動かさない）
+    const order = pick?.kind === "order" && correct.length === shown.choices.length ? correct.map((pick) => pick - 1) : shown.choices.map((_, index) => index);
+    for (const index of order) {
+      const choice = shown.choices[index]!;
+      const position = correct.indexOf(index + 1);
+      const right = position >= 0 && (pick?.kind !== "order" || position < revealed);
       const bar = node("div", "bar");
       if (counts) {
         const fill = node("i", `k${index + 1}`);
@@ -550,12 +565,17 @@ function renderLive(current: AdminState) {
         bar.append(fill);
       }
       bar.append(node("span", "", marksOnly ? "" : choice));
-      if (answer === index + 1) bar.append(node("span", "", node("b", "", "✓ 正解")));
+      if (right && pick?.kind !== "order") bar.append(node("span", "", node("b", "", "✓ 正解")));
+      const badge =
+        pick?.kind === "order"
+          ? [node("span", position >= 0 && position < revealed ? "obadge" : "obadge pending", position >= 0 ? `${position + 1}番目` : "—")]
+          : [];
       list.append(
         node(
           "li",
-          answer === index + 1 ? "correct" : "",
+          right ? "correct" : "",
           node("span", `mark k${index + 1}`, symbols[index]!),
+          ...badge,
           ...(shown.images
             ? [shown.images[index] ? thumbnail(shown.images[index], index) : node("span")]
             : []),
@@ -563,7 +583,37 @@ function renderLive(current: AdminState) {
           node("span", "count", counts ? `${counts[index] ?? 0}${unit}` : ""),
         ),
       );
-    });
+    }
+    // 組み合わせ（並び）ごとの人数。回答のあったものを多い順に全部出す
+    const rows = question && pick ? (current.current?.combos ?? []) : [];
+    if (rows.length > 0) {
+      combos.hidden = false;
+      const separator = pick?.kind === "order" ? "→" : "";
+      combos.append(
+        node("p", "sub-h", `${pick?.kind === "order" ? "並び" : "組み合わせ"}ごと（多い順・${rows.length}通り）`),
+        node(
+          "ol",
+          "",
+          ...rows.map((combo, rank) =>
+            node(
+              "li",
+              combo.code === answer ? "correct" : "",
+              node("span", "rk", String(rank + 1)),
+              node(
+                "span",
+                "cmb",
+                ...decodePicks(combo.code).flatMap((number, at) => [
+                  ...(at > 0 && separator ? [separator] : []),
+                  node("span", `mark k${number}`, symbols[number - 1] ?? String(number)),
+                ]),
+                ...(combo.code === answer ? [node("b", "", "✓ 正解")] : []),
+              ),
+              node("b", "", `${combo.count}${unit}`),
+            ),
+          ),
+        ),
+      );
+    }
   }
   const note = question ? current.questions[question.number - 1]?.note : upcoming?.note;
   element("note").textContent = note ? `解説: ${note}` : "";
@@ -729,7 +779,7 @@ function renderQuestions(current: AdminState) {
         chosen ? "picked" : question.number === number ? "current" : "",
         node("td", "", String(question.number)),
         node("td", "grow", question.text),
-        node("td", "", symbols[question.answer - 1]!),
+        node("td", "", question.pick ? formatCode(question.pick.kind, question.answer, symbols) : symbols[question.answer - 1]!),
         node("td", "wide-only", String(question.points)),
         node("td", "", question.asked ? String(question.answeredCount) : "—"),
         node("td", "", question.revealed ? "済" : "未"),

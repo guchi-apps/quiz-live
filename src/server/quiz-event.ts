@@ -44,6 +44,7 @@ import {
 } from "./participants";
 import { cutCounts } from "../shared/cut";
 import { nextQuestionNumber } from "../shared/next";
+import { nextOrderShown, normalizeCode, pickKind } from "../shared/picks";
 import {
   computeStandings,
   EMPTY_STANDINGS,
@@ -927,18 +928,30 @@ export class QuizEvent extends DurableObject<Env> {
           phase: "reveal",
           revealedAt: Date.now(),
           highlightedAt: null,
+          orderShown: 0,
           revealed: [...new Set([...progress.revealed, progress.number!])],
           // 得点が変わるので、それまでの同点決勝の結果は使わない
           tiebreakResults: [],
         });
         return { ok: true };
 
-      case "highlight":
+      case "highlight": {
         if (progress.phase !== "reveal") return fail("正解発表の間だけ使えます");
+        // 順番選択は大会の設定によらず、押すたびに次の位置を出す。全部を出した時刻で強調する
+        const question = progress.tiebreak || progress.number === null ? undefined : config?.questions[progress.number - 1];
+        if (question && pickKind(question) === "order") {
+          const count = question.choices.length;
+          const shown = progress.orderShown ?? 0;
+          if (shown >= count) return { ok: true };
+          const next = nextOrderShown(shown, count);
+          this.saveProgress({ ...progress, orderShown: next, ...(next >= count ? { highlightedAt: Date.now() } : {}) });
+          return { ok: true };
+        }
         // 自動で強調する大会と、押した後の押し直しは何もしない（時刻を後ろへずらさない）
         if (config?.revealHighlight !== "manual" || progress.highlightedAt) return { ok: true };
         this.saveProgress({ ...progress, highlightedAt: Date.now() });
         return { ok: true };
+      }
 
       case "ranking":
         if (progress.phase === "question") return fail("出題中です。先に締め切ってください");
@@ -1054,7 +1067,6 @@ export class QuizEvent extends DurableObject<Env> {
   private record(participantId: string | null, input: AnswerInput & AnswerTiming): AnswerResult | null {
     const { answerId, round } = input;
     const guess = input.value !== undefined;
-    const sent = input.value ?? input.choice;
     const tables = guess ? GUESS_TABLES : CHOICE_TABLES;
     const reply = (status: AnswerStatus, recorded: number | null): AnswerResult => ({
       answerId,
@@ -1111,9 +1123,10 @@ export class QuizEvent extends DurableObject<Env> {
     } else if (progress.cuts?.length && !survivedCut(progress.cuts[progress.cuts.length - 1]!, participantId)) {
       // 足切りで脱落した人と、発表より後に登録した人
       return reply("ineligible", null);
-    } else if (input.choice! > config.questions[number - 1]!.choices.length) {
-      return null;
     }
+    // 回答の番号を確かめて整える（複数選択は小さい順に並べ直す）。今の問題に合わない回答は受け付けない
+    const sent = guess ? input.value! : normalizeCode(config.questions[number - 1]!, input.choice!);
+    if (sent === null) return null;
     if (current !== null && !config.allowChange) return reply("already", current);
 
     const now = Date.now();
@@ -1203,7 +1216,10 @@ export class QuizEvent extends DurableObject<Env> {
     }
     // 強調する前に待機・ランキングへ移っていても、正解はまだ出していない
     const revealing = progress.phase === "reveal" || progress.paused?.phase === "reveal";
-    if (revealing && config.revealHighlight === "manual" && !progress.highlightedAt) return null;
+    const shownAll =
+      pickKind(config.questions[(progress.paused?.number ?? progress.number ?? 0) - 1] ?? { type: undefined }) !== "order" ||
+      !!progress.highlightedAt;
+    if (revealing && ((config.revealHighlight === "manual" && !progress.highlightedAt) || !shownAll)) return null;
     const cuts = progress.cuts ?? [];
     const from = (cuts.at(-1)?.after ?? 0) + 1;
     const to = Math.max(0, ...progress.revealed);

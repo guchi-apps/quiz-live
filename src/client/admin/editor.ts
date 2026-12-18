@@ -24,6 +24,7 @@ import type {
   ImageUploadResult,
 } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks, formatCode, MIN_PICK_CHOICES, pickKind, type PickKind } from "../../shared/picks.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
 import { compressImage } from "./compress.js";
@@ -41,11 +42,14 @@ import {
   newTiebreakQuestion,
   partOf,
   pathPart,
+  pushOrder,
   PROGRESS_PATHS,
   readDraft,
   removeChoice,
   savedText,
   setImage,
+  setPickKind,
+  toggleCorrect,
   toInput,
   writeDraft,
   type Draft,
@@ -526,11 +530,21 @@ const questionTitle = (question: { q: string }) => question.q.trim() || "（問�
 function questionMeta(question: DraftQuestion) {
   const { symbols } = choiceSymbols(question.choices, question.images);
   const marks = question.choices.length === 2 && question.choices[0] === "〇" && question.choices[1] === "×";
+  const kind = pickKind(question);
+  const picks = decodePicks(question.answer);
   const items: [string, string][] = [
     [marks ? "〇×" : `${question.choices.length}択`, ""],
+    ...(kind === "multi"
+      ? [[question.hideCount ? "複数・数は伏せる" : `複数・${picks.length}つ`, "multi"] as [string, string]]
+      : kind === "order"
+        ? [["順番", "order"] as [string, string]]
+        : []),
     [`${question.points.trim() || "1"}点`, ""],
     [`${question.seconds.trim() || draft.defaultSeconds.trim() || DEFAULT_SECONDS}秒`, ""],
-    question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
+    // 複数・順番は、正解が揃うまで「未選択」とする（保存の検査と同じ）
+    question.answer && (kind === "single" || (kind === "multi" ? picks.length >= 2 : picks.length === question.choices.length))
+      ? [`正解 ${formatCode(kind, question.answer, symbols)}`, "ok"]
+      : ["正解が未選択", "no"],
   ];
   const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
   box.setAttribute("aria-hidden", "true");
@@ -642,31 +656,100 @@ function refreshImages(question: DraftQuestion) {
     row.querySelector("[data-actions]")?.replaceWith(imageActions(question, index, at));
     // 送っている間に選択肢を詰めると、画像が別の選択肢に付く
     row.querySelector<HTMLButtonElement>(".remove")!.disabled =
-      question.choices.length <= 2 || uploading.has(question);
+      question.choices.length <= minChoices(question) || uploading.has(question);
   });
+}
+
+/** 選択肢を減らせる下限。複数選択・順番選択は3個 */
+const minChoices = (question: DraftQuestion) => (pickKind(question) === "single" ? 2 : MIN_PICK_CHOICES);
+
+/** 選択肢の行の「正解」の操作。1つ選ぶはラジオ、複数はチェック、順番は押した順に番号を付けるボタン */
+function correctControl(question: DraftQuestion, index: number, at: number) {
+  const kind = pickKind(question);
+  const id = `q-${index}-answer-${at}`;
+  if (kind === "order") {
+    const position = decodePicks(question.answer).indexOf(at + 1);
+    const push = button(position < 0 ? "順番" : `${position + 1}番目`, position < 0 ? "mini order-toggle" : "mini order-toggle on", () => {
+      pushOrder(question, at);
+      restructured(id);
+    }, id);
+    push.setAttribute("aria-label", position < 0 ? `選択肢${at + 1}を次の順番にする` : `選択肢${at + 1}は${position + 1}番目`);
+    push.disabled = position >= 0;
+    return push;
+  }
+  const input = node("input");
+  input.id = id;
+  if (kind === "multi") {
+    input.type = "checkbox";
+    input.checked = decodePicks(question.answer).includes(at + 1);
+    input.addEventListener("change", () => {
+      toggleCorrect(question, at);
+      restructured(id);
+    });
+  } else {
+    input.type = "radio";
+    input.name = `answer-${index}`;
+    input.checked = question.answer === at + 1;
+    input.addEventListener("change", () => {
+      question.answer = at + 1;
+      restructured(id);
+    });
+  }
+  return node("label", "correct-toggle", input, node("span", "", "正解"));
+}
+
+/** 「答え方」の切り替え（#248） */
+function pickKindField(question: DraftQuestion, index: number) {
+  const name = `q-${index}-kind`;
+  const box = segment<PickKind>(
+    name,
+    "答え方",
+    [["single", "1つ選ぶ"], ["multi", "複数選ぶ"], ["order", "順番に選ぶ"]],
+    pickKind(question),
+    (value) => setPickKind(question, value),
+  );
+  box.dataset.path = `questions[${index + 1}].type`;
+  const kind = pickKind(question);
+  if (kind === "single") return box;
+  return withHint(
+    box,
+    kind === "multi"
+      ? "正解をすべてチェックします（2つ以上）。全部の正解を選んだ人だけが正解です（部分点なし）。"
+      : "正しい順に「順番」を押します。全部の選択肢を並べ、完全に同じ順の人だけが正解です。正解発表は司会の操作で1つずつ出します。",
+  );
+}
+
+/** 複数選択の「正解の数を参加者に伝える」スイッチ */
+function hideCountField(question: DraftQuestion, index: number) {
+  const box = switchField(
+    `q-${index}-show-count`,
+    "正解の数を参加者に伝える",
+    !question.hideCount,
+    (value) => {
+      if (value) delete question.hideCount;
+      else question.hideCount = true;
+    },
+    question.hideCount
+      ? "数は伏せます。1つ以上選べば送信できます。"
+      : "スマホとスクリーンに「Nつ選んでください」と出し、その数を選んだときだけ送信できます。",
+  );
+  box.dataset.path = `questions[${index + 1}].hideCount`;
+  return box;
 }
 
 function choiceRows(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
   const { symbols } = choiceSymbols(question.choices, question.images);
   const images = showsImages(question);
+  const kind = pickKind(question);
   const rows = question.choices.map((choice, at) => {
     const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), `選択肢${symbols[at] ?? at + 1}を入力`, 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
-    const radio = node("input");
-    radio.type = "radio";
-    radio.name = `answer-${index}`;
-    radio.id = `q-${index}-answer-${at}`;
-    radio.checked = question.answer === at + 1;
-    radio.addEventListener("change", () => {
-      question.answer = at + 1;
-      restructured(radio.id);
-    });
     const remove = button("×", "mini del remove", () => {
       removeChoice(question, at);
       restructured(`q-${index}-add-choice`);
     });
-    remove.disabled = question.choices.length <= 2 || uploading.has(question);
+    remove.disabled = question.choices.length <= minChoices(question) || uploading.has(question);
     remove.setAttribute("aria-label", `選択肢${at + 1}を削除`);
     const row = node(
       "div",
@@ -674,7 +757,7 @@ function choiceRows(question: DraftQuestion, index: number) {
       node("span", `mark k${at + 1}`, symbols[at] ?? String(at + 1)),
       ...(images ? [imageSlot(question, index, at)] : []),
       node("div", "choice-input", input, ...(images ? [imageActions(question, index, at)] : [])),
-      node("div", "choice-acts", node("label", "correct-toggle", radio, node("span", "", "正解")), remove),
+      node("div", "choice-acts", correctControl(question, index, at), remove),
     );
     row.dataset.path = `${path}.choices[${at + 1}]`;
     return row;
@@ -684,9 +767,26 @@ function choiceRows(question: DraftQuestion, index: number) {
     restructured(`q-${index}-choice-${question.choices.length - 1}`);
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), node("div", "choices", ...rows), add);
+  const order = kind === "order" ? orderSummary(question, index, symbols) : null;
+  const legend = kind === "multi" ? "選択肢と正解（正解をすべてチェック）" : kind === "order" ? "選択肢と正しい順番（正しい順に「順番」を押す）" : "選択肢と正解";
+  const box = node("fieldset", "field", node("legend", "", legend), node("div", "choices", ...rows), ...(order ? [order] : []), add);
   box.dataset.path = `${path}.answer`;
   return box;
+}
+
+/** 順番選択の、今の正解の並びと「順番をやり直す」 */
+function orderSummary(question: DraftQuestion, index: number, symbols: string[]) {
+  const reset = button("順番をやり直す", "mini", () => {
+    question.answer = 0;
+    restructured(`q-${index}-answer-0`);
+  }, `q-${index}-order-reset`);
+  reset.disabled = question.answer === 0;
+  return node(
+    "p",
+    "order-summary",
+    node("span", "", question.answer ? `正解：${formatCode("order", question.answer, symbols)}` : "正解：まだ並べていません"),
+    reset,
+  );
 }
 
 /** 「選択肢の画像」の切り替え。画像が入っていれば、外してよいかを確かめてから「付けない」にする */
@@ -756,8 +856,10 @@ function questionFields(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
   return [
     field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value), "問題文を入力")),
+    pickKindField(question, index),
     imageToggle(question, index),
     choiceRows(question, index),
+    ...(pickKind(question) === "multi" ? [hideCountField(question, index)] : []),
     node(
       "div",
       "field-row",

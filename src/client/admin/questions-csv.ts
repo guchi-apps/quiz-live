@@ -2,6 +2,7 @@
 import { IMAGE_ID } from "../../shared/config.js";
 import { parseCsv, toCsv, unescapeCell } from "../../shared/csv.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks, encodePicks, pickKind } from "../../shared/picks.js";
 import { MAX_QUESTIONS, type Draft, type DraftCut, type DraftQuestion, type DraftTiebreak } from "./editor-model.js";
 
 const MAX_TIEBREAKS = 20;
@@ -16,10 +17,11 @@ export function questionsToCsv({ questions, tiebreakQuestions }: Questions): str
   return toCsv([
     HEADER,
     ...questions.map((question) => [
-      "選択",
+      KIND_TEXT[pickKind(question) === "multi" && question.hideCount ? "hidden" : pickKind(question)],
       question.q,
       ...CHOICE_COLUMNS.map((_, index) => question.choices[index] ?? ""),
-      question.answer || "",
+      // 複数・順番の正解は「1,3」「2,4,3,1」と書く
+      pickKind(question) === "single" ? question.answer || "" : decodePicks(question.answer).join(","),
       question.points,
       question.seconds,
       question.note,
@@ -40,6 +42,39 @@ export function questionsToCsv({ questions, tiebreakQuestions }: Questions): str
       "",
     ]),
   ]);
+}
+
+/** 「種類」の列（#248）。通常の問題は答え方で書き分ける */
+const KIND_TEXT = { single: "選択", multi: "複数", hidden: "複数(数を伏せる)", order: "順番" } as const;
+
+/** 「種類」の列を答え方にする。読めなければ`null` */
+function pickOf(text: string): Pick<DraftQuestion, "type" | "hideCount"> | null {
+  switch (text.normalize("NFKC").replace(/\s/g, "")) {
+    case "":
+    case "選択":
+      return {};
+    case "複数":
+      return { type: "multi" };
+    case "複数(数を伏せる)":
+      return { type: "multi", hideCount: true };
+    case "順番":
+      return { type: "order" };
+    default:
+      return null;
+  }
+}
+
+/**
+ * 複数・順番の正解。「1,3」「2・4・3・1」のように区切っても、「13」「2431」と続けて書いてもよい。
+ * 選択肢に無い番号や重なりがあれば0（未選択）。数の誤りは入力ページの検査に任せる
+ */
+function pickedNumbers(text: string, count: number): number {
+  const parts = text.normalize("NFKC").trim().split(/[^0-9]+/).filter(Boolean);
+  const digits = parts.length === 1 ? parts[0]!.split("") : parts;
+  const picks = digits.map(Number);
+  if (picks.length === 0 || new Set(picks).size !== picks.length) return 0;
+  if (picks.some((pick) => !Number.isInteger(pick) || pick < 1 || pick > count)) return 0;
+  return encodePicks(picks);
 }
 
 /** 「区切り」の列。この問題の後でセクションを区切る（足切り）ときに書く */
@@ -96,7 +131,11 @@ function answerNumber(text: string, choices: string[]): number {
   return mark ? choices.findIndex((choice) => markOf(choice) === mark) + 1 : 0;
 }
 
-function choiceQuestion(cell: (name: string) => string, images: (string | null)[]): DraftQuestion {
+function choiceQuestion(
+  cell: (name: string) => string,
+  images: (string | null)[],
+  pick: Pick<DraftQuestion, "type" | "hideCount">,
+): DraftQuestion {
   let choices = CHOICE_COLUMNS.map((name) => (cell(name).trim() ? cell(name) : ""));
   // 後ろの空欄は選択肢に数えない（画像だけの選択肢は残す）
   let count = choices.length;
@@ -111,7 +150,8 @@ function choiceQuestion(cell: (name: string) => string, images: (string | null)[
     q: cell("問題文"),
     choices,
     ...(kept.some(Boolean) ? { images: kept } : {}),
-    answer: answerNumber(cell("正解"), choices),
+    ...pick,
+    answer: pick.type ? pickedNumbers(cell("正解"), choices.length) : answerNumber(cell("正解"), choices),
     points: cell("点数").trim(),
     seconds: cell("制限時間(秒)").trim(),
     note: cell("解説"),
@@ -158,7 +198,8 @@ export function questionsFromCsv(text: string): CsvResult {
       });
       continue;
     }
-    if (kind !== "" && kind !== "選択") return fail(`${line}: 「種類」は「選択」か「数値」にしてください`);
+    const pick = pickOf(kind);
+    if (!pick) return fail(`${line}: 「種類」は「選択」「複数」「複数(数を伏せる)」「順番」「数値」のどれかにしてください`);
 
     const ids = image ? image.slice(IMAGE_PREFIX.length).split(";") : [];
     if (image && (!image.startsWith(IMAGE_PREFIX) || ids.length > 4 || !ids.every((id) => id === "" || IMAGE_ID.test(id)))) {
@@ -166,7 +207,7 @@ export function questionsFromCsv(text: string): CsvResult {
     }
     const cut = cutOf(cell("区切り"));
     if (cut === undefined) return fail(`${line}: 「区切り」は「当日」「3点以上」「下位30%」のように書くか、空欄にしてください`);
-    questions.push({ ...choiceQuestion(cell, ids.map((id) => id || null)), ...(cut ? { cut } : {}) });
+    questions.push({ ...choiceQuestion(cell, ids.map((id) => id || null), pick), ...(cut ? { cut } : {}) });
   }
 
   if (questions.length === 0) return fail("通常の問題が1問もありません");

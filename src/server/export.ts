@@ -1,6 +1,7 @@
 /** 結果の書き出し（CSV）。 */
 import { isSharedAnswer, type EventConfig, type Question } from "../shared/config";
 import { toCsv, type Cell } from "../shared/csv";
+import { decodePicks, pickKind } from "../shared/picks";
 import type { ExportKind } from "../shared/protocol";
 import type { Standings } from "./scoring";
 import type { Participant } from "./views";
@@ -20,6 +21,16 @@ export interface ExportInput {
 /** 画像だけの選択肢は、文字の代わりに記号で書く */
 const choiceText = ({ choices }: Question, index: number): string | null =>
   choices[index] === "" ? `${index + 1}（画像）` : (choices[index] ?? null);
+
+/**
+ * 回答・正解の書き方。複数選択は選択肢を「・」で、順番選択は「→」でつなぐ。
+ * 1つしか選んでいない回答は、1択の問題と同じ書き方
+ */
+function answerText(question: Question, code: number): string | null {
+  const picks = decodePicks(code);
+  if (picks.length === 1) return choiceText(question, picks[0]! - 1);
+  return picks.map((pick) => choiceText(question, pick - 1) ?? String(pick)).join(pickKind(question) === "order" ? "→" : "・");
+}
 
 /** ミリ秒を秒（小数2桁）の文字列にする */
 const seconds = (ms: number): string => (ms / 1000).toFixed(2);
@@ -55,7 +66,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   }
 
   const header = config.questions.map(
-    (question, index) => `第${index + 1}問（正解: ${choiceText(question, question.answer - 1)}）`,
+    (question, index) => `第${index + 1}問（正解: ${answerText(question, question.answer)}）`,
   );
 
   const timeHeader = config.questions.map((_, index) => `第${index + 1}問 回答時間（秒）`);
@@ -81,7 +92,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
         team.name,
         ...config.questions.map((question, index) => {
           const found = teamValue(answers.get(index + 1), team.code);
-          return found && `${choiceText(question, found.value - 1)}（${found.by}）`;
+          return found && `${answerText(question, found.value)}（${found.by}）`;
         }),
         ...config.questions.map((_, index) => {
           const found = teamValue(times.get(index + 1), team.code);
@@ -111,7 +122,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
       teamNames.get(participant.teamCode ?? "") ?? null,
       ...config.questions.map((question, index) => {
         const choice = answers.get(index + 1)?.get(participant.id);
-        return choice === undefined ? null : choiceText(question, choice - 1);
+        return choice === undefined ? null : answerText(question, choice);
       }),
       ...config.questions.map((_, index) => {
         const time = times.get(index + 1)?.get(participant.id);
