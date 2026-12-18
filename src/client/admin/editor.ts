@@ -758,13 +758,23 @@ function questionCard(question: DraftQuestion, index: number) {
   return itemRow(question, index, "q", name, questionMeta(question), moveButtons(draft.questions, index, "q", name), question.ai ? [aiChip()] : []);
 }
 
-/** 問題ごとの制限時間。`fallback`は「初期値」を選んだときの秒数 */
+/**
+ * 問題ごとの制限時間。`fallback`は空欄（初期値）のときの秒数。
+ * 初期値が10・15・20秒なら、空欄はその秒数を選んだ状態にする。保存する設定は秒数だけを持ち、
+ * 「初期値に従う」と同じ秒数の指定を区別できないので、別の選択肢にしない
+ */
 function secondsField(question: DraftQuestion | DraftTiebreak, path: string, id: string, fallback: number) {
-  const choice = secondsChoice(question.seconds, customSeconds.has(question));
+  const preset = SOUND_SECONDS.find((seconds) => seconds === fallback);
+  const stored = secondsChoice(question.seconds, customSeconds.has(question));
+  const choice: SecondsChoice = stored === "default" && preset ? `${preset}` : stored;
   const box = segment<SecondsChoice>(
     id,
     "制限時間",
-    [["default", `初期値（${fallback}秒）`], ...SECONDS_OPTIONS, ["custom", "カスタム"]],
+    [
+      ...(preset ? [] : [["default", `初期値（${fallback}秒）`] as [SecondsChoice, string]]),
+      ...SECONDS_OPTIONS,
+      ["custom", "カスタム"],
+    ],
     choice,
     (value) => {
       if (value === "custom") {
@@ -774,11 +784,12 @@ function secondsField(question: DraftQuestion | DraftTiebreak, path: string, id:
         return;
       }
       customSeconds.delete(question);
-      question.seconds = value === "default" ? "" : value;
+      // 初期値と同じ秒数は空欄にして、初期値を変えたら追従するようにする
+      question.seconds = value === "default" || value === String(fallback) ? "" : value;
     },
   );
   box.classList.add("seconds-field");
-  const silent = choice === "custom" || (choice === "default" && !SOUND_SECONDS.some((seconds) => seconds === fallback));
+  const silent = choice === "custom" || choice === "default";
   if (choice === "custom") {
     const input = numberInput(`${id}-value`, question.seconds, (value) => (question.seconds = value), `空欄は${fallback}秒`);
     input.setAttribute("aria-label", "カスタムの制限時間（秒）");
@@ -1377,7 +1388,7 @@ function tiebreakSection() {
 
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
-    "問題ごとの制限時間で「初期値」を選んだ問題に使います。秒数を指定した問題は、その秒数のままです。",
+    "新しい問題の制限時間になります。問題ごとにこれと同じ秒数を選んでいる問題は、ここを変えると一緒に変わります。違う秒数の問題はそのままです。",
     `ほかの秒数は、問題ごとに「カスタム」で入力します。カウントダウンの効果音は、制限時間が${SOUND_LIMITS}の問題だけで鳴ります（秒数ごとに大会の一覧で登録します）。`,
   ],
   graceSeconds: [
