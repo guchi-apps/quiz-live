@@ -20,7 +20,7 @@ describe("大会の設定形式", () => {
         teamJoin: "url",
         screenQr: true,
         defaultSeconds: 10,
-        graceSeconds: 10,
+        graceSeconds: 2,
         allowChange: false,
         rankingSize: 10,
         revealDelaySeconds: 3,

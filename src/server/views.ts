@@ -168,6 +168,7 @@ function questionView(snapshot: Snapshot): QuestionView | null {
     ...pickField(question),
     points: question.points,
     seconds: question.seconds,
+    hasNote: Boolean(question.note),
     allowChange: config.allowChange,
     remainingMs: open ? Math.max(0, limitAt - now) : 0,
     graceRemainingMs: open ? Math.max(0, progress.deadline - Math.max(now, limitAt)) : 0,

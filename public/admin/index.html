@@ -57,13 +57,14 @@
 
       <nav id="menu" class="menu" aria-label="画面の切り替え">
         <div class="menu-panel">
+          <p class="menu-id narrow-only">大会ID<strong id="menu-event-id" class="event-id"></strong></p>
           <a href="#live" data-view="live">進行<small>出題・締め切り・正解発表</small></a>
           <a href="#players" data-view="players">参加者<small>回答の正誤・正解率・回答率</small></a>
           <a id="menu-questions" data-view="questions">問題<small>問題の入力・CSV・同点決勝の問題</small></a>
           <a href="#settings" data-view="settings">設定<small>大会名・進行の設定・QR・色</small></a>
           <a href="#results" data-view="results">結果・管理<small>CSV・リセット・削除</small></a>
           <a class="screen-link narrow-only" target="_blank" rel="noopener">スクリーン画面 ↗</a>
-          <button type="button" class="switch narrow-only"></button>
+          <button type="button" class="switch menu-switch narrow-only">大会を切り替える</button>
         </div>
       </nav>
 

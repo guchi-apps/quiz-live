@@ -352,14 +352,23 @@ export function createScreen(
     update = (next) => {
       participants.textContent = String(next.participantCount);
     };
-    const lines = (value: string) =>
-      value.split("\n").flatMap((line, index) => (index === 0 ? [line] : [h("br"), line]));
+    // 待機画面にQRコードを1つ出せる大会だけ、ここにも出す（チームごとのQRコードは1つにできない）
+    const qr =
+      state.screenQr && (state.mode !== "team" || state.teamJoin === "select")
+        ? h(
+            "div",
+            "intro-join",
+            h("p", "", "参加はこちら"),
+            qrCode(joinUrl(origin, eventId, null), 380),
+            h("small", "", "スマホで読み取って参加"),
+          )
+        : null;
     const steps = text.steps.map((step, index) =>
       h(
         "div",
         "intro-step",
         h("span", "intro-no", String(index + 1)),
-        h("h2", "", ...lines(step.title)),
+        h("h2", "", step.title),
         h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
         step.buttons
           ? h("div", "intro-buttons", ...["1", "2", "3", "4"].map((number, i) => h("span", `c${i + 1}`, number)))
@@ -369,7 +378,7 @@ export function createScreen(
     return [
       h("header", "head", h("span", "no", "遊び方"), h("span", "event", state.title)),
       h("h1", "intro-title", "まもなくクイズが始まります"),
-      h("div", "intro-steps", ...steps),
+      h("div", "intro-body", h("div", "intro-steps", ...steps), qr),
       h(
         "footer",
         "intro-foot",
@@ -472,6 +481,11 @@ export function createScreen(
     const answered = h("b");
     const total = h("span");
 
+    // 人数の箱と解説の枠は、出題のときから見えないまま場所を空ける（出すときに選択肢を動かさない）
+    const unit = state.sharedAnswer ? "チーム" : "人";
+    const counted = view.choices.map(() => h("b", "", "0"));
+    const people = counted.map((value) => h("p", "people", value, unit));
+
     const cards = view.choices.map((choice, index) => {
       // 画像のある問題は、画像の左上に番号、下に文字を重ねる
       const text = marksOnly || (view.images && choice === "") ? null : fitted("choice-text", choice, 24);
@@ -481,6 +495,7 @@ export function createScreen(
         view.images ? choicePicture(view.images[index], choice) : null,
         h("span", "symbol", symbols[index]!),
         text,
+        people[index]!,
       );
     });
     const choices = h(
@@ -491,10 +506,8 @@ export function createScreen(
     const panel = questionPanel(view.text, timer.element);
     const main = h("div", panel.wide ? "q-main compact" : "q-main");
 
-    /** 解説の枠。人数と同時に場所を空け、正解の強調と同時に文章を出す（強調のときに選択肢を動かさない） */
-    let note: HTMLElement | null = null;
-    let counted = false;
-    const unit = state.sharedAnswer ? "チーム" : "人";
+    /** 解説の枠。文章は人数と一緒に入れ、正解の強調と同時に見せる */
+    const note = fitted("note", "", 24);
     const rule = view.pick;
     const answers = header(state, h("p", "answers", "回答", answered, total));
     /** 複数選択・順番選択の、組み合わせ（並び）ごとの人数の板 */
@@ -503,34 +516,38 @@ export function createScreen(
     const orderBadges = cards.map(() => h("span", "order-badge unknown", h("b", "", "?")));
     let orderApplied = 0;
     main.append(...[answers, panel.wide, choices].filter((child) => child !== null));
+    if (view.hasNote) main.append(note);
+    let shown = false;
     const showCounts = (reveal: NonNullable<ScreenState["reveal"]>) => {
-      if (counted) return;
-      counted = true;
-      cards.forEach((card, index) => {
-        const people = h("p", "people", h("b", "", String(reveal.counts[index] ?? 0)), unit);
+      if (shown) return;
+      shown = true;
+      counted.forEach((value, index) => (value.textContent = String(reveal.counts[index] ?? 0)));
+      people.forEach((box, index) => {
+        box.classList.add("shown");
         // 順番選択は、司会がその位置を出すまで人数を出さない
         if (rule?.kind === "order") {
-          people.prepend(h("small", "", "この位置"));
-          people.classList.add("hold");
-          card.prepend(orderBadges[index]!);
+          box.prepend(h("small", "", "この位置"));
+          box.classList.add("hold");
+          cards[index]!.prepend(orderBadges[index]!);
         }
-        card.append(people);
       });
       if (rule) {
         main.classList.add("combo");
-        main.append(
-          h(
-            "section",
-            "combos",
-            h("h3", "", rule.kind === "order" ? "並びごとの人数" : "組み合わせごとの人数", h("small", "", `回答 ${(reveal.combos ?? []).reduce((sum, { count }) => sum + count, 0) + (reveal.others?.count ?? 0)}${unit}`)),
-            combos,
-          ),
+        const section = h(
+          "section",
+          "combos",
+          h("h3", "", rule.kind === "order" ? "並びごとの人数" : "組み合わせごとの人数", h("small", "", `回答 ${(reveal.combos ?? []).reduce((sum, { count }) => sum + count, 0) + (reveal.others?.count ?? 0)}${unit}`)),
+          combos,
         );
+        // 解説の枠が既にあるときは、その手前に入れる
+        if (note.isConnected) note.before(section);
+        else main.append(section);
         drawCombos(reveal, false);
       }
       if (reveal.note) {
-        note = fitted("note", `解説　${reveal.note}`, 24);
-        main.append(note);
+        note.firstElementChild!.textContent = `解説　${reveal.note}`;
+        // 出題の後に解説が足された場合だけ、ここで枠を足す
+        if (!note.isConnected) main.append(note);
       }
       // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
       fitText(main);
@@ -584,7 +601,8 @@ export function createScreen(
       choices.classList.add("answered");
       if (rule?.kind === "order") choices.classList.add("order");
       for (const pick of decodePicks(answer)) cards[pick - 1]?.classList.add("right");
-      note?.classList.add("shown");
+      // 出題の後に解説が消された場合は、空の枠を見せない
+      if (note.textContent) note.classList.add("shown");
       if (rule && last) {
         drawCombos(last, true);
         // 回答数の札を、正解の人数に替える
@@ -856,7 +874,15 @@ export function createScreen(
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
-        if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
+        if (state.intro) return JSON.stringify([
+          "intro",
+          state.title,
+          state.intro,
+          state.sharedAnswer,
+          state.mode,
+          state.teamJoin,
+          state.screenQr,
+        ]);
         if (state.cut) return JSON.stringify(["cut", state.cut]);
         if (state.standby) return JSON.stringify(["standby", state.standby]);
         return JSON.stringify([

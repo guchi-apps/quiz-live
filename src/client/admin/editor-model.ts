@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { DEFAULT_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
+import { DEFAULT_SECONDS, GRACE_SECONDS, SOUND_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 import type { AiQuestion } from "../../shared/protocol.js";
@@ -196,7 +196,7 @@ export const emptyDraft = (): Draft => ({
   teamJoin: "url",
   screenQr: true,
   defaultSeconds: String(DEFAULT_SECONDS),
-  graceSeconds: "10",
+  graceSeconds: String(GRACE_SECONDS),
   allowChange: false,
   showAnswerTime: false,
   rankingSize: "10",
@@ -208,15 +208,46 @@ export const emptyDraft = (): Draft => ({
   tiebreakQuestions: [],
 });
 
+/** 制限時間の欄の選び方。`default`は空欄（初期値に従う）、`custom`は秒数を入力する */
+export type SecondsChoice = "default" | "custom" | `${(typeof SOUND_SECONDS)[number]}`;
+
+/** 下書きの秒数が、どの選択肢にあたるか。`custom`は「カスタム」を選んだ欄（打った値が10秒でもそのまま） */
+export function secondsChoice(value: string, custom = false): SecondsChoice {
+  if (custom) return "custom";
+  if (value.trim() === "") return "default";
+  const preset = SOUND_SECONDS.find((seconds) => seconds === numeric(value));
+  return preset ? `${preset}` : "custom";
+}
+
+/**
+ * 大会の制限時間の初期値は10・15・20秒から選ぶ。前に入力した他の秒数は初期値を10秒にし、
+ * 初期値に従っていた問題には元の秒数を入れて、出題の秒数を変えない
+ */
+function snapDefaultSeconds(draft: Draft): void {
+  const value = numeric(draft.defaultSeconds);
+  const preset = SOUND_SECONDS.find((seconds) => seconds === value);
+  if (preset) {
+    draft.defaultSeconds = String(preset);
+    return;
+  }
+  if (value !== undefined) {
+    for (const question of draft.questions) {
+      if (question.seconds.trim() === "") question.seconds = String(value);
+    }
+  }
+  draft.defaultSeconds = String(DEFAULT_SECONDS);
+}
+
 export function fromConfig(config: EventConfig): Draft {
   const { tiebreak, ...rest } = structuredClone(config);
+  const defaultSeconds = SOUND_SECONDS.find((seconds) => seconds === config.defaultSeconds) ?? DEFAULT_SECONDS;
   return {
     ...rest,
     // 前の版で保存した設定には無い
     teamJoin: config.teamJoin ?? "url",
     screenQr: config.screenQr ?? true,
     showAnswerTime: config.showAnswerTime ?? false,
-    defaultSeconds: String(config.defaultSeconds),
+    defaultSeconds: String(defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
     // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
@@ -229,7 +260,7 @@ export function fromConfig(config: EventConfig): Draft {
       ...(cut ? { cut: { type: cut.type, value: cut.type === "live" ? "" : String(cut.value) } } : {}),
       points: String(question.points),
       // 初期値と同じ問題は空欄にして、初期値を変えたら追従するようにする
-      seconds: question.seconds === config.defaultSeconds ? "" : String(question.seconds),
+      seconds: question.seconds === defaultSeconds ? "" : String(question.seconds),
       note: question.note ?? "",
     })),
     tiebreakQuestions: rest.tiebreakQuestions.map((question) => ({
@@ -437,6 +468,7 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
     // 前の版で残した下書きには無い
     draft.revealHighlight ??= "auto";
     draft.tiebreakBy ??= "numeric";
+    snapDefaultSeconds(draft as Draft);
     // 前の版で残した`base`も、今の形にそろえて比べる
     return { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) };
   } catch {

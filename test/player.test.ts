@@ -33,6 +33,7 @@ function playerState(overrides: Partial<PlayerState> = {}, answer: number | null
       choices: ["あ", "い", "う", "え"],
       points: 1,
       seconds: 15,
+      hasNote: false,
       allowChange: false,
       remainingMs: 10_000,
       graceRemainingMs: 10_000,

@@ -250,7 +250,14 @@ export function nextScreen(
         screen: {
           ...base,
           phase: "question",
-          question: { ...standby, round: 0, allowChange: false, remainingMs: standby.seconds * 1000, graceRemainingMs: 0 },
+          question: {
+            ...standby,
+            hasNote: Boolean(state.questions[standby.number - 1]?.note),
+            round: 0,
+            allowChange: false,
+            remainingMs: standby.seconds * 1000,
+            graceRemainingMs: 0,
+          },
         },
       };
     }

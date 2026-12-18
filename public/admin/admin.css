@@ -280,10 +280,26 @@ header:has(+ .menu) { border-bottom: 0; }
   .menu-panel a.screen-link, .menu-panel #screen-link { color: var(--t-link); border-top: 1px solid var(--t-line); }
   .menu-panel a[aria-current] { background: var(--t-raised); box-shadow: inset 4px 0 var(--t-accent); }
   .menu-panel small { display: block; font-weight: normal; font-size: 0.78rem; color: var(--t-sub); }
+  /* 大会IDは一番上、大会の切り替えは項目が少なくても一番下に置く */
+  .menu-panel .menu-id { display: block; margin: 0; padding: 4px 20px 12px; border-bottom: 1px solid var(--t-line); color: var(--t-sub); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .menu-id strong { display: block; font-size: 1.4rem; }
+  .menu-panel .menu-switch { width: auto; flex: none; margin: auto 16px env(safe-area-inset-bottom); border: 1px solid var(--t-border); border-radius: 11px; text-align: center; color: var(--t-text); font-weight: bold; text-decoration: none; }
   .live-alert { padding: 8px 12px; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
+  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 人数。ライト／ダークの切り替えは出さない */
+  #app-view > header { position: sticky; top: 0; z-index: 2; }
+  #app-view > header > b { flex: 1 1 0; }
+  #app-view > header > .spacer, #color-mode { display: none; }
+  #app-view .sec { scroll-margin-top: 64px; }
+  /* 接続状態は丸だけにする。文字は読み上げ用に残し、色のほかに記号でも分ける */
+  #status { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: #e5484d; color: #fff; }
+  #status::before { content: "!"; content: "!" / ""; font-size: 12px; font-weight: 900; line-height: 1; }
+  #status[data-state="open"] { background: #3ddc84; color: #0b2a18; }
+  #status[data-state="open"]::before { content: "✓"; content: "✓" / ""; }
+  #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
+  #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 16px; }
   .live { gap: 12px; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
@@ -403,13 +419,18 @@ header:has(+ .menu) { border-bottom: 0; }
 .field-row > .field { flex: 1 1 130px; }
 .field-row > .field-error { order: 1; flex-basis: 100%; }
 .field-error { color: var(--t-ng); font-weight: bold; font-size: 0.85rem; margin: -6px 0 10px; }
-.editor .bad > input, .editor .bad > textarea, .editor .bad .unit input { border: 2px solid var(--t-ng); }
+.editor .bad > input, .editor .bad > textarea, .editor .bad .unit input, .editor .unit.bad input { border: 2px solid var(--t-ng); }
 
 /* 切り替え */
 .editor .seg { display: inline-flex; background: var(--well); border-radius: 10px; padding: 3px; gap: 2px; }
 .editor .seg label, .correct-toggle { position: relative; display: block; cursor: pointer; }
 .editor .seg input, .correct-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .editor .seg span { display: block; padding: 7px 16px; border-radius: 8px; font-size: 0.9rem; color: var(--t-sub); white-space: nowrap; text-align: center; }
+/* 制限時間は選択肢が多いので、狭い画面では折り返す */
+.editor .seconds-field .seg { display: flex; flex-wrap: wrap; }
+.editor .seconds-field .seg label { flex: 1 1 auto; }
+.editor .seconds-field .seg span { padding: 7px 10px; }
+.editor .seconds-field .unit { margin-top: 8px; }
 .editor .seg input:checked + span { background: #2b5ce6; color: #fff; font-weight: bold; box-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
 .editor .seg input:focus-visible + span, .correct-toggle input:focus-visible + span { outline: 2px solid var(--t-ink); outline-offset: -2px; }
 

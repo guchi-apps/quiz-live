@@ -55,6 +55,8 @@ export interface QuestionView {
   pick?: PickRule;
   points: number;
   seconds: number;
+  /** 正解発表で出す解説があるか。画面が出題中から場所を空けるためで、文章は含まない */
+  hasNote: boolean;
   /** 締め切りまで回答を変更できるか */
   allowChange: boolean;
   /** 制限時間の残り */

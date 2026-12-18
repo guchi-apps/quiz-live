@@ -70,6 +70,8 @@ export const TIEBREAK_SECONDS = 30;
 
 /** 制限時間の初期値 */
 export const DEFAULT_SECONDS = 10;
+/** 締め切りの猶予時間の初期値 */
+export const GRACE_SECONDS = 2;
 /** カウントダウンの効果音が鳴る制限時間。音源はそれぞれの長さに合わせて登録する */
 export const SOUND_SECONDS = [10, 15, 20] as const;
 /**
@@ -391,7 +393,7 @@ export function parseConfig(input: unknown): ConfigResult {
     teamJoin: mode === "team" ? teamJoin : "url",
     screenQr: input.screenQr !== false,
     defaultSeconds,
-    graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
+    graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, GRACE_SECONDS),
     allowChange: input.allowChange === true,
     showAnswerTime: input.showAnswerTime === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
