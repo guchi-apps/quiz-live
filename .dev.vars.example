@@ -2,3 +2,5 @@
 ADMIN_KEY=
 # AIで問題を作る機能（管理キーだけ）。空なら入力ページに「AIのキーが未設定」と出る
 ANTHROPIC_API_KEY=
+# 使用量API（GET /api/ai-usage）のトークン。空ならこのAPIは401になる
+OPS_API_TOKEN=

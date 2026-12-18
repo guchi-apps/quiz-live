@@ -163,6 +163,8 @@ APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 - GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`／`PREVIEW_ADMIN_KEY`。
   対応表は `.github/secrets-manifest.tsv`、値の正は1Password
 - `ADMIN_KEY` はデプロイのたびにWorkerのSecretとして登録される
+- `OPS_API_TOKEN` は使用量API（`GET /api/ai-usage`。AIで問題を作った回数とトークン数）のBearer。
+  status-hubの「アプリ別のAI利用」が読む。値の正はstatus-hub側で、未登録ならこのAPIは401になる
 - リポジトリはパブリックなので、接続先などの構成情報もvariableではなくsecretに置く
 - プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
 - プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
