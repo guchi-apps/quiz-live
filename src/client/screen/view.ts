@@ -556,7 +556,7 @@ export function createScreen(
             view.points > 1 ? h("span", "points", `${view.points}点問題`) : null,
           ),
           panel.wide,
-          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`), h("p", "", "選択肢はまもなく")),
+          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`)),
         ),
         panel.side,
       ),
