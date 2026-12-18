@@ -404,8 +404,8 @@ function basicSection() {
         draft.screenQr !== false,
         (value) => (draft.screenQr = value),
         draft.screenQr === false
-          ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
-          : "待機中のスクリーンに参加用のQRコードとURLを映します。",
+          ? "待機中のスクリーンにQRコードを映しません。QRポスターを印刷して配ってください。"
+          : "待機中のスクリーンに参加用のQRコードを映します。",
       ),
     ),
   );
