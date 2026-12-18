@@ -466,6 +466,11 @@ export function createScreen(
     const answered = h("b");
     const total = h("span");
 
+    // 人数の箱と解説の枠は、出題のときから見えないまま場所を空ける（出すときに選択肢を動かさない）
+    const unit = state.sharedAnswer ? "チーム" : "人";
+    const counted = view.choices.map(() => h("b", "", "0"));
+    const people = counted.map((value) => h("p", "people", value, unit));
+
     const cards = view.choices.map((choice, index) => {
       // 画像のある問題は、画像の左上に番号、下に文字を重ねる
       const text = marksOnly || (view.images && choice === "") ? null : fitted("choice-text", choice, 24);
@@ -475,6 +480,7 @@ export function createScreen(
         view.images ? choicePicture(view.images[index], choice) : null,
         h("span", "symbol", symbols[index]!),
         text,
+        people[index]!,
       );
     });
     const choices = h(
@@ -491,28 +497,28 @@ export function createScreen(
       choices,
     );
 
-    /** 解説の枠。人数と同時に場所を空け、正解の強調と同時に文章を出す（強調のときに選択肢を動かさない） */
-    let note: HTMLElement | null = null;
-    let counted = false;
-    const unit = state.sharedAnswer ? "チーム" : "人";
+    /** 解説の枠。文章は人数と一緒に入れ、正解の強調と同時に見せる */
+    const note = fitted("note", "", 24);
+    if (view.hasNote) main.append(note);
+    let shown = false;
     const showCounts = (counts: number[], text: string | null) => {
-      if (counted) return;
-      counted = true;
-      cards.forEach((card, index) =>
-        card.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
-      );
+      if (shown) return;
+      shown = true;
+      counted.forEach((value, index) => (value.textContent = String(counts[index] ?? 0)));
+      people.forEach((box) => box.classList.add("shown"));
       if (text) {
-        note = fitted("note", `解説　${text}`, 24);
-        main.append(note);
+        note.firstElementChild!.textContent = `解説　${text}`;
+        // 出題の後に解説が足された場合だけ、ここで枠を足す
+        if (!note.isConnected) main.append(note);
+        fitText(main);
       }
-      // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
-      fitText(main);
     };
     let answer = 0;
     const highlight = highlighter(() => {
       choices.classList.add("answered");
       cards[answer - 1]?.classList.add("right");
-      note?.classList.add("shown");
+      // 出題の後に解説が消された場合は、空の枠を見せない
+      if (note.textContent) note.classList.add("shown");
     });
 
     update = (next) => {
