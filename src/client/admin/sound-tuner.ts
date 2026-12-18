@@ -118,8 +118,12 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
   function sound() {
     silence();
     if (!context || !buffer || !playing) return;
+    // 出来事の音は合わせる相手が無いので、頭から鳴らす（出力の遅れや経過の分も飛ばさない）
     const latencyMs = (context.outputLatency || context.baseLatency || 0) * 1000;
-    const at = playback(playing.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
+    const at =
+      limit === null
+        ? { delay: 0, offset: 0 }
+        : playback(playing.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
     if (!at) return;
     source = context.createBufferSource();
     source.buffer = buffer;
