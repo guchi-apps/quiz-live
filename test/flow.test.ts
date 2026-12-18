@@ -92,6 +92,8 @@ describe("進行の状態", () => {
     };
 
     await assertHidden();
+    // 解説の場所を空けるために、出題中は有無だけが届く
+    expect((await state<ScreenState>("secret", "screen")).question?.hasNote).toBe(true);
     await run("secret", { type: "close" });
     await assertHidden();
     expect((await state<AdminState>("secret", "admin")).current?.answer).toBe(3);

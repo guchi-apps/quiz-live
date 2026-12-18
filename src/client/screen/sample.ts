@@ -41,6 +41,7 @@ const question: QuestionView = {
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
   seconds: 10,
+  hasNote: true,
   allowChange: false,
   remainingMs: 10000,
   graceRemainingMs: 10000,
@@ -52,6 +53,7 @@ const marks: QuestionView = {
   text: "1日は86,400秒である。〇か×か",
   choices: ["〇", "×"],
   points: 1,
+  hasNote: false,
 };
 
 const long: QuestionView = {

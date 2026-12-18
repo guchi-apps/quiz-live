@@ -16,6 +16,7 @@ const question: QuestionView = {
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
   seconds: 10,
+  hasNote: true,
   allowChange: false,
   remainingMs: 7_000,
   graceRemainingMs: 10_000,
