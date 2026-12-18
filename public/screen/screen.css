@@ -199,22 +199,25 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 }
 
 /* 操作説明（遊び方）。待機中に司会が映す */
-.intro-title { flex: none; text-align: center; font-size: 80px; font-weight: 900; line-height: 1.3; margin: 8px 0 24px; }
-.intro-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
-.intro-step { background: var(--panel); border-radius: 28px; padding: 28px 30px; display: grid; grid-template-columns: auto 1fr; align-content: start; column-gap: 20px; row-gap: 20px; min-width: 0; overflow: hidden; }
-.intro-no { width: 72px; height: 72px; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: 48px; font-weight: 900; display: grid; place-items: center; }
-.intro-step h2 { align-self: center; font-size: 50px; line-height: 1.25; }
+.intro-title { flex: none; text-align: center; font-size: 80px; font-weight: 900; line-height: 1.3; margin: 6px 0 18px; }
+.intro-body { flex: 1; min-height: 0; display: flex; gap: 32px; }
+.intro-steps { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.intro-step { background: var(--panel); border-radius: 28px; padding: 22px 28px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; align-content: start; column-gap: 20px; row-gap: 12px; min-width: 0; overflow: hidden; }
+.intro-no { width: 68px; height: 68px; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: 44px; font-weight: 900; display: grid; place-items: center; }
+.intro-step h2 { align-self: center; font-size: 44px; line-height: 1.25; white-space: nowrap; }
 .intro-step p, .intro-buttons { grid-column: 1 / -1; }
-.intro-step p { font-size: 34px; color: var(--muted); line-height: 1.4; }
+.intro-step p { font-size: 28px; color: var(--muted); line-height: 1.4; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .intro-step p b { display: block; color: #fff; }
-.intro-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.intro-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.intro-join { flex: none; width: 448px; background: var(--panel); border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; font-size: 40px; font-weight: 900; }
+.intro-join small { font-size: 30px; color: var(--muted); }
 .intro-buttons .c1 { background: #1566c4; }
 .intro-buttons .c2 { background: #c4202c; }
 .intro-buttons .c3 { background: #17804a; }
 .intro-buttons .c4 { background: #f2b705; }
 .intro-buttons span.c4 { color: #1b1500; }
-.intro-buttons span { height: 88px; border-radius: 16px; color: #fff; display: grid; place-items: center; font-size: 56px; font-weight: 900; }
-.intro-foot { flex: none; height: 120px; margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 48px; font-size: 60px; font-weight: 900; white-space: nowrap; }
+.intro-buttons span { height: 76px; border-radius: 16px; color: #fff; display: grid; place-items: center; font-size: 50px; font-weight: 900; }
+.intro-foot { flex: none; height: 112px; margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 48px; font-size: 60px; font-weight: 900; white-space: nowrap; }
 .intro-next b { color: var(--gold); }
 .intro-count { font-size: 40px; color: var(--t-text); }
 .intro-count b { color: var(--gold); font-size: 72px; margin: 0 8px; font-variant-numeric: tabular-nums; }

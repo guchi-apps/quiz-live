@@ -152,6 +152,11 @@ const samples: [string, string, ScreenState][] = [
   ],
   ["intro", "操作説明（個人戦・押し直し不可）", { ...base, intro: { allowChange: false, scoring: "individual", next: 1 } }],
   [
+    "intro-no-qr",
+    "操作説明（QRコードを出さない）",
+    { ...base, screenQr: false, intro: { allowChange: false, scoring: "individual", next: 1 } },
+  ],
+  [
     "cut",
     "足切りの結果",
     {
@@ -165,6 +170,7 @@ const samples: [string, string, ScreenState][] = [
     {
       ...base,
       mode: "team",
+      teamJoin: "select",
       teams,
       sharedAnswer: true,
       intro: { allowChange: true, scoring: "shared", next: 1 },
