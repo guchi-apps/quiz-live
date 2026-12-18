@@ -269,6 +269,18 @@ header:has(+ .menu) { border-bottom: 0; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
+  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 人数。ライト／ダークの切り替えは出さない */
+  #app-view > header { position: sticky; top: 0; z-index: 2; }
+  #app-view > header > b { flex: 1 1 0; }
+  #app-view > header > .spacer, #color-mode { display: none; }
+  #app-view .sec { scroll-margin-top: 64px; }
+  /* 接続状態は丸だけにする。文字は読み上げ用に残し、色のほかに記号でも分ける */
+  #status { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: #e5484d; color: #fff; }
+  #status::before { content: "!"; content: "!" / ""; font-size: 12px; font-weight: 900; line-height: 1; }
+  #status[data-state="open"] { background: #3ddc84; color: #0b2a18; }
+  #status[data-state="open"]::before { content: "✓"; content: "✓" / ""; }
+  #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
+  #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 16px; }
   .live { gap: 12px; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
