@@ -388,13 +388,18 @@ header:has(+ .menu) { border-bottom: 0; }
 .field-row > .field { flex: 1 1 130px; }
 .field-row > .field-error { order: 1; flex-basis: 100%; }
 .field-error { color: var(--t-ng); font-weight: bold; font-size: 0.85rem; margin: -6px 0 10px; }
-.editor .bad > input, .editor .bad > textarea, .editor .bad .unit input { border: 2px solid var(--t-ng); }
+.editor .bad > input, .editor .bad > textarea, .editor .bad .unit input, .editor .unit.bad input { border: 2px solid var(--t-ng); }
 
 /* 切り替え */
 .editor .seg { display: inline-flex; background: var(--well); border-radius: 10px; padding: 3px; gap: 2px; }
 .editor .seg label, .correct-toggle { position: relative; display: block; cursor: pointer; }
 .editor .seg input, .correct-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .editor .seg span { display: block; padding: 7px 16px; border-radius: 8px; font-size: 0.9rem; color: var(--t-sub); white-space: nowrap; text-align: center; }
+/* 制限時間は選択肢が多いので、狭い画面では折り返す */
+.editor .seconds-field .seg { display: flex; flex-wrap: wrap; }
+.editor .seconds-field .seg label { flex: 1 1 auto; }
+.editor .seconds-field .seg span { padding: 7px 10px; }
+.editor .seconds-field .unit { margin-top: 8px; }
 .editor .seg input:checked + span { background: #2b5ce6; color: #fff; font-weight: bold; box-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
 .editor .seg input:focus-visible + span, .correct-toggle input:focus-visible + span { outline: 2px solid var(--t-ink); outline-offset: -2px; }
 
