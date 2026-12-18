@@ -2018,6 +2018,7 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
   location.replace(/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) ? adminUrl : "/admin/");
 } else {
   element("event-id").textContent = eventId;
+  element("menu-event-id").textContent = eventId;
   showMenu();
   setupDialog();
   watchLive();
