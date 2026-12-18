@@ -882,7 +882,11 @@ function render() {
   element("title").textContent = state.configured ? state.title : "（未設定の大会）";
   const { player, screen, admin } = state.connections;
   element("connections").textContent = `接続 参加者${player}・スクリーン${screen}・司会${admin}`;
-  element("participants").textContent = `参加者 ${state.participantCount}人`;
+  // スマホのヘッダーは人数だけにする（#237）
+  const participantsLabel = document.createElement("span");
+  participantsLabel.className = "wide-only";
+  participantsLabel.textContent = "参加者 ";
+  element("participants").replaceChildren(participantsLabel, `${state.participantCount}人`);
   element("export-teams").hidden = state.mode !== "team";
   element("export-ranking").hidden = state.sharedAnswer;
   const changeKey = element("change-key");
@@ -1123,6 +1127,7 @@ function open(id: string) {
     },
     onStatus: (status) => {
       const chip = element("status");
+      chip.dataset.state = status;
       chip.textContent = status === "open" ? "● 接続中" : "再接続中…";
       chip.className = `chip ${status === "open" ? "ok" : "warn"}`;
     },
