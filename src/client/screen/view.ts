@@ -344,14 +344,23 @@ export function createScreen(
     update = (next) => {
       participants.textContent = String(next.participantCount);
     };
-    const lines = (value: string) =>
-      value.split("\n").flatMap((line, index) => (index === 0 ? [line] : [h("br"), line]));
+    // 待機画面にQRコードを1つ出せる大会だけ、ここにも出す（チームごとのQRコードは1つにできない）
+    const qr =
+      state.screenQr && (state.mode !== "team" || state.teamJoin === "select")
+        ? h(
+            "div",
+            "intro-join",
+            h("p", "", "参加はこちら"),
+            qrCode(joinUrl(origin, eventId, null), 380),
+            h("small", "", "スマホで読み取って参加"),
+          )
+        : null;
     const steps = text.steps.map((step, index) =>
       h(
         "div",
         "intro-step",
         h("span", "intro-no", String(index + 1)),
-        h("h2", "", ...lines(step.title)),
+        h("h2", "", step.title),
         h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
         step.buttons
           ? h("div", "intro-buttons", ...["1", "2", "3", "4"].map((number, i) => h("span", `c${i + 1}`, number)))
@@ -361,7 +370,7 @@ export function createScreen(
     return [
       h("header", "head", h("span", "no", "遊び方"), h("span", "event", state.title)),
       h("h1", "intro-title", "まもなくクイズが始まります"),
-      h("div", "intro-steps", ...steps),
+      h("div", "intro-body", h("div", "intro-steps", ...steps), qr),
       h(
         "footer",
         "intro-foot",
@@ -777,7 +786,15 @@ export function createScreen(
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
-        if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
+        if (state.intro) return JSON.stringify([
+          "intro",
+          state.title,
+          state.intro,
+          state.sharedAnswer,
+          state.mode,
+          state.teamJoin,
+          state.screenQr,
+        ]);
         if (state.cut) return JSON.stringify(["cut", state.cut]);
         if (state.standby) return JSON.stringify(["standby", state.standby]);
         return JSON.stringify([

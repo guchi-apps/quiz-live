@@ -37,11 +37,19 @@ describe("操作説明（遊び方）", () => {
   it("押し直しの可否と順位の決め方で文面を出し分ける", () => {
     const text = (intro: Partial<IntroView>) =>
       introText({ allowChange: false, scoring: "individual", next: 1, ...intro });
-    expect(text({}).steps[2]!.strong).toBe("最初に押した答えで決まります。");
-    expect(text({ allowChange: true }).steps[2]!.strong).toBe("締め切りまでなら押し直せます。");
-    expect(text({ scoring: "shared" }).steps[2]!.strong).toContain("チームで1つの答え");
-    expect(text({ scoring: "average" }).steps[3]!.strong).toContain("平均点");
-    expect(text({ scoring: "sum" }).steps[3]!.strong).toContain("合計点");
+    // 折り返し位置のゼロ幅空白は除いて比べる
+    const plain = (value: string) => value.replaceAll("\u200B", "");
+    expect(plain(text({}).steps[2]!.strong)).toBe("最初に押した答えで決まります。");
+    expect(plain(text({ allowChange: true }).steps[2]!.strong)).toBe("締め切りまでなら押し直せます。");
+    expect(text({}).steps.map((step) => step.title)).toEqual([
+      "問題はスクリーンに表示",
+      "スマホのボタンで回答",
+      "制限時間あり",
+      "速さは関係なし",
+    ]);
+    expect(plain(text({ scoring: "shared" }).steps[2]!.strong)).toContain("チームで1つの答え");
+    expect(plain(text({ scoring: "average" }).steps[3]!.strong)).toContain("平均点");
+    expect(plain(text({ scoring: "sum" }).steps[3]!.strong)).toContain("合計点");
     // 秒数は問題ごとに違えられるので出さない
     expect(JSON.stringify(text({}))).not.toMatch(/\d+秒/);
     expect(text({ next: 3 }).next).toBe("次の画面から 第3問 が始まります");

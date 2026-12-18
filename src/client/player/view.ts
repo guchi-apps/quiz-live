@@ -485,7 +485,7 @@ function renderIntro(state: PlayerState) {
   const text = introText(intro);
   element("intro-steps").replaceChildren(
     ...text.steps.map((step, index) => {
-      const body = node("div", "", node("b", "", step.short), node("small", "", `${step.strong}${step.text}`));
+      const body = node("div", "", node("b", "", step.title), node("small", "", [step.strong, step.text].filter(Boolean).join("\n")));
       if (step.buttons) {
         body.append(node("div", "intro-buttons", ...["1", "2", "3", "4"].map((number, i) => node("span", `c${i + 1}`, number))));
       }

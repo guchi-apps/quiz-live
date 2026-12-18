@@ -6,11 +6,12 @@
 import type { IntroView } from "../../shared/protocol.js";
 
 export interface IntroStep {
-  /** スクリーンの見出し。`\n`で改行する */
+  /** 見出し。スクリーンと参加者の画面で共通（1行・名詞止め） */
   title: string;
-  /** 参加者の画面の見出し（1行） */
-  short: string;
-  /** 説明文。`strong`は太字で目立たせる部分（文の先頭に置く） */
+  /**
+   * 説明文。`strong`は太字で目立たせる部分（文の先頭に置く）。
+   * 語の途中で折り返さないよう、画面は`keep-all`で出し、文節の切れ目（ゼロ幅空白）と`\n`でだけ改行する
+   */
   strong: string;
   text: string;
   /** 回答ボタンの見本（1〜4）を添える */
@@ -23,38 +24,41 @@ export interface IntroText {
   next: string | null;
 }
 
+/** `|`を、折り返してよい位置（ゼロ幅空白）にする */
+const phrases = (text: string) => text.replaceAll("|", "\u200B");
+
 function answerStep(intro: IntroView): IntroStep {
-  const base = { title: "制限時間\nあり", short: "制限時間があります" };
-  const remaining = "残りはスクリーンの時計とスマホのバーで分かります。";
+  const base = { title: "制限時間あり" };
+  const remaining = phrases("残りは|スクリーンの|時計と|スマホの|バーで|分かります。");
   if (intro.scoring === "shared") {
     return intro.allowChange
-      ? { ...base, strong: "チームで1つの答え。", text: `締め切りまでチームの誰でも押し直せます。${remaining}` }
+      ? { ...base, strong: phrases("チームで|1つの|答え。"), text: `${phrases("締め切りまで|チームの|誰でも|押し直せます。")}\n${remaining}` }
       : {
           ...base,
-          strong: "チームで1つの答え。誰が押してもOK。",
-          text: `チームで最初に押された答えで決まります。${remaining}`,
+          strong: phrases("チームで|1つの|答え。|誰が|押しても|OK。"),
+          text: `${phrases("チームで|最初に|押された|答えで|決まります。")}\n${remaining}`,
         };
   }
   return intro.allowChange
-    ? { ...base, strong: "締め切りまでなら押し直せます。", text: `最後に押した答えが有効です。${remaining}` }
-    : { ...base, strong: "最初に押した答えで決まります。", text: `押し直しはできません。${remaining}` };
+    ? { ...base, strong: phrases("締め切りまでなら|押し直せます。"), text: `${phrases("最後に|押した|答えが|有効です。")}\n${remaining}` }
+    : { ...base, strong: phrases("最初に|押した|答えで|決まります。"), text: `${phrases("押し直しは|できません。")}\n${remaining}` };
 }
 
 function rankStep(intro: IntroView): IntroStep {
-  const base = { title: "速さは\n関係なし", short: "速さは関係ありません" };
+  const base = { title: "速さは関係なし" };
   switch (intro.scoring) {
     case "individual":
-      return { ...base, strong: "正解した問題の点数の合計で順位が決まります。", text: "落ち着いて選んでください。" };
+      return { ...base, strong: phrases("正解した|問題の|点数の|合計で|順位が|決まります。"), text: phrases("落ち着いて|選んでください。") };
     case "average":
       return {
         ...base,
-        strong: "チームの順位はメンバーの平均点で決まります。",
-        text: "1問でも答えた人が人数に入ります。",
+        strong: phrases("チームの|順位は|メンバーの|平均点で|決まります。"),
+        text: phrases("1問でも|答えた|人が|人数に|入ります。"),
       };
     case "sum":
-      return { ...base, strong: "チームの順位はメンバーの合計点で決まります。", text: "全員で点数を積み上げましょう。" };
+      return { ...base, strong: phrases("チームの|順位は|メンバーの|合計点で|決まります。"), text: phrases("全員で|点数を|積み上げましょう。") };
     case "shared":
-      return { ...base, strong: "チームの正解の点数の合計で順位が決まります。", text: "相談して選んでください。" };
+      return { ...base, strong: phrases("チームの|正解の|点数の|合計で|順位が|決まります。"), text: phrases("相談して|選んでください。") };
   }
 }
 
@@ -62,16 +66,14 @@ export function introText(intro: IntroView): IntroText {
   return {
     steps: [
       {
-        title: "問題は\nこのスクリーンに",
-        short: "問題はスクリーンに出ます",
+        title: "問題はスクリーンに表示",
         strong: "",
-        text: "問題文と選択肢はスクリーンに大きく出ます。スマホにも同じ問題が出ます。",
+        text: `${phrases("問題文と|選択肢は|スクリーンに|大きく|出ます。")}\n${phrases("スマホにも|同じ|問題が|出ます。")}`,
       },
       {
-        title: "スマホの\nボタンで回答",
-        short: "ボタンを押して回答",
+        title: "スマホのボタンで回答",
         strong: "",
-        text: "色と記号はスクリーンと同じです。",
+        text: phrases("色と|記号は|スクリーンと|同じです。"),
         buttons: true,
       },
       answerStep(intro),
