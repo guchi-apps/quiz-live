@@ -26,10 +26,21 @@ import {
   type ThemeId,
 } from "../shared/protocol";
 import { nextQuestionNumber } from "../shared/next";
+import {
+  choiceCounts as countChoices,
+  comboCounts,
+  decodePicks,
+  encodePicks,
+  exactCount,
+  pickKind,
+  pickRule,
+} from "../shared/picks";
 import { survivedCut, type Cut, type RankGroup, type Standings } from "./scoring";
 
 /** 司会用画面に出す順位の人数 */
 const ADMIN_RANKING_SIZE = 15;
+/** スクリーン・参加者へ送る、組み合わせごとの人数の上位の数 */
+const COMBO_SIZE = 5;
 
 export interface Progress {
   phase: Phase;
@@ -67,6 +78,8 @@ export interface Progress {
   cutShown?: boolean;
   /** 待機中に、この番号の問題の問題文と回答時間だけを出している。他の操作では消す */
   ready?: number | null;
+  /** 順番選択の問題の正解発表で、司会の操作で出した位置の数。発表のたびに0に戻す */
+  orderShown?: number;
 }
 
 export interface Paused {
@@ -152,6 +165,7 @@ function questionView(snapshot: Snapshot): QuestionView | null {
     text: question.q,
     choices: question.choices,
     ...(question.images ? { images: question.images } : {}),
+    ...pickField(question),
     points: question.points,
     seconds: question.seconds,
     hasNote: Boolean(question.note),
@@ -161,22 +175,76 @@ function questionView(snapshot: Snapshot): QuestionView | null {
   };
 }
 
+const pickField = (question: Question) => {
+  const pick = pickRule(question);
+  return pick ? { pick } : {};
+};
+
 function choiceCounts(snapshot: Snapshot, question: Question): number[] {
-  const counts = question.choices.map(() => 0);
-  for (const choice of snapshot.answers.values()) {
-    if (counts[choice - 1] !== undefined) counts[choice - 1]! += 1;
-  }
-  return counts;
+  return countChoices(question, snapshot.answers.values());
 }
+
+/**
+ * 複数選択・順番選択の、正解の人数と組み合わせごとの人数。`size`は載せる上位の数（`null`は全部）。
+ * 正解が上位に入っていなければ、最後に正解を足す
+ */
+function comboFields(snapshot: Snapshot, question: Question, size: number | null) {
+  if (pickKind(question) === "single") return {};
+  const all = comboCounts(snapshot.answers.values());
+  const exact = exactCount(question, snapshot.answers.values());
+  if (size === null) return { exact, combos: all };
+  const combos = all.slice(0, size);
+  const correct = all.find(({ code }) => code === question.answer);
+  if (correct && !combos.includes(correct)) combos.push(correct);
+  const rest = all.filter((combo) => !combos.includes(combo));
+  return {
+    exact,
+    combos,
+    others: { kinds: rest.length, count: rest.reduce((sum, { count }) => sum + count, 0) },
+  };
+}
+
+/**
+ * 順番選択の正解を司会が1つずつ出している間に、参加者へ送る正解発表。出した位置までの正解と人数だけを載せ、
+ * 正誤が分かる組み合わせの人数と正解の人数は載せない
+ */
+function orderInProgress(snapshot: Snapshot, reveal: RevealView | null): RevealView | null {
+  const question = currentQuestion(snapshot);
+  if (!reveal || !question || !orderPending(snapshot)) return null;
+  const shown = reveal.shown ?? 0;
+  const prefix = decodePicks(question.answer).slice(0, shown);
+  return {
+    answer: encodePicks(prefix),
+    note: null,
+    counts: reveal.counts.map((count, index) => (prefix.includes(index + 1) ? count : 0)),
+    shown,
+    highlightInMs: null,
+  };
+}
+
+/** 順番選択の問題で、全部の位置を出し終えていない */
+const orderPending = ({ config, progress }: Snapshot): boolean => {
+  const question = progress.number === null ? undefined : config?.questions[progress.number - 1];
+  return (
+    progress.phase === "reveal" &&
+    !progress.tiebreak &&
+    !!question &&
+    pickKind(question) === "order" &&
+    (progress.orderShown ?? 0) < question.choices.length
+  );
+};
 
 /**
  * 正解を強調するまでの残り。`countsMs`は人数を読む時間。
  * 司会の操作で強調する大会は、押されるまで`null`。押されても人数を読む時間が過ぎるまでは待つ
  */
-function highlightIn({ config, progress, now }: Snapshot, countsMs: number): number | null {
+function highlightIn(snapshot: Snapshot, countsMs: number): number | null {
+  const { config, progress, now } = snapshot;
   const shown = (progress.revealedAt ?? 0) + countsMs;
+  // 順番選択は大会の設定によらず、司会が最後の位置を出した時点で強調する
+  if (orderPending(snapshot)) return null;
   // `revealHighlight`・`revealDelaySeconds`は、この項目より前に読み込んだ設定には無い
-  if (config?.revealHighlight === "manual") {
+  if (config?.revealHighlight === "manual" || progress.highlightedAt) {
     const at = progress.highlightedAt ?? null;
     return at === null ? null : Math.max(0, Math.max(shown, at) - now);
   }
@@ -187,11 +255,13 @@ function highlightIn({ config, progress, now }: Snapshot, countsMs: number): num
  * 正解発表中で、司会が「正解を出す」を押していない。この間、参加者には正誤が分かる内容を送らない
  * （画面側の待ちだけに頼ると、更新前から開いたままの画面で正解が出る）
  */
-function awaitingHighlight({ config, progress }: Snapshot): boolean {
+function awaitingHighlight(snapshot: Snapshot): boolean {
+  const { config, progress } = snapshot;
+  if (orderPending(snapshot)) return true;
   return progress.phase === "reveal" && config?.revealHighlight === "manual" && !progress.highlightedAt;
 }
 
-function revealView(snapshot: Snapshot): RevealView | null {
+function revealView(snapshot: Snapshot, comboSize: number | null): RevealView | null {
   const question = currentQuestion(snapshot);
   const { config, progress } = snapshot;
   if (progress.phase !== "reveal" || !config || !question) return null;
@@ -199,6 +269,10 @@ function revealView(snapshot: Snapshot): RevealView | null {
     answer: question.answer,
     note: question.note,
     counts: choiceCounts(snapshot, question),
+    ...comboFields(snapshot, question, comboSize),
+    ...(pickKind(question) === "order"
+      ? { shown: Math.min(progress.orderShown ?? 0, question.choices.length) }
+      : {}),
     highlightInMs: highlightIn(snapshot, REVEAL_COUNTS_MS),
   };
 }
@@ -268,6 +342,7 @@ function standbyView({ config, progress }: Snapshot): StandbyView | null {
     text: question.q,
     choices: question.choices,
     ...(question.images ? { images: question.images } : {}),
+    ...pickField(question),
     points: question.points,
     seconds: question.seconds,
   };
@@ -405,6 +480,7 @@ export function buildPlayers(
             text: item.q,
             choices: item.choices,
             ...(item.images ? { images: item.images } : {}),
+            ...pickField(item),
             answer: item.answer,
           },
         ]
@@ -487,7 +563,7 @@ export function buildState(
     showAnswerTime: config?.showAnswerTime === true,
     answerTargets: answerTargets(snapshot),
     question: questionView(snapshot),
-    reveal: revealView(snapshot),
+    reveal: revealView(snapshot, role === "admin" ? null : COMBO_SIZE),
     ranking:
       config && progress.phase === "ranking"
         ? rankingView(snapshot, config.rankingSize, config.showAnswerTime === true)
@@ -510,7 +586,7 @@ export function buildState(
     const held = awaitingHighlight(snapshot);
     return {
       ...base,
-      reveal: held ? null : base.reveal,
+      reveal: held ? orderInProgress(snapshot, base.reveal) : base.reveal,
       tiebreak: held && base.tiebreak ? { ...base.tiebreak, result: null } : base.tiebreak,
       role,
       me,
@@ -541,7 +617,7 @@ export function buildState(
     resumable: !!progress.paused,
     revealHighlight: config?.revealHighlight ?? "auto",
     current: question
-      ? { answer: question.answer, counts: choiceCounts(snapshot, question) }
+      ? { answer: question.answer, counts: choiceCounts(snapshot, question), ...comboFields(snapshot, question, null) }
       : null,
     ranking: rankingView(snapshot, ADMIN_RANKING_SIZE, true),
     cutting: snapshot.cutting,
@@ -551,6 +627,7 @@ export function buildState(
       text: item.q,
       choices: item.choices,
       ...(item.images ? { images: item.images } : {}),
+      ...pickField(item),
       answer: item.answer,
       points: item.points,
       seconds: item.seconds,

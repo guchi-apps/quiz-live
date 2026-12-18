@@ -195,6 +195,21 @@ dialog .next-options .btn[aria-pressed="true"] { background: var(--t-text); colo
 .correct .bar b { color: var(--t-ok); margin-left: 8px; }
 .count { text-align: right; font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .choices.pictures li { grid-template-columns: 30px 48px minmax(0, 1fr) 64px; }
+/* 順番選択（#248）。正しい順に並べ、スクリーンに出した位置の札を塗る */
+.choices.ordered li { grid-template-columns: 30px 58px minmax(0, 1fr) 64px; }
+.choices.ordered.pictures li { grid-template-columns: 30px 58px 48px minmax(0, 1fr) 64px; }
+.obadge { display: grid; place-items: center; height: 28px; border-radius: 8px; background: var(--t-accent); color: var(--t-on-accent); font-weight: 900; font-size: 0.8rem; }
+.obadge.pending { background: none; border: 1.5px dashed var(--t-border); color: var(--t-sub); }
+/* 組み合わせ（並び）ごとの人数 */
+.combos .sub-h { margin: 12px 0 4px; color: var(--t-sub); font-size: 0.8rem; font-weight: bold; }
+.combos ol { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.combos li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 6px; }
+.combos li:nth-child(odd) { background: var(--t-bg); }
+.combos li.correct { outline: 2px solid var(--t-ok); outline-offset: -2px; }
+.combos .rk { color: var(--t-sub); font-size: 0.8rem; }
+.combos .cmb { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 0.8rem; color: var(--t-sub); }
+.combos .cmb .mark { width: 22px; height: 22px; font-size: 0.75rem; }
+.combos .cmb b { margin-left: 6px; color: var(--t-ok); }
 /* 画像の枠は横4：縦3。切り取らずに全体を出す */
 .picture { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 6px; overflow: hidden; }
 .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -497,6 +512,9 @@ header:has(+ .menu) { border-bottom: 0; }
 .meta span { font-size: 0.72rem; color: var(--t-sub); background: var(--well); border-radius: 6px; padding: 1px 7px; }
 .meta .ok { color: var(--t-ok); }
 .meta .no { color: var(--t-warn); }
+/* 答え方の印（#248） */
+.meta .multi { background: #3b2d7a; color: #d9ceff; }
+.meta .order { background: #0d4f55; color: #9ff5ef; }
 .qhead .mini { background: transparent; border-color: transparent; color: var(--t-sub); font-size: 0.85rem; }
 .qhead .mini:hover:not(:disabled) { background: var(--t-raised); }
 .qhead .mini.edit { border-color: var(--t-border); color: var(--t-link); padding: 6px 12px; }
@@ -546,6 +564,11 @@ header:has(+ .menu) { border-bottom: 0; }
 .choice-acts { grid-column: 2 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid var(--t-border); border-radius: 8px; padding: 7px 8px; font-size: 0.85rem; color: var(--t-sub); }
 .correct-toggle input:checked + span { border-color: #2fae6d; color: var(--t-ok); background: color-mix(in srgb, var(--t-ok) 18%, transparent); font-weight: bold; }
+/* 順番選択の正解。押した順に「N番目」を付ける */
+.order-toggle { min-width: 72px; }
+.order-toggle.on:disabled { opacity: 1; border-color: #18a7a7; color: #7ff3f0; background: rgb(24 167 167 / 18%); font-weight: bold; cursor: default; }
+.choice-row:has(.order-toggle.on) { border-color: #18a7a7; }
+.order-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; color: var(--t-sub); font-size: 0.85rem; }
 .correct-toggle input:checked + span::before { content: "✓ "; }
 .image-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .image-actions:empty { display: none; }

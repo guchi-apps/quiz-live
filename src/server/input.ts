@@ -40,7 +40,8 @@ export function parseAnswer(value: unknown): (AnswerInput & AnswerTiming) | null
   }
 
   if (!Number.isInteger(choice)) return null;
-  if ((choice as number) < 1 || (choice as number) > 4) return null;
+  // 複数選択・順番選択は番号を並べた数字（4つまで）。問題に合うかは受付で確かめる
+  if ((choice as number) < 1 || (choice as number) > 4321) return null;
   const timing: AnswerTiming = {};
   if (duration(heldMs) !== undefined) timing.heldMs = duration(heldMs);
   if (duration(rttMs) !== undefined) timing.rttMs = duration(rttMs);

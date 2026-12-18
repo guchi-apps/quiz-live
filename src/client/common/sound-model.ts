@@ -51,6 +51,8 @@ export interface Scene {
   standby: number | null;
   /** 正解を強調するまでの残り。正解発表でないか、司会の操作待ちなら`null` */
   highlightInMs: number | null;
+  /** 順番選択の正解発表で、司会が出した位置の数。順番選択でなければ`null`（古い場面の値には無い） */
+  orderShown?: number | null;
 }
 
 export function sceneOf(
@@ -65,6 +67,7 @@ export function sceneOf(
     seconds: asking?.seconds ?? null,
     standby: state.standby?.number ?? null,
     highlightInMs: state.phase === "reveal" ? highlightInMs : null,
+    orderShown: state.phase === "reveal" ? (state.reveal?.shown ?? null) : null,
   };
 }
 
@@ -94,7 +97,15 @@ export function momentsBetween(previous: Scene | null, next: Scene): Moment[] {
   const revealed = sameRound && previous.phase === "closed";
   if (revealed && !next.tiebreak) moments.push({ kind: "counts", delayMs: 0 });
   const { highlightInMs } = next;
-  if (highlightInMs === null) return moments;
+  // 順番選択は、司会が位置を1つ出すたびに鳴らす（全部を出したときは下の強調で鳴らす）
+  const stepped =
+    sameRound &&
+    previous.phase === "reveal" &&
+    (next.orderShown ?? 0) > (previous.orderShown ?? 0);
+  if (highlightInMs === null) {
+    if (stepped) moments.push({ kind: "answer", delayMs: 0 });
+    return moments;
+  }
   const pressed = sameRound && previous.phase === "reveal" && previous.highlightInMs === null;
   // 開き直しても、強調がまだ先なら鳴らす
   if (revealed || pressed || (!previous && highlightInMs > 0)) {

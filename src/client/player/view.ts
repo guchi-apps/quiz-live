@@ -15,9 +15,13 @@ import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
 import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
 import { textColorOn } from "../common/color.js";
+import { decodePicks, formatCode } from "../../shared/picks.js";
 import {
   answerView,
   guessView,
+  orderRevealing,
+  picksOf,
+  pickView,
   screenOf,
   verdict,
   watchingReveal,
@@ -37,6 +41,20 @@ export interface Model extends Omit<ScreenInput, "hasIdentity"> {
   remainingMs: number;
   /** 画像IDから表示するURLを作る */
   imageUrl: (imageId: string) => string;
+  /** 複数選択・順番選択で、今選んでいる番号（まだ送っていない分を含む） */
+  draft: number[];
+}
+
+/** 画面の操作 */
+export interface Actions {
+  /** 1択の問題の選択肢を押した（すぐ送る） */
+  choose: (choice: number) => void;
+  /** 複数選択・順番選択の選択肢を押した */
+  toggle: (choice: number) => void;
+  /** 順番選択の「リセット」 */
+  reset: () => void;
+  /** 複数選択・順番選択の「回答を送信する」 */
+  submit: () => void;
 }
 
 function node(tag: string, className = "", ...children: (Node | string)[]): HTMLElement {
@@ -100,6 +118,7 @@ function answerStatusText(
   closed: boolean,
   team: PlayerSelf["teamAnswer"],
   symbols: string[],
+  question: QuestionView,
 ): string {
   if (view.delivery === "late") {
     return view.choice === null ? "時間内に届きませんでした" : "変更は間に合いませんでした";
@@ -108,18 +127,14 @@ function answerStatusText(
   if (view.delivery === "sent" && team) {
     return team.mine
       ? "送信済み ✓（チームの回答）"
-      : `チームの回答：${symbols[team.choice - 1] ?? ""}（${team.nickname}さん）`;
+      : `チームの回答：${formatCode(question.pick?.kind ?? "single", team.choice, symbols)}（${team.nickname}さん）`;
   }
   if (view.delivery !== "none") return STATUS_TEXT[view.delivery];
-  return closed ? "未回答" : "答えを1つ選んでください";
+  // 複数選択・順番選択は、何をするかを答え方の帯に出している
+  return closed ? "未回答" : question.pick ? "" : "答えを1つ選んでください";
 }
 
-function renderQuestion(
-  state: PlayerState,
-  question: QuestionView,
-  model: Model,
-  choose: (choice: number) => void,
-) {
+function renderQuestion(state: PlayerState, question: QuestionView, model: Model, actions: Actions) {
   const closed = state.phase !== "question" || model.remainingMs <= 0;
   const view = answerView(state, model.pending, model.receipt, model.remainingMs);
   const { symbols, marksOnly } = choiceSymbols(question.choices, question.images);
@@ -167,21 +182,110 @@ function renderQuestion(
       }),
     );
   }
+  const rule = question.pick;
+  // 複数選択・順番選択は、押せる間は選んでいる途中の番号、押せなくなったら記録された回答を出す
+  const picks = rule ? (view.canAnswer ? model.draft : picksOf(view.choice)) : [];
+  answers.classList.toggle("picking", !!rule);
   answers.querySelectorAll("button").forEach((button, index) => {
-    const selected = view.choice === index + 1;
+    const at = picks.indexOf(index + 1);
+    const selected = rule ? at >= 0 : view.choice === index + 1;
     button.classList.toggle("selected", selected);
     button.classList.toggle("dim", !selected && !view.canAnswer);
     button.setAttribute("aria-pressed", String(selected));
     button.disabled = !view.canAnswer;
+    if (rule) {
+      button.querySelector(".mine")!.textContent = rule.kind === "order" ? `${at + 1}番目` : "✓ 選択";
+    }
     button.onclick = () => {
-      if (!selected) choose(index + 1);
+      if (rule) actions.toggle(index + 1);
+      else if (!selected) actions.choose(index + 1);
     };
   });
+  renderPicking(question, view, picks, symbols, actions);
 
   const status = element("answer-status");
   status.className = view.delivery;
   // 観戦中のことは、問題の上に出している
-  status.textContent = watching ? "" : answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols);
+  status.textContent = watching ? "" : answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols, question);
+}
+
+/** 複数選択・順番選択の、答え方の帯・選んだ順・送信のボタン */
+function renderPicking(
+  question: QuestionView,
+  view: AnswerView,
+  picks: number[],
+  symbols: string[],
+  actions: Actions,
+) {
+  const rule = question.pick;
+  const parts = ["pick-bar", "pick-actions", "pick-hint"].map((id) => element(id));
+  for (const part of parts) part.hidden = !rule;
+  element("pick-seq").hidden = rule?.kind !== "order";
+  if (!rule) return;
+
+  const count = question.choices.length;
+  const { complete, remaining, code } = pickView(rule, picks, count);
+  const bar = element("pick-bar");
+  bar.classList.toggle("order", rule.kind === "order");
+  element("pick-tag").textContent = rule.kind === "order" ? "順番" : "複数選択";
+  element("pick-guide").textContent =
+    rule.kind === "order"
+      ? "1番目から順に押してください"
+      : rule.count === null
+        ? "正解をすべて選んでください"
+        : `${rule.count}つ選んでください`;
+  element("pick-count").textContent =
+    rule.kind === "order"
+      ? `${picks.length} / ${count}`
+      : rule.count === null
+        ? `${picks.length}つ選択中`
+        : `${picks.length} / ${rule.count}`;
+
+  if (rule.kind === "order") {
+    element("pick-seq").replaceChildren(
+      ...question.choices.map((_, position) => {
+        const pick = picks[position];
+        return pick === undefined
+          ? node("li", "", `${position + 1}番目`)
+          : node("li", `filled c${pick}`, symbols[pick - 1]!);
+      }),
+    );
+  }
+
+  const actionsBox = element("pick-actions");
+  actionsBox.hidden = !view.canAnswer;
+  actionsBox.classList.toggle("solo", rule.kind !== "order");
+  const reset = element<HTMLButtonElement>("pick-reset");
+  reset.hidden = rule.kind !== "order";
+  reset.disabled = picks.length === 0;
+  reset.onclick = actions.reset;
+  // 送った回答と同じ選び方なら、送り直さない
+  const unchanged = view.delivery !== "none" && view.choice === code;
+  const submit = element<HTMLButtonElement>("pick-submit");
+  submit.disabled = !complete || unchanged;
+  submit.textContent = unchanged
+    ? "送信済み"
+    : complete
+      ? view.delivery === "none"
+        ? "回答を送信する"
+        : "回答を送り直す"
+      : remaining === null
+        ? "1つ以上選んでください"
+        : rule.kind === "order"
+          ? `あと${remaining}つ`
+          : `あと${remaining}つ選んでください`;
+  submit.onclick = actions.submit;
+
+  const hint = element("pick-hint");
+  hint.hidden = !view.canAnswer;
+  hint.textContent =
+    rule.kind === "order"
+      ? "最後に押したものをもう一度押すと1つ戻せます"
+      : rule.count === null
+        ? "もう一度押すと選択を外せます。いくつ選んでも送信できます"
+        : remaining === 0
+          ? "もう一度押すと選択を外せます"
+          : `もう一度押すと選択を外せます。${rule.count}つ選ぶと送信できます`;
 }
 
 const VERDICTS = { correct: "⭕ 正解", wrong: "❌ 不正解", unanswered: "未回答" };
@@ -195,8 +299,15 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
 
   const heading = element("verdict");
   const watching = watchingReveal(state.me);
-  heading.className = watching ? "unanswered" : result;
-  heading.textContent = watching ? "👀 観戦中" : VERDICTS[result];
+  const pending = orderRevealing(state);
+  heading.className = watching ? "unanswered" : pending ? "pending" : result;
+  heading.textContent = watching ? "👀 観戦中" : pending ? "正解発表中…" : VERDICTS[result];
+  if (question.pick) {
+    renderPickReveal(state, question, model, symbols, label, pending);
+    return;
+  }
+  element("my-picks").hidden = true;
+  element("exact").hidden = true;
   // 回答時間は設定でオンの大会だけ。未回答・1チーム1回答・古いサーバーでは出さない
   const time = state.showAnswerTime ? (state.me?.answerTime ?? null) : null;
   const answerTime = element("answer-time");
@@ -246,6 +357,79 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
 
   const explanation = element("note");
   explanation.hidden = !note;
+  explanation.textContent = note ? `解説：${note}` : "";
+}
+
+/**
+ * 複数選択・順番選択の正解発表。複数選択は選択肢ごとの選んだ人数、順番選択は正しい順に並べて
+ * その位置に置いた人数を出す。順番選択の正解を司会が1つずつ出している間は、出した位置まで
+ */
+function renderPickReveal(
+  state: PlayerState,
+  question: QuestionView,
+  model: Model,
+  symbols: string[],
+  label: (index: number) => string,
+  pending: boolean,
+) {
+  const { answer, counts, note, exact } = state.reveal!;
+  const kind = question.pick!.kind;
+  const mine = state.me?.answer ?? null;
+  const unit = state.sharedAnswer ? "チーム" : "人";
+  const time = state.showAnswerTime ? (state.me?.answerTime ?? null) : null;
+  const answerTime = element("answer-time");
+  answerTime.hidden = pending || time === null || mine === null;
+  answerTime.textContent = time === null ? "" : `${formatSeconds(time)}で回答`;
+  element("correct").textContent = pending
+    ? `第${question.number}問　スクリーンで1つずつ発表されます`
+    : `第${question.number}問　正解は ${formatCode(kind, answer, symbols)}`;
+  const myPicks = element("my-picks");
+  myPicks.hidden = mine === null || watchingReveal(state.me);
+  myPicks.textContent =
+    mine === null ? "" : `${state.sharedAnswer ? "チームの回答" : "あなた"} ${formatCode(kind, mine, symbols)}`;
+
+  const correct = decodePicks(answer);
+  const chosen = picksOf(mine);
+  const total = Math.max(1, ...counts);
+  const row = (index: number | null, position: number | null) => {
+    const right = index !== null && correct.includes(index + 1);
+    const head = node("div", "head");
+    if (position !== null) {
+      head.append(node("span", index === null ? "pos unknown" : "pos", `${position + 1}番目`));
+    }
+    if (index === null) {
+      head.append(node("span", "label", "？"));
+      return node("li", "", head);
+    }
+    const mark = kind === "multi" && chosen.includes(index + 1) ? (state.sharedAnswer ? "（チーム）" : "（あなた）") : "";
+    head.append(
+      node("em", `c${index + 1}`, symbols[index]!),
+      ...(question.images?.[index] ? [picture(model.imageUrl(question.images[index]!), `${symbols[index]}の画像`)] : []),
+      node("span", "label", `${label(index)}${kind === "multi" && right ? " ⭕" : ""}${mark}`),
+      node("b", "", `${counts[index] ?? 0}${unit}`),
+    );
+    const bar = node("i");
+    bar.style.width = `${((counts[index] ?? 0) / total) * 100}%`;
+    return node("li", right ? "right" : "", head, node("div", "meter", bar));
+  };
+  element("counts").replaceChildren(
+    ...(kind === "order"
+      ? question.choices.map((_, position) => {
+          const pick = correct[position];
+          return row(pick === undefined ? null : pick - 1, position);
+        })
+      : question.choices.map((_, index) => row(index, null))),
+  );
+
+  const exactLine = element("exact");
+  exactLine.hidden = pending || exact === undefined;
+  exactLine.replaceChildren(
+    `${kind === "order" ? "完全正解" : "全部正解"}`,
+    node("b", "", String(exact ?? 0)),
+    `${unit}`,
+  );
+  const explanation = element("note");
+  explanation.hidden = pending || !note;
   explanation.textContent = note ? `解説：${note}` : "";
 }
 
@@ -497,7 +681,7 @@ function renderIntro(state: PlayerState) {
   next.textContent = text.next?.replace(/ /g, "") ?? "";
 }
 
-export function render(model: Model, choose: (choice: number) => void) {
+export function render(model: Model, actions: Actions) {
   const { state, recoveryCode } = model;
   const hasIdentity = recoveryCode !== null;
   const screen = screenOf({ ...model, hasIdentity });
@@ -541,7 +725,7 @@ export function render(model: Model, choose: (choice: number) => void) {
   } else if (screen.name === "standby") {
     renderStandby(state);
   } else if (screen.name === "question") {
-    renderQuestion(state, state.question!, model, choose);
+    renderQuestion(state, state.question!, model, actions);
   } else if (screen.name === "reveal") {
     renderReveal(state, state.question!, model);
   } else if (screen.name === "tiebreak") {

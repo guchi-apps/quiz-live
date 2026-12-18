@@ -81,6 +81,59 @@ const reveal = {
   highlightInMs: 4500,
 };
 
+// 複数選択・順番選択（#248）
+const multi: QuestionView = {
+  ...question,
+  text: "次のうち、哺乳類はどれ？",
+  choices: ["イルカ", "ペンギン", "コウモリ", "サメ"],
+  pick: { kind: "multi", count: 2 },
+};
+const order: QuestionView = {
+  ...question,
+  text: "面積が大きい順に並べてください",
+  choices: ["長野県", "北海道", "福島県", "岩手県"],
+  pick: { kind: "order" },
+  points: 3,
+};
+const multiReveal = {
+  answer: 13,
+  note: "イルカとコウモリは哺乳類です",
+  counts: [148, 71, 96, 40],
+  exact: 62,
+  combos: [
+    { code: 13, count: 62 },
+    { code: 12, count: 45 },
+    { code: 34, count: 24 },
+    { code: 23, count: 18 },
+    { code: 14, count: 16 },
+  ],
+  others: { kinds: 4, count: 20 },
+  highlightInMs: 3000,
+};
+const orderReveal = (shown: number) => ({
+  answer: 2431,
+  note: null,
+  counts: [61, 170, 64, 88],
+  exact: 41,
+  combos: [
+    { code: 2413, count: 52 },
+    { code: 2431, count: 41 },
+    { code: 2341, count: 27 },
+    { code: 2143, count: 21 },
+    { code: 4231, count: 14 },
+  ],
+  others: { kinds: 9, count: 28 },
+  shown,
+  highlightInMs: shown >= 4 ? 0 : null,
+});
+const revealOf = (view: QuestionView, value: ScreenState["reveal"]): ScreenState => ({
+  ...base,
+  phase: "reveal",
+  question: { ...view, remainingMs: 0 },
+  reveal: value,
+  answeredCount: 183,
+});
+
 const names = [
   "はなこ", "けんじ", "みさき", "ゆうた", "あかり", "そうた", "りん", "はると",
   "ゆい", "たろう", "なまえがながいひとの例です", "じろう",
@@ -203,6 +256,12 @@ const samples: [string, string, ScreenState][] = [
   ["pictures-reveal", "正解発表（画像）", { ...base, phase: "reveal", question: { ...pictures, remainingMs: 0 }, reveal: { ...reveal, answer: 2 }, answeredCount: 182 }],
   ["marks-reveal", "正解発表（〇×）", { ...base, phase: "reveal", question: { ...marks, remainingMs: 0 }, reveal: { ...reveal, note: null, counts: [150, 32] }, answeredCount: 182 }],
   ["long-reveal", "正解発表（長い文章）", { ...base, phase: "reveal", question: { ...long, remainingMs: 0 }, reveal: { ...reveal, note: "富士山の標高は3776mです。".repeat(6) }, answeredCount: 182 }],
+  ["multi", "出題中（複数選択）", open(multi, 128)],
+  ["multi-reveal", "正解発表（複数選択）", revealOf(multi, multiReveal)],
+  ["order", "出題中（順番選択）", open(order, 96)],
+  ["order-counts", "正解発表（順番選択・人数だけ）", revealOf(order, orderReveal(0))],
+  ["order-step", "正解発表（順番選択・1番目を出した）", revealOf(order, orderReveal(1))],
+  ["order-reveal", "正解発表（順番選択・全部出した）", revealOf(order, orderReveal(4))],
   ["tiebreak", "同点決勝：出題中", { ...base, phase: "question", tiebreak, answeredCount: 3 }],
   ["tiebreak-closed", "同点決勝：時間が0", { ...base, phase: "closed", tiebreak: { ...tiebreak, remainingMs: 0 }, answeredCount: 4 }],
   ["tiebreak-result", "同点決勝：結果", { ...base, phase: "reveal", tiebreak: tiebreakResult }],
