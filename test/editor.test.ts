@@ -10,6 +10,7 @@ import {
   pathPart,
   readDraft,
   savedText,
+  secondsChoice,
   toInput,
   writeDraft,
 } from "../src/client/admin/editor-model";
@@ -61,8 +62,33 @@ describe("入力ページの下書き", () => {
   it("初期値と同じ制限時間は空欄にして、初期値の変更に追従する", () => {
     const draft = fromConfig(parsed(config()));
     expect(draft.questions.map((question) => question.seconds)).toEqual(["", "20"]);
-    draft.defaultSeconds = "３０";
-    expect(parsed(toInput(draft)).questions.map((question) => question.seconds)).toEqual([30, 20]);
+    draft.defaultSeconds = "１５";
+    expect(parsed(toInput(draft)).questions.map((question) => question.seconds)).toEqual([15, 20]);
+  });
+
+  it("新しい大会の猶予時間は2秒", () => {
+    expect(emptyDraft().graceSeconds).toBe("2");
+  });
+
+  it("10・15・20秒以外の初期値は10秒にし、従っていた問題の秒数は変えない", () => {
+    const saved = parsed(config({ defaultSeconds: 30 }));
+    const draft = fromConfig(saved);
+    expect(draft.defaultSeconds).toBe("10");
+    expect(parsed(toInput(draft)).questions).toEqual(saved.questions);
+
+    const storage = memory();
+    const old = { ...emptyDraft(), defaultSeconds: "45" };
+    storage.setItem(draftKey("abc"), JSON.stringify({ base: "null", draft: old }));
+    const restored = readDraft(storage, "abc")?.draft;
+    expect(restored?.defaultSeconds).toBe("10");
+    expect(restored?.questions[0]?.seconds).toBe("45");
+  });
+
+  it("秒数の欄の選び方は、値と「カスタム」を選んだかで決まる", () => {
+    expect(secondsChoice("")).toBe("default");
+    expect(secondsChoice("１５")).toBe("15");
+    expect(secondsChoice("30")).toBe("custom");
+    expect(secondsChoice("10", true)).toBe("custom");
   });
 
   it("前の版で保存した設定は、無い項目を初期値にする", () => {

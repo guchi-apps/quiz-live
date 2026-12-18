@@ -4,11 +4,14 @@
  * 出来事の音（秒数なし）は、頭から鳴らすだけ
  */
 import { leadMs } from "../../shared/config.js";
+import { keepAwake } from "../common/keep-awake.js";
 import { playback } from "../common/sound-model.js";
 import { timerSegments, timerView } from "../screen/logic.js";
 import { shiftEarlier, startLabel } from "./sound-tuner-model.js";
 
 const END_MS = 3000;
+/** 出力が起きるまで、最初の1回だけ待つ時間 */
+const WARM_UP_MS = 500;
 
 const element = <T extends Element = HTMLElement>(id: string) =>
   document.getElementById(id) as unknown as T;
@@ -54,6 +57,7 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
 
   let buffer: AudioBuffer | null = null;
   let context: AudioContext | null = null;
+  let warmedUp: Promise<unknown> | null = null;
   let source: AudioBufferSourceNode | null = null;
   let savedZeroMs = 0;
   let zeroMs = 0;
@@ -114,8 +118,12 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
   function sound() {
     silence();
     if (!context || !buffer || !playing) return;
+    // 出来事の音は合わせる相手が無いので、頭から鳴らす（出力の遅れや経過の分も飛ばさない）
     const latencyMs = (context.outputLatency || context.baseLatency || 0) * 1000;
-    const at = playback(playing.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
+    const at =
+      limit === null
+        ? { delay: 0, offset: 0 }
+        : playback(playing.deadline - performance.now(), zeroMs, buffer.duration * 1000, latencyMs);
     if (!at) return;
     source = context.createBufferSource();
     source.buffer = buffer;
@@ -142,6 +150,11 @@ export function createSoundTuner(save: (zeroMs: number) => Promise<void>) {
     context ??= new AudioContext();
     try {
       await context.resume();
+      if (!warmedUp) {
+        keepAwake(context);
+        warmedUp = new Promise((resolve) => setTimeout(resolve, WARM_UP_MS));
+      }
+      await warmedUp;
     } catch {
       // 鳴らせなくても、画面の動きは見せる
     }

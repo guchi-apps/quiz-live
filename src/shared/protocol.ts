@@ -5,6 +5,7 @@
  * - 時間は端末の時計に頼らないよう「残りミリ秒」で送る
  * - 回答時間は、サーバーの出題時刻から押した瞬間までのミリ秒（`docs/spec.md`の「回答時間」）
  * - 正解（`reveal`・`answer`）は、参加者とスクリーンには`reveal`になるまで送らない
+ * - 複数選択・順番選択の回答と正解は、選んだ番号を並べた数字（「回答の番号」。`src/shared/picks.ts`）
  */
 import type { CutRule, CutSetting } from "./cut.js";
 import type {
@@ -27,6 +28,13 @@ export const DEFAULT_THEME: ThemeId = "navy";
 export const isThemeId = (value: unknown): value is ThemeId =>
   typeof value === "string" && (THEMES as readonly string[]).includes(value);
 
+/**
+ * 答え方（#248）。1択の問題には付けない。
+ * - `multi`: 複数選択。`count`は選ぶ数（正解の数を伝えない問題は`null`）
+ * - `order`: 順番選択。全部の選択肢を並べる
+ */
+export type PickRule = { kind: "multi"; count: number | null } | { kind: "order" };
+
 export interface TeamInfo {
   name: string;
   color: string;
@@ -43,8 +51,12 @@ export interface QuestionView {
   choices: string[];
   /** 選択肢の画像ID（`choices`と同じ並び）。画像の無い問題には付かない */
   images?: (string | null)[];
+  /** 複数選択・順番選択の答え方。1択の問題には付かない */
+  pick?: PickRule;
   points: number;
   seconds: number;
+  /** 正解発表で出す解説があるか。画面が出題中から場所を空けるためで、文章は含まない */
+  hasNote: boolean;
   /** 締め切りまで回答を変更できるか */
   allowChange: boolean;
   /** 制限時間の残り */
@@ -63,14 +75,34 @@ export interface StandbyView {
   text: string;
   choices: string[];
   images?: (string | null)[];
+  pick?: PickRule;
   points: number;
   seconds: number;
 }
 
 export interface RevealView {
+  /** 正解の番号。複数選択・順番選択は回答の番号 */
   answer: number;
   note: string | null;
+  /**
+   * 選択肢ごとの人数。複数選択はその選択肢を選んだ人数、順番選択はその選択肢を正しい位置に置いた人数
+   * （`src/shared/picks.ts`の`choiceCounts`）
+   */
   counts: number[];
+  /** 複数選択・順番選択だけ。正解（完全一致）の人数 */
+  exact?: number;
+  /**
+   * 複数選択・順番選択だけ。組み合わせ（並び）ごとの人数の上位（多い順）。正解が上位に入っていなければ
+   * 最後に正解を足す。司会には全部
+   */
+  combos?: { code: number; count: number }[];
+  /** `combos`に載らなかった分の、組み合わせの数と人数 */
+  others?: { kinds: number; count: number };
+  /**
+   * 順番選択だけ。司会の操作（`highlight`）で出した位置の数（0〜選択肢の数）。
+   * 全部を出すまで`highlightInMs`は`null`
+   */
+  shown?: number;
   /**
    * 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない。
    * `null`は司会の操作（`highlight`）待ち（設定の`revealHighlight`が`manual`）
@@ -334,6 +366,7 @@ export interface AdminQuestion {
   text: string;
   choices: string[];
   images?: (string | null)[];
+  pick?: PickRule;
   answer: number;
   points: number;
   seconds: number;
@@ -371,8 +404,11 @@ export interface AdminState extends BaseState {
   resumable: boolean;
   /** 設定の「正解の強調」。締め切り後のボタンの説明を出し分ける */
   revealHighlight: "auto" | "manual";
-  /** 今の問題の正解と、選択肢ごとの回答数 */
-  current: { answer: number; counts: number[] } | null;
+  /**
+   * 今の問題の正解と、選択肢ごとの回答数。複数選択・順番選択では、正解の人数と
+   * 組み合わせ（並び）ごとの人数（全部・多い順）も
+   */
+  current: { answer: number; counts: number[]; exact?: number; combos?: { code: number; count: number }[] } | null;
   /** 現在の順位（状態によらず送る） */
   ranking: RankingView;
   questions: AdminQuestion[];
@@ -431,6 +467,7 @@ export type AnswerInput = {
   answerId: string;
   round: number;
 } & (
+  /** 選択肢の番号。複数選択・順番選択は回答の番号（`src/shared/picks.ts`） */
   | { choice: number; value?: undefined }
   /** 同点決勝の予想値 */
   | { value: number; choice?: undefined }
@@ -547,7 +584,10 @@ export type AdminCommand =
   | { type: "openTiebreak"; number?: number }
   | { type: "close" }
   | { type: "reveal" }
-  /** 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中） */
+  /**
+   * 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中）。
+   * 順番選択の問題では大会の設定によらず、押すたびに次の位置を出す（最後の2つは同時）
+   */
   | { type: "highlight" }
   | { type: "ranking" }
   | { type: "idle" }
@@ -570,7 +610,7 @@ export type AdminCommand =
 export interface PlayersResult {
   ok: true;
   /** 正解発表が済んだ通常の問題（番号順）。正誤と率はこれだけで数える */
-  questions: Pick<AdminQuestion, "number" | "text" | "choices" | "images" | "answer">[];
+  questions: Pick<AdminQuestion, "number" | "text" | "choices" | "images" | "pick" | "answer">[];
   /** 登録順。参加者IDは本人になりすませるので載せない */
   players: PlayerResult[];
 }

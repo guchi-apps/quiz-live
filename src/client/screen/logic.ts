@@ -1,5 +1,5 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
-import type { CutView, TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
+import type { CutView, PickRule, RevealView, TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
 
 /** 残り時間の輪の区切りは、これより多くしない（細かくなりすぎるため） */
 const TIMER_MAX_SEGMENTS = 30;
@@ -120,4 +120,46 @@ export function verticalRuns(text: string): { text: string; upright: boolean }[]
     .split(/([0-9]+(?:[.,][0-9]+)*|[!?]{2})/)
     .map((run, index) => ({ text: run, upright: index % 2 === 1 && run.length <= 2 }))
     .filter((run) => run.text !== "");
+}
+
+/** 答え方の札の文言（複数選択・順番選択） */
+export function pickLabel(rule: PickRule): string {
+  if (rule.kind === "order") return "順番に選ぶ";
+  return rule.count === null ? "複数選択" : `複数選択・${rule.count}つ選ぶ`;
+}
+
+/** スクリーンの組み合わせの板に並べる数（上位とその他） */
+export const COMBO_ROWS = 5;
+
+export type ComboSlot =
+  | { kind: "combo"; code: number; count: number; rank: number | null; right: boolean }
+  | { kind: "others"; kinds: number; count: number };
+
+/**
+ * 組み合わせの板の枠。上位`COMBO_ROWS`つと「その他」の順。正解が上位に入っていなければ、
+ * 強調した後は「その他」の枠を正解の行にする（強調の前は「その他」に含めて出す）
+ */
+export function comboSlots(
+  reveal: Pick<RevealView, "answer" | "combos" | "others">,
+  highlighted: boolean,
+): ComboSlot[] {
+  const combos = reveal.combos ?? [];
+  const top = combos.slice(0, COMBO_ROWS);
+  const extra = combos.slice(COMBO_ROWS);
+  const slots: ComboSlot[] = top.map((combo, index) => ({
+    kind: "combo",
+    ...combo,
+    rank: index + 1,
+    right: highlighted && combo.code === reveal.answer,
+  }));
+  const others = reveal.others ?? { kinds: 0, count: 0 };
+  const correct = extra.find((combo) => combo.code === reveal.answer);
+  if (highlighted && correct) {
+    slots.push({ kind: "combo", ...correct, rank: null, right: true });
+  } else {
+    const kinds = others.kinds + extra.length;
+    const count = others.count + extra.reduce((sum, combo) => sum + combo.count, 0);
+    if (kinds > 0) slots.push({ kind: "others", kinds, count });
+  }
+  return slots;
 }

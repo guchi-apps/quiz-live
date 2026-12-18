@@ -46,7 +46,6 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .title.small { font-size: 80px; height: 110px; }
 .join { display: flex; align-items: center; gap: 96px; text-align: left; }
 .join-text { display: grid; gap: 36px; max-width: 1080px; }
-.url { font-size: 44px; background: var(--panel); border-radius: 16px; padding: 12px 32px; overflow-wrap: anywhere; }
 .qr { display: block; flex: none; border-radius: 16px; }
 .team-lead { display: flex; justify-content: center; align-items: center; gap: 72px; height: 144px; flex: none; }
 .team-lead .lead { font-size: 48px; }
@@ -60,7 +59,6 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .team-counts .team { padding: 16px 12px 20px; }
 .team-count { font-size: 40px; white-space: nowrap; }
 .team-count b { font-size: 112px; line-height: 1.1; margin-right: 8px; color: var(--gold); font-variant-numeric: tabular-nums; }
-.team-url { font-size: 20px; color: var(--muted); text-align: center; overflow-wrap: anywhere; line-height: 1.3; }
 
 /* 見出し */
 .head { display: flex; align-items: center; gap: 28px; height: 72px; flex: none; font-size: 36px; color: var(--t-text); white-space: nowrap; }
@@ -145,7 +143,8 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .pictures .choice:has(.people) .choice-text { padding-right: 300px; }
 
 /* 正解発表: 出題の画面のまま ① 各選択肢の右の箱に人数 → ② answered で正解を強調する */
-.people { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; align-self: stretch; width: 280px; margin: 12px -6px 12px 0; padding: 0 18px; border-radius: 24px; background: linear-gradient(#6d8c94, #3c5963); border: 4px solid #a8c0c6; color: #0d1350; font-size: 34px; white-space: nowrap; text-shadow: 0 0 6px #fff; animation: appear 0.4s both; }
+.people { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; align-self: stretch; width: 280px; margin: 12px -6px 12px 0; padding: 0 18px; border-radius: 24px; background: linear-gradient(#6d8c94, #3c5963); border: 4px solid #a8c0c6; color: #0d1350; font-size: 34px; white-space: nowrap; text-shadow: 0 0 6px #fff; visibility: hidden; }
+.people.shown { visibility: visible; animation: appear 0.4s both; }
 .people b { font-size: 92px; line-height: 1; font-variant-numeric: tabular-nums; }
 .compact .people b { font-size: 60px; }
 /* 〇×と画像は、人数の箱を右下に重ねる */
@@ -158,7 +157,54 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .answered .choice.right .choice-text { color: #ffe100; -webkit-text-stroke: 10px #8a1020; paint-order: stroke fill; text-shadow: none; }
 .answered .choice.right .people { background: linear-gradient(#ffd98a, #ff9d2e); border-color: #fff0c4; color: #c20d18; }
 @keyframes blink { 50% { border-color: #ffe100; } }
-/* 解説は下に出す。場所は人数と一緒に空けておく */
+/* 複数選択・順番選択（#248）。問題番号の右に答え方の札 */
+.qhead .type { background: linear-gradient(#a58bff, #5b3ad6); border: 4px solid #e0d6ff; border-radius: 99px; padding: 0 28px; font-size: 38px; }
+.qhead .type.order { background: linear-gradient(#3fe0d0, #00868a); border-color: #c8fff8; }
+.qhead .exact { margin-left: auto; background: linear-gradient(#ffd98a, #ff9d2e); color: #7a0d10; text-shadow: none; border: 4px solid #fff0c4; border-radius: 99px; padding: 0 32px; }
+.qhead .exact b { margin: 0 8px; font-size: 56px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+:root[data-theme="white"] .qhead :is(.type, .exact) { color: #fff; }
+:root[data-theme="white"] .qhead .exact { color: #7a0d10; }
+/* 正解発表では選択肢を詰め、下に組み合わせ（並び）ごとの人数の板を出す */
+.q-main.combo .choices { grid-auto-rows: minmax(0, 120px); gap: 12px; }
+.q-main.combo .choice { border-radius: 28px; gap: 22px; }
+.q-main.combo .symbol { width: 70px; height: 70px; font-size: 44px; border-width: 4px; }
+.q-main.combo .choice-text { font-size: 50px; }
+.q-main.combo .people { margin: 8px -6px 8px 0; }
+.q-main.combo .people b { font-size: 60px; }
+.people small { margin-right: auto; font-size: 24px; }
+.people.hold { visibility: hidden; }
+.combos { flex: none; height: 330px; padding: 14px 26px; border-radius: 30px; background: rgb(8 16 70 / 80%); animation: appear 0.4s both; }
+.compact .combos { height: 250px; }
+.combos h3 { margin-bottom: 8px; font-size: 32px; color: #cfd6ff; }
+.combos h3 small { margin-left: 16px; font-size: 26px; color: #9aa6e8; }
+.combo-rows { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, minmax(0, 1fr)); grid-template-columns: 1fr 1fr; gap: 10px 22px; height: calc(100% - 52px); }
+.combo-row { position: relative; display: flex; align-items: center; gap: 16px; min-height: 0; padding: 0 20px; border-radius: 18px; background: rgb(255 255 255 / 10%); overflow: hidden; font-size: 40px; }
+.combo-row i { position: absolute; inset: 0 auto 0 0; background: rgb(255 255 255 / 14%); }
+.combo-row .rank { position: relative; flex: none; width: 48px; color: #ffe45c; }
+.combo-row .picks { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.combo-row .picks span { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 70%); font-size: 32px; }
+.combo-row .picks .c1 { background: #1566c4; }
+.combo-row .picks .c2 { background: #c4202c; }
+.combo-row .picks .c3 { background: #17804a; }
+.combo-row .picks .c4 { background: #f2b705; color: #1b1500; }
+.combo-row .picks em { font-style: normal; font-size: 30px; color: #cfd6ff; }
+.combo-row b { position: relative; margin-left: auto; font-size: 50px; font-variant-numeric: tabular-nums; }
+.combo-row b small { margin-left: 4px; font-size: 28px; }
+.combo-row.other { color: #cfd6ff; }
+.combo-row.right { background: linear-gradient(#ff9fb1, #f4486a); box-shadow: 0 0 30px 4px rgb(255 120 150 / 70%); }
+.combo-row.right b { color: #ffe100; -webkit-text-stroke: 6px #8a1020; paint-order: stroke fill; }
+/* 順番選択の「何番目か」の札。司会が出すまでは「?」 */
+.order-badge { flex: none; display: grid; place-items: center; align-content: center; width: 96px; height: 96px; border-radius: 22px; background: linear-gradient(#fff6c8, #ffc83a); color: #7a0d10; border: 5px solid #fff; font-size: 26px; line-height: 1; text-shadow: none; box-shadow: 0 6px 18px rgb(0 0 40 / 45%); animation: appear 0.4s both; }
+.order-badge b { font-size: 58px; }
+.order-badge.unknown { background: rgb(255 255 255 / 18%); border: 5px dashed rgb(255 255 255 / 60%); color: #fff; box-shadow: none; }
+/* 順番選択は、出した位置から1つずつ光らせる（他を暗くしない） */
+.choice.right.lit { background: linear-gradient(#ff9fb1, #f4486a 50%, #ff8ea6); border-color: #ffd9e0; box-shadow: 0 0 50px 8px rgb(255 120 150 / 80%); }
+.choice.right.lit .choice-text { color: #ffe100; -webkit-text-stroke: 10px #8a1020; paint-order: stroke fill; text-shadow: none; }
+.choice.right.lit .people { background: linear-gradient(#ffd98a, #ff9d2e); border-color: #fff0c4; color: #c20d18; }
+.answered.order .choice:not(.right) { filter: none; }
+.answered.order .choice.right { animation: none; }
+
+/* 解説は下に出す。解説のある問題は、出題中から場所を空けておく */
 .note { flex: none; height: 110px; padding: 4px 36px; border-radius: 26px; background: rgb(8 16 70 / 85%); font-size: 40px; line-height: 1.3; visibility: hidden; }
 .note.shown { visibility: visible; }
 
@@ -200,22 +246,25 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 }
 
 /* 操作説明（遊び方）。待機中に司会が映す */
-.intro-title { flex: none; text-align: center; font-size: 80px; font-weight: 900; line-height: 1.3; margin: 8px 0 24px; }
-.intro-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
-.intro-step { background: var(--panel); border-radius: 28px; padding: 28px 30px; display: grid; grid-template-columns: auto 1fr; align-content: start; column-gap: 20px; row-gap: 20px; min-width: 0; overflow: hidden; }
-.intro-no { width: 72px; height: 72px; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: 48px; font-weight: 900; display: grid; place-items: center; }
-.intro-step h2 { align-self: center; font-size: 50px; line-height: 1.25; }
+.intro-title { flex: none; text-align: center; font-size: 80px; font-weight: 900; line-height: 1.3; margin: 6px 0 18px; }
+.intro-body { flex: 1; min-height: 0; display: flex; gap: 32px; }
+.intro-steps { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.intro-step { background: var(--panel); border-radius: 28px; padding: 22px 28px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; align-content: start; column-gap: 20px; row-gap: 12px; min-width: 0; overflow: hidden; }
+.intro-no { width: 68px; height: 68px; border-radius: 50%; background: var(--gold); color: var(--navy); font-size: 44px; font-weight: 900; display: grid; place-items: center; }
+.intro-step h2 { align-self: center; font-size: 44px; line-height: 1.25; white-space: nowrap; }
 .intro-step p, .intro-buttons { grid-column: 1 / -1; }
-.intro-step p { font-size: 34px; color: var(--muted); line-height: 1.4; }
+.intro-step p { font-size: 28px; color: var(--muted); line-height: 1.4; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .intro-step p b { display: block; color: #fff; }
-.intro-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.intro-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.intro-join { flex: none; width: 448px; background: var(--panel); border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; font-size: 40px; font-weight: 900; }
+.intro-join small { font-size: 30px; color: var(--muted); }
 .intro-buttons .c1 { background: #1566c4; }
 .intro-buttons .c2 { background: #c4202c; }
 .intro-buttons .c3 { background: #17804a; }
 .intro-buttons .c4 { background: #f2b705; }
 .intro-buttons span.c4 { color: #1b1500; }
-.intro-buttons span { height: 88px; border-radius: 16px; color: #fff; display: grid; place-items: center; font-size: 56px; font-weight: 900; }
-.intro-foot { flex: none; height: 120px; margin-top: 24px; display: flex; align-items: center; justify-content: center; gap: 48px; font-size: 60px; font-weight: 900; white-space: nowrap; }
+.intro-buttons span { height: 76px; border-radius: 16px; color: #fff; display: grid; place-items: center; font-size: 50px; font-weight: 900; }
+.intro-foot { flex: none; height: 112px; margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 48px; font-size: 60px; font-weight: 900; white-space: nowrap; }
 .intro-next b { color: var(--gold); }
 .intro-count { font-size: 40px; color: var(--t-text); }
 .intro-count b { color: var(--gold); font-size: 72px; margin: 0 8px; font-variant-numeric: tabular-nums; }
@@ -235,30 +284,33 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .cut-foot b { color: #ffe45c; }
 @media (prefers-reduced-motion: reduce) { .cut-box b { animation: none; } }
 
-/* カウントダウンの効果音の切り替え。鳴らしている間は、映す内容の邪魔をしない */
-.sound-button {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  z-index: 10;
-  padding: 8px 14px;
-  border: 1px solid rgb(255 255 255 / 40%);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 60%);
-  color: #fff;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+/* 効果音の切り替え。歯車はタップやマウス操作の直後だけ出す（<html>の.awake） */
+:root.awake:fullscreen { cursor: auto; }
+.settings-button {
+  position: fixed; right: 16px; bottom: 16px; z-index: 10;
+  width: 48px; height: 48px; display: grid; place-items: center;
+  border: 1px solid rgb(255 255 255 / 35%); border-radius: 50%;
+  background: rgb(0 0 0 / 55%); color: #fff; cursor: pointer;
+  opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
 }
-
-.sound-button.on {
-  opacity: 0.15;
+.settings-button svg { width: 26px; height: 26px; }
+.settings-button[aria-expanded="true"] { background: rgb(0 0 0 / 80%); }
+.awake .settings-button { opacity: 1; visibility: visible; }
+.settings-panel {
+  position: fixed; right: 16px; bottom: 74px; z-index: 10;
+  width: min(260px, calc(100% - 32px)); padding: 12px 16px;
+  border: 1px solid rgb(255 255 255 / 25%); border-radius: 16px;
+  background: rgb(10 12 30 / 92%); color: #fff; font-size: 16px;
 }
-
-.sound-button.on:hover,
-.sound-button.on:focus-visible {
-  opacity: 1;
-}
+.settings-heading { font-size: 12px; color: #b9bfe0; }
+.settings-row { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.settings-row:disabled { cursor: wait; opacity: 0.6; }
+.settings-switch { position: relative; width: 48px; height: 28px; border-radius: 99px; background: #5a5f7a; }
+.settings-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+[aria-checked="true"] .settings-switch { background: #2fbf73; }
+[aria-checked="true"] .settings-switch::after { transform: translateX(20px); }
+.settings-message { font-size: 13px; line-height: 1.6; }
+.settings-message:empty { display: none; }
 
 /* 開いている間に新しい版が配られ、勝手に読み込み直せないときの案内 */
 .update-button {

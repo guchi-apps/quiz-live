@@ -1,11 +1,13 @@
 /**
  * 参加者画面で「何を出すか」の判定。テストできるように、DOMには触れない。
  */
+import { decodePicks, encodePicks } from "../../shared/picks.js";
 import {
   GUESS_LIMIT,
   type AnswerInput,
   type AnswerResult,
   type EventState,
+  type PickRule,
   type PlayerState,
 } from "../../shared/protocol.js";
 
@@ -183,7 +185,7 @@ export function screenOf(input: ScreenInput): { name: ScreenName; message: strin
   }
   if (state.phase === "ranking") return only("ranking");
   if (state.phase !== "idle" && state.tiebreak) return only("tiebreak");
-  if (state.phase === "reveal" && state.question && state.reveal && !input.holdingReveal) {
+  if (state.phase === "reveal" && state.question && state.reveal && (!input.holdingReveal || orderRevealing(state))) {
     return only("reveal");
   }
   if (state.phase !== "idle" && state.question) return only("question");
@@ -205,3 +207,52 @@ export function verdict(answer: number, choice: number | null): Verdict {
   if (choice === null) return "unanswered";
   return choice === answer ? "correct" : "wrong";
 }
+
+/** 順番選択の正解を、司会が1つずつ出している途中か。この間は出した位置まで見せる */
+export function orderRevealing(state: PlayerState): boolean {
+  const { question, reveal } = state;
+  return (
+    question?.pick?.kind === "order" &&
+    reveal?.shown !== undefined &&
+    reveal.shown < question.choices.length
+  );
+}
+
+/**
+ * 複数選択・順番選択で、選択肢を押したときの選び方。
+ * - 複数選択: 押すと選び、もう一度押すと外す。選ぶ数が決まっていれば、それより多くは選べない
+ * - 順番選択: 押した順に並べる。最後に押したものをもう一度押すと1つ戻す
+ */
+export function togglePick(rule: PickRule, picks: readonly number[], choice: number): number[] {
+  const at = picks.indexOf(choice);
+  if (rule.kind === "order") {
+    if (at < 0) return [...picks, choice];
+    return at === picks.length - 1 ? picks.slice(0, -1) : [...picks];
+  }
+  if (at >= 0) return picks.filter((pick) => pick !== choice);
+  if (rule.count !== null && picks.length >= rule.count) return [...picks];
+  return [...picks, choice];
+}
+
+export interface PickView {
+  /** 「回答を送信する」を押せる数だけ選んでいる */
+  complete: boolean;
+  /** あといくつ選ぶか。決まっていなければ`null` */
+  remaining: number | null;
+  /** 送る回答の番号（複数選択は小さい順） */
+  code: number;
+}
+
+/** 選んでいる番号から、送れるかを決める。`count`は選択肢の数 */
+export function pickView(rule: PickRule, picks: readonly number[], count: number): PickView {
+  const required = rule.kind === "order" ? count : rule.count;
+  const sorted = rule.kind === "order" ? [...picks] : [...picks].sort((a, b) => a - b);
+  return {
+    complete: required === null ? picks.length >= 1 : picks.length === required,
+    remaining: required === null ? null : Math.max(0, required - picks.length),
+    code: encodePicks(sorted),
+  };
+}
+
+/** 回答の番号を、選んだ番号の並びにする（未回答は空） */
+export const picksOf = (code: number | null): number[] => (code === null ? [] : decodePicks(code));

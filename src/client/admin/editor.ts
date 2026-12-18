@@ -2,6 +2,7 @@
 import {
   parseConfig,
   DEFAULT_SECONDS,
+  GRACE_SECONDS,
   SOUND_SECONDS,
   TIEBREAK_SECONDS,
   type EventConfig,
@@ -24,6 +25,7 @@ import type {
   ImageUploadResult,
 } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks, formatCode, MIN_PICK_CHOICES, pickKind, type PickKind } from "../../shared/picks.js";
 import { connect, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, picture } from "../common/picture.js";
 import { compressImage } from "./compress.js";
@@ -41,11 +43,15 @@ import {
   newTiebreakQuestion,
   partOf,
   pathPart,
+  pushOrder,
   PROGRESS_PATHS,
   readDraft,
   removeChoice,
   savedText,
+  secondsChoice,
   setImage,
+  setPickKind,
+  toggleCorrect,
   toInput,
   writeDraft,
   type Draft,
@@ -54,6 +60,7 @@ import {
   type DraftTiebreak,
   type EditorPart,
   type FieldError,
+  type SecondsChoice,
 } from "./editor-model.js";
 import { adminStore, liveAlert } from "./model.js";
 import { setupMenu } from "./nav.js";
@@ -62,9 +69,10 @@ import { decodeCsv, questionsFromCsv, questionsToCsv, type Questions } from "./q
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
-/** 制限時間の欄の下に出す注記 */
+/** カウントダウンの効果音が鳴る制限時間の並び */
 const SOUND_LIMITS = `${SOUND_SECONDS.join("・")}秒`;
-const SOUND_NOTE = `カウントダウンの効果音は、制限時間が${SOUND_LIMITS}のときだけ鳴ります。`;
+const SOUND_NOTE = `${SOUND_LIMITS}以外の制限時間では、カウントダウンの効果音は鳴りません。`;
+const SECONDS_OPTIONS = SOUND_SECONDS.map((seconds): [`${typeof seconds}`, string] => [`${seconds}`, `${seconds}秒`]);
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -119,6 +127,8 @@ let detailsOpen = false;
 const uploading = new Map<DraftQuestion, Set<number>>();
 /** 「選択肢の画像」を「付ける」にした問題。画像が入っている問題・送っている問題は、ここに無くても付ける */
 const withImages = new Set<DraftQuestion>();
+/** 制限時間で「カスタム」を選んだ問題。打った値が10秒などでも、入力欄を出したままにする */
+const customSeconds = new WeakSet<DraftQuestion | DraftTiebreak>();
 
 const showsImages = (question: DraftQuestion) =>
   withImages.has(question) || hasImages(question) || uploading.has(question);
@@ -404,8 +414,8 @@ function basicSection() {
         draft.screenQr !== false,
         (value) => (draft.screenQr = value),
         draft.screenQr === false
-          ? "待機中のスクリーンにQRコードとURLを映しません。QRポスターを印刷して配ってください。"
-          : "待機中のスクリーンに参加用のQRコードとURLを映します。",
+          ? "待機中のスクリーンにQRコードを映しません。QRポスターを印刷して配ってください。"
+          : "待機中のスクリーンに参加用のQRコードを映します。",
       ),
     ),
   );
@@ -526,11 +536,21 @@ const questionTitle = (question: { q: string }) => question.q.trim() || "（問�
 function questionMeta(question: DraftQuestion) {
   const { symbols } = choiceSymbols(question.choices, question.images);
   const marks = question.choices.length === 2 && question.choices[0] === "〇" && question.choices[1] === "×";
+  const kind = pickKind(question);
+  const picks = decodePicks(question.answer);
   const items: [string, string][] = [
     [marks ? "〇×" : `${question.choices.length}択`, ""],
+    ...(kind === "multi"
+      ? [[question.hideCount ? "複数・数は伏せる" : `複数・${picks.length}つ`, "multi"] as [string, string]]
+      : kind === "order"
+        ? [["順番", "order"] as [string, string]]
+        : []),
     [`${question.points.trim() || "1"}点`, ""],
     [`${question.seconds.trim() || draft.defaultSeconds.trim() || DEFAULT_SECONDS}秒`, ""],
-    question.answer ? [`正解 ${symbols[question.answer - 1] ?? question.answer}`, "ok"] : ["正解が未選択", "no"],
+    // 複数・順番は、正解が揃うまで「未選択」とする（保存の検査と同じ）
+    question.answer && (kind === "single" || (kind === "multi" ? picks.length >= 2 : picks.length === question.choices.length))
+      ? [`正解 ${formatCode(kind, question.answer, symbols)}`, "ok"]
+      : ["正解が未選択", "no"],
   ];
   const box = node("span", "meta", ...items.map(([text, className]) => node("span", className, text)));
   box.setAttribute("aria-hidden", "true");
@@ -642,31 +662,100 @@ function refreshImages(question: DraftQuestion) {
     row.querySelector("[data-actions]")?.replaceWith(imageActions(question, index, at));
     // 送っている間に選択肢を詰めると、画像が別の選択肢に付く
     row.querySelector<HTMLButtonElement>(".remove")!.disabled =
-      question.choices.length <= 2 || uploading.has(question);
+      question.choices.length <= minChoices(question) || uploading.has(question);
   });
+}
+
+/** 選択肢を減らせる下限。複数選択・順番選択は3個 */
+const minChoices = (question: DraftQuestion) => (pickKind(question) === "single" ? 2 : MIN_PICK_CHOICES);
+
+/** 選択肢の行の「正解」の操作。1つ選ぶはラジオ、複数はチェック、順番は押した順に番号を付けるボタン */
+function correctControl(question: DraftQuestion, index: number, at: number) {
+  const kind = pickKind(question);
+  const id = `q-${index}-answer-${at}`;
+  if (kind === "order") {
+    const position = decodePicks(question.answer).indexOf(at + 1);
+    const push = button(position < 0 ? "順番" : `${position + 1}番目`, position < 0 ? "mini order-toggle" : "mini order-toggle on", () => {
+      pushOrder(question, at);
+      restructured(id);
+    }, id);
+    push.setAttribute("aria-label", position < 0 ? `選択肢${at + 1}を次の順番にする` : `選択肢${at + 1}は${position + 1}番目`);
+    push.disabled = position >= 0;
+    return push;
+  }
+  const input = node("input");
+  input.id = id;
+  if (kind === "multi") {
+    input.type = "checkbox";
+    input.checked = decodePicks(question.answer).includes(at + 1);
+    input.addEventListener("change", () => {
+      toggleCorrect(question, at);
+      restructured(id);
+    });
+  } else {
+    input.type = "radio";
+    input.name = `answer-${index}`;
+    input.checked = question.answer === at + 1;
+    input.addEventListener("change", () => {
+      question.answer = at + 1;
+      restructured(id);
+    });
+  }
+  return node("label", "correct-toggle", input, node("span", "", "正解"));
+}
+
+/** 「答え方」の切り替え（#248） */
+function pickKindField(question: DraftQuestion, index: number) {
+  const name = `q-${index}-kind`;
+  const box = segment<PickKind>(
+    name,
+    "答え方",
+    [["single", "1つ選ぶ"], ["multi", "複数選ぶ"], ["order", "順番に選ぶ"]],
+    pickKind(question),
+    (value) => setPickKind(question, value),
+  );
+  box.dataset.path = `questions[${index + 1}].type`;
+  const kind = pickKind(question);
+  if (kind === "single") return box;
+  return withHint(
+    box,
+    kind === "multi"
+      ? "正解をすべてチェックします（2つ以上）。全部の正解を選んだ人だけが正解です（部分点なし）。"
+      : "正しい順に「順番」を押します。全部の選択肢を並べ、完全に同じ順の人だけが正解です。正解発表は司会の操作で1つずつ出します。",
+  );
+}
+
+/** 複数選択の「正解の数を参加者に伝える」スイッチ */
+function hideCountField(question: DraftQuestion, index: number) {
+  const box = switchField(
+    `q-${index}-show-count`,
+    "正解の数を参加者に伝える",
+    !question.hideCount,
+    (value) => {
+      if (value) delete question.hideCount;
+      else question.hideCount = true;
+    },
+    question.hideCount
+      ? "数は伏せます。1つ以上選べば送信できます。"
+      : "スマホとスクリーンに「Nつ選んでください」と出し、その数を選んだときだけ送信できます。",
+  );
+  box.dataset.path = `questions[${index + 1}].hideCount`;
+  return box;
 }
 
 function choiceRows(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
   const { symbols } = choiceSymbols(question.choices, question.images);
   const images = showsImages(question);
+  const kind = pickKind(question);
   const rows = question.choices.map((choice, at) => {
     const input = textInput(`q-${index}-choice-${at}`, choice, (value) => (question.choices[at] = value), `選択肢${symbols[at] ?? at + 1}を入力`, 100);
     input.setAttribute("aria-label", `選択肢${at + 1}`);
-    const radio = node("input");
-    radio.type = "radio";
-    radio.name = `answer-${index}`;
-    radio.id = `q-${index}-answer-${at}`;
-    radio.checked = question.answer === at + 1;
-    radio.addEventListener("change", () => {
-      question.answer = at + 1;
-      restructured(radio.id);
-    });
     const remove = button("×", "mini del remove", () => {
       removeChoice(question, at);
       restructured(`q-${index}-add-choice`);
     });
-    remove.disabled = question.choices.length <= 2 || uploading.has(question);
+    remove.disabled = question.choices.length <= minChoices(question) || uploading.has(question);
     remove.setAttribute("aria-label", `選択肢${at + 1}を削除`);
     const row = node(
       "div",
@@ -674,7 +763,7 @@ function choiceRows(question: DraftQuestion, index: number) {
       node("span", `mark k${at + 1}`, symbols[at] ?? String(at + 1)),
       ...(images ? [imageSlot(question, index, at)] : []),
       node("div", "choice-input", input, ...(images ? [imageActions(question, index, at)] : [])),
-      node("div", "choice-acts", node("label", "correct-toggle", radio, node("span", "", "正解")), remove),
+      node("div", "choice-acts", correctControl(question, index, at), remove),
     );
     row.dataset.path = `${path}.choices[${at + 1}]`;
     return row;
@@ -684,9 +773,26 @@ function choiceRows(question: DraftQuestion, index: number) {
     restructured(`q-${index}-choice-${question.choices.length - 1}`);
   }, `q-${index}-add-choice`);
   add.hidden = question.choices.length >= 4;
-  const box = node("fieldset", "field", node("legend", "", "選択肢と正解"), node("div", "choices", ...rows), add);
+  const order = kind === "order" ? orderSummary(question, index, symbols) : null;
+  const legend = kind === "multi" ? "選択肢と正解（正解をすべてチェック）" : kind === "order" ? "選択肢と正しい順番（正しい順に「順番」を押す）" : "選択肢と正解";
+  const box = node("fieldset", "field", node("legend", "", legend), node("div", "choices", ...rows), ...(order ? [order] : []), add);
   box.dataset.path = `${path}.answer`;
   return box;
+}
+
+/** 順番選択の、今の正解の並びと「順番をやり直す」 */
+function orderSummary(question: DraftQuestion, index: number, symbols: string[]) {
+  const reset = button("順番をやり直す", "mini", () => {
+    question.answer = 0;
+    restructured(`q-${index}-answer-0`);
+  }, `q-${index}-order-reset`);
+  reset.disabled = question.answer === 0;
+  return node(
+    "p",
+    "order-summary",
+    node("span", "", question.answer ? `正解：${formatCode("order", question.answer, symbols)}` : "正解：まだ並べていません"),
+    reset,
+  );
 }
 
 /** 「選択肢の画像」の切り替え。画像が入っていれば、外してよいかを確かめてから「付けない」にする */
@@ -752,23 +858,62 @@ function questionCard(question: DraftQuestion, index: number) {
   return itemRow(question, index, "q", name, questionMeta(question), moveButtons(draft.questions, index, "q", name), question.ai ? [aiChip()] : []);
 }
 
+/**
+ * 問題ごとの制限時間。`fallback`は空欄（初期値）のときの秒数。
+ * 初期値が10・15・20秒なら、空欄はその秒数を選んだ状態にする。保存する設定は秒数だけを持ち、
+ * 「初期値に従う」と同じ秒数の指定を区別できないので、別の選択肢にしない
+ */
+function secondsField(question: DraftQuestion | DraftTiebreak, path: string, id: string, fallback: number) {
+  const preset = SOUND_SECONDS.find((seconds) => seconds === fallback);
+  const stored = secondsChoice(question.seconds, customSeconds.has(question));
+  const choice: SecondsChoice = stored === "default" && preset ? `${preset}` : stored;
+  const box = segment<SecondsChoice>(
+    id,
+    "制限時間",
+    [
+      ...(preset ? [] : [["default", `初期値（${fallback}秒）`] as [SecondsChoice, string]]),
+      ...SECONDS_OPTIONS,
+      ["custom", "カスタム"],
+    ],
+    choice,
+    (value) => {
+      if (value === "custom") {
+        customSeconds.add(question);
+        // 今の秒数から直し始められるようにする
+        if (!question.seconds.trim()) question.seconds = String(fallback);
+        return;
+      }
+      customSeconds.delete(question);
+      // 初期値と同じ秒数は空欄にして、初期値を変えたら追従するようにする
+      question.seconds = value === "default" || value === String(fallback) ? "" : value;
+    },
+  );
+  box.classList.add("seconds-field");
+  const silent = choice === "custom" || choice === "default";
+  if (choice === "custom") {
+    const input = numberInput(`${id}-value`, question.seconds, (value) => (question.seconds = value), `空欄は${fallback}秒`);
+    input.setAttribute("aria-label", "カスタムの制限時間（秒）");
+    const custom = node("div", "unit", input, node("span", "", "秒"));
+    // 誤りは入力欄に出す
+    custom.dataset.path = path;
+    box.append(custom);
+  } else {
+    box.dataset.path = path;
+  }
+  if (silent) box.append(node("p", "hint", SOUND_NOTE));
+  return box;
+}
+
 function questionFields(question: DraftQuestion, index: number) {
   const path = `questions[${index + 1}]`;
   return [
     field(`${path}.q`, "問題文", textArea(`q-${index}-q`, question.q, (value) => (question.q = value), "問題文を入力")),
+    pickKindField(question, index),
     imageToggle(question, index),
     choiceRows(question, index),
-    node(
-      "div",
-      "field-row",
-      field(`${path}.points`, "点数", numberInput(`q-${index}-points`, question.points, (value) => (question.points = value), "1")),
-      field(
-        `${path}.seconds`,
-        "制限時間（秒）",
-        numberInput(`q-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${draft.defaultSeconds || DEFAULT_SECONDS}秒`),
-      ),
-    ),
-    node("p", "hint", SOUND_NOTE),
+    ...(pickKind(question) === "multi" ? [hideCountField(question, index)] : []),
+    field(`${path}.points`, "点数", numberInput(`q-${index}-points`, question.points, (value) => (question.points = value), "1")),
+    secondsField(question, `${path}.seconds`, `q-${index}-seconds`, Number(draft.defaultSeconds)),
     field(`${path}.note`, "解説（任意）", textArea(`q-${index}-note`, question.note, (value) => (question.note = value), "正解発表で表示します")),
   ];
 }
@@ -1308,13 +1453,8 @@ function tiebreakFields(question: DraftTiebreak, index: number) {
       "field-row",
       field(`${path}.answer`, "正解の数値", textInput(`t-${index}-answer`, question.answer, (value) => (question.answer = value))),
       field(`${path}.unit`, "単位（任意）", textInput(`t-${index}-unit`, question.unit, (value) => (question.unit = value), "", 20)),
-      field(
-        `${path}.seconds`,
-        "制限時間（秒）",
-        numberInput(`t-${index}-seconds`, question.seconds, (value) => (question.seconds = value), `空欄は${TIEBREAK_SECONDS}秒`),
-      ),
     ),
-    node("p", "hint", SOUND_NOTE),
+    secondsField(question, `${path}.seconds`, `t-${index}-seconds`, TIEBREAK_SECONDS),
   ];
 }
 
@@ -1350,8 +1490,8 @@ function tiebreakSection() {
 
 const HELPS: Record<string, string[]> = {
   defaultSeconds: [
-    "問題ごとの制限時間を空欄にした問題に使います。問題ごとに秒数を入れた問題は、その秒数のままです。",
-    `カウントダウンの効果音は、制限時間が${SOUND_LIMITS}の問題だけで鳴ります（秒数ごとに大会の一覧で登録します）。`,
+    "新しい問題の制限時間になります。問題ごとにこれと同じ秒数を選んでいる問題は、ここを変えると一緒に変わります。違う秒数の問題はそのままです。",
+    `ほかの秒数は、問題ごとに「カスタム」で入力します。カウントダウンの効果音は、制限時間が${SOUND_LIMITS}の問題だけで鳴ります（秒数ごとに大会の一覧で登録します）。`,
   ],
   graceSeconds: [
     "制限時間が0になってから、回答を受け付け続ける時間です。電波の弱い会場で、0秒の直前に押した回答が届くのを待つために使います。",
@@ -1465,7 +1605,7 @@ function summaryChips(): string[] {
   const rank = draft.tiebreakRank.normalize("NFKC").trim();
   return [
     `制限時間 ${seconds(draft.defaultSeconds, String(DEFAULT_SECONDS))}`,
-    `猶予 ${seconds(draft.graceSeconds, "10")}`,
+    `猶予 ${seconds(draft.graceSeconds, String(GRACE_SECONDS))}`,
     `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
     draft.revealHighlight === "manual"
       ? "正解は司会の操作で強調"
@@ -1483,7 +1623,7 @@ function showSummary() {
 }
 
 function progressSection() {
-  const number = (key: "defaultSeconds" | "graceSeconds" | "rankingSize" | "revealDelaySeconds", fallback: string) =>
+  const number = (key: "graceSeconds" | "rankingSize" | "revealDelaySeconds", fallback: string) =>
     numberInput(key, draft[key], (value) => (draft[key] = value), fallback);
   const manual = draft.revealHighlight === "manual";
   const noTiebreak = draft.tiebreakRank.normalize("NFKC").trim() === "0";
@@ -1506,8 +1646,16 @@ function progressSection() {
     "progress-body",
     group(
       "時間",
-      unitField("defaultSeconds", "defaultSeconds", "制限時間の初期値", number("defaultSeconds", String(DEFAULT_SECONDS)), "秒", "defaultSeconds"),
-      unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", "10"), "秒", "graceSeconds"),
+      helpedSegment<string>(
+        "defaultSeconds",
+        "defaultSeconds",
+        "制限時間の初期値",
+        "defaultSeconds",
+        SECONDS_OPTIONS,
+        draft.defaultSeconds,
+        (value) => (draft.defaultSeconds = value),
+      ),
+      unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", String(GRACE_SECONDS)), "秒", "graceSeconds"),
     ),
     group(
       "回答・正解発表",
@@ -2018,6 +2166,7 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
   location.replace(/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) ? adminUrl : "/admin/");
 } else {
   element("event-id").textContent = eventId;
+  element("menu-event-id").textContent = eventId;
   showMenu();
   setupDialog();
   watchLive();

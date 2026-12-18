@@ -1,6 +1,7 @@
 /** 司会用画面の「参加者」。全員の回答の正誤と、正解率・回答率の一覧。 */
 import type { AdminState, PlayersResult } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks } from "../../shared/picks.js";
 import { formatSeconds } from "../common/seconds.js";
 import {
   percent,
@@ -72,8 +73,16 @@ export function setupPlayers(options: {
         if (choice === null) said.append(MARKS.none.label);
         else {
           const { symbols, marksOnly } = choiceSymbols(question.choices, question.images);
-          said.append(node("span", `mark k${choice}`, symbols[choice - 1]!));
-          if (!marksOnly) said.append(question.choices[choice - 1] ?? "");
+          if (question.pick) {
+            // 複数選択は「1・3」、順番選択は「2→4→1→3」（#248）
+            decodePicks(choice).forEach((number, at) => {
+              if (at > 0) said.append(question.pick!.kind === "order" ? "→" : "・");
+              said.append(node("span", `mark k${number}`, symbols[number - 1] ?? String(number)));
+            });
+          } else {
+            said.append(node("span", `mark k${choice}`, symbols[choice - 1]!));
+            if (!marksOnly) said.append(question.choices[choice - 1] ?? "");
+          }
         }
         const result = mark(kind);
         result.setAttribute("role", "img");

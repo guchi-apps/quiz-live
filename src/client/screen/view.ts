@@ -5,13 +5,16 @@
  * `sceneKey`が変わったときだけ行い、それ以外は数字だけを書き換える。
  */
 import { nextDeadline } from "../common/sound-model.js";
-import type { ScreenState } from "../../shared/protocol.js";
+import type { PickRule, ScreenState } from "../../shared/protocol.js";
 import { choiceSymbols } from "../common/choices.js";
+import { decodePicks } from "../../shared/picks.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture, preloadPictures } from "../common/picture.js";
 import { formatTotalSeconds } from "../common/seconds.js";
 import {
+  comboSlots,
   cutCondition,
+  pickLabel,
   formatScore,
   isVerticalQuestion,
   joinUrl,
@@ -169,9 +172,14 @@ export function createScreen(
       h("span", "chip", `第${question.number}問`),
       h("span", "", `全${question.total}問`),
       question.points > 1 ? h("span", "points", `${question.points}点問題`) : null,
+      typeChip(question.pick),
       answers,
     );
   }
+
+  /** 複数選択・順番選択の答え方の札 */
+  const typeChip = (rule: PickRule | undefined) =>
+    rule ? h("span", rule.kind === "order" ? "type order" : "type", pickLabel(rule)) : null;
 
   /**
    * 右の問題パネルと残り時間。短い問題文はパネルに縦書きし、長い問題文は左の`wide`に横書きする
@@ -302,7 +310,6 @@ export function createScreen(
               "join-text",
               h("p", "lead", isTeam ? "スマホで読み取って、自分のチームを選んで参加" : "スマホで読み取って参加"),
               chips,
-              h("p", "url", url.replace(/^https?:\/\//, "")),
               counter,
             ),
           ),
@@ -320,7 +327,6 @@ export function createScreen(
         "team",
         fitted("team-name", team.name, 20),
         qrCode(url, layout.size),
-        h("p", "team-url", url.replace(/^https?:\/\//, "")),
       );
       card.style.borderColor = team.color;
       return card;
@@ -346,14 +352,23 @@ export function createScreen(
     update = (next) => {
       participants.textContent = String(next.participantCount);
     };
-    const lines = (value: string) =>
-      value.split("\n").flatMap((line, index) => (index === 0 ? [line] : [h("br"), line]));
+    // 待機画面にQRコードを1つ出せる大会だけ、ここにも出す（チームごとのQRコードは1つにできない）
+    const qr =
+      state.screenQr && (state.mode !== "team" || state.teamJoin === "select")
+        ? h(
+            "div",
+            "intro-join",
+            h("p", "", "参加はこちら"),
+            qrCode(joinUrl(origin, eventId, null), 380),
+            h("small", "", "スマホで読み取って参加"),
+          )
+        : null;
     const steps = text.steps.map((step, index) =>
       h(
         "div",
         "intro-step",
         h("span", "intro-no", String(index + 1)),
-        h("h2", "", ...lines(step.title)),
+        h("h2", "", step.title),
         h("p", "", step.strong ? h("b", "", step.strong) : null, step.text),
         step.buttons
           ? h("div", "intro-buttons", ...["1", "2", "3", "4"].map((number, i) => h("span", `c${i + 1}`, number)))
@@ -363,7 +378,7 @@ export function createScreen(
     return [
       h("header", "head", h("span", "no", "遊び方"), h("span", "event", state.title)),
       h("h1", "intro-title", "まもなくクイズが始まります"),
-      h("div", "intro-steps", ...steps),
+      h("div", "intro-body", h("div", "intro-steps", ...steps), qr),
       h(
         "footer",
         "intro-foot",
@@ -466,6 +481,11 @@ export function createScreen(
     const answered = h("b");
     const total = h("span");
 
+    // 人数の箱と解説の枠は、出題のときから見えないまま場所を空ける（出すときに選択肢を動かさない）
+    const unit = state.sharedAnswer ? "チーム" : "人";
+    const counted = view.choices.map(() => h("b", "", "0"));
+    const people = counted.map((value) => h("p", "people", value, unit));
+
     const cards = view.choices.map((choice, index) => {
       // 画像のある問題は、画像の左上に番号、下に文字を重ねる
       const text = marksOnly || (view.images && choice === "") ? null : fitted("choice-text", choice, 24);
@@ -475,6 +495,7 @@ export function createScreen(
         view.images ? choicePicture(view.images[index], choice) : null,
         h("span", "symbol", symbols[index]!),
         text,
+        people[index]!,
       );
     });
     const choices = h(
@@ -483,36 +504,112 @@ export function createScreen(
       ...cards,
     );
     const panel = questionPanel(view.text, timer.element);
-    const main = h(
-      "div",
-      panel.wide ? "q-main compact" : "q-main",
-      header(state, h("p", "answers", "回答", answered, total)),
-      panel.wide,
-      choices,
-    );
+    const main = h("div", panel.wide ? "q-main compact" : "q-main");
 
-    /** 解説の枠。人数と同時に場所を空け、正解の強調と同時に文章を出す（強調のときに選択肢を動かさない） */
-    let note: HTMLElement | null = null;
-    let counted = false;
-    const unit = state.sharedAnswer ? "チーム" : "人";
-    const showCounts = (counts: number[], text: string | null) => {
-      if (counted) return;
-      counted = true;
-      cards.forEach((card, index) =>
-        card.append(h("p", "people", h("b", "", String(counts[index] ?? 0)), unit)),
-      );
-      if (text) {
-        note = fitted("note", `解説　${text}`, 24);
-        main.append(note);
+    /** 解説の枠。文章は人数と一緒に入れ、正解の強調と同時に見せる */
+    const note = fitted("note", "", 24);
+    const rule = view.pick;
+    const answers = header(state, h("p", "answers", "回答", answered, total));
+    /** 複数選択・順番選択の、組み合わせ（並び）ごとの人数の板 */
+    const combos = h("div", "combo-rows");
+    /** 順番選択で、各選択肢の左に出す「何番目か」の札 */
+    const orderBadges = cards.map(() => h("span", "order-badge unknown", h("b", "", "?")));
+    let orderApplied = 0;
+    main.append(...[answers, panel.wide, choices].filter((child) => child !== null));
+    if (view.hasNote) main.append(note);
+    let shown = false;
+    const showCounts = (reveal: NonNullable<ScreenState["reveal"]>) => {
+      if (shown) return;
+      shown = true;
+      counted.forEach((value, index) => (value.textContent = String(reveal.counts[index] ?? 0)));
+      people.forEach((box, index) => {
+        box.classList.add("shown");
+        // 順番選択は、司会がその位置を出すまで人数を出さない
+        if (rule?.kind === "order") {
+          box.prepend(h("small", "", "この位置"));
+          box.classList.add("hold");
+          cards[index]!.prepend(orderBadges[index]!);
+        }
+      });
+      if (rule) {
+        main.classList.add("combo");
+        const section = h(
+          "section",
+          "combos",
+          h("h3", "", rule.kind === "order" ? "並びごとの人数" : "組み合わせごとの人数", h("small", "", `回答 ${(reveal.combos ?? []).reduce((sum, { count }) => sum + count, 0) + (reveal.others?.count ?? 0)}${unit}`)),
+          combos,
+        );
+        // 解説の枠が既にあるときは、その手前に入れる
+        if (note.isConnected) note.before(section);
+        else main.append(section);
+        drawCombos(reveal, false);
+      }
+      if (reveal.note) {
+        note.firstElementChild!.textContent = `解説　${reveal.note}`;
+        // 出題の後に解説が足された場合だけ、ここで枠を足す
+        if (!note.isConnected) main.append(note);
       }
       // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
       fitText(main);
     };
+    const drawCombos = (reveal: NonNullable<ScreenState["reveal"]>, highlighted: boolean) => {
+      const most = Math.max(1, ...(reveal.combos ?? []).map(({ count }) => count));
+      combos.replaceChildren(
+        ...comboSlots(reveal, highlighted).map((slot) => {
+          if (slot.kind === "others") {
+            return h("div", "combo-row other", h("span", "rank", ""), h("span", "picks", `その他 ${slot.kinds}通り`), h("b", "", String(slot.count), h("small", "", unit)));
+          }
+          const bar = h("i");
+          bar.style.width = `${(slot.count / most) * 100}%`;
+          const picks = decodePicks(slot.code);
+          return h(
+            "div",
+            slot.right ? "combo-row right" : "combo-row",
+            bar,
+            h("span", "rank", slot.rank === null ? "" : String(slot.rank)),
+            h(
+              "span",
+              "picks",
+              ...picks.flatMap((pick, index) => [
+                ...(index > 0 && rule?.kind === "order" ? [h("em", "", "→")] : []),
+                h("span", `c${pick}`, symbols[pick - 1]!),
+              ]),
+            ),
+            h("b", "", String(slot.count), h("small", "", unit)),
+          );
+        }),
+      );
+    };
+    /** 順番選択で、司会が出した位置までの札と人数を出す */
+    const showOrder = (reveal: NonNullable<ScreenState["reveal"]>) => {
+      const correct = decodePicks(reveal.answer);
+      const shown = Math.min(reveal.shown ?? 0, correct.length);
+      for (; orderApplied < shown; orderApplied++) {
+        const index = correct[orderApplied]! - 1;
+        const badge = orderBadges[index];
+        if (!badge) continue;
+        badge.className = "order-badge";
+        badge.replaceChildren(h("b", "", String(orderApplied + 1)), "番目");
+        cards[index]!.classList.add("right", "lit");
+        cards[index]!.querySelector(".people")?.classList.remove("hold");
+      }
+    };
     let answer = 0;
+    let exact = 0;
+    let last: NonNullable<ScreenState["reveal"]> | null = null;
     const highlight = highlighter(() => {
       choices.classList.add("answered");
-      cards[answer - 1]?.classList.add("right");
-      note?.classList.add("shown");
+      if (rule?.kind === "order") choices.classList.add("order");
+      for (const pick of decodePicks(answer)) cards[pick - 1]?.classList.add("right");
+      // 出題の後に解説が消された場合は、空の枠を見せない
+      if (note.textContent) note.classList.add("shown");
+      if (rule && last) {
+        drawCombos(last, true);
+        // 回答数の札を、正解の人数に替える
+        answers.querySelector(".answers")?.replaceWith(
+          h("p", "exact", rule.kind === "order" ? "完全正解" : "全部正解", h("b", "", String(exact)), unit),
+        );
+      }
     });
 
     update = (next) => {
@@ -521,7 +618,10 @@ export function createScreen(
       total.textContent = `／ ${next.answerTargets}${next.sharedAnswer ? "チーム" : "人"}`;
       if (next.reveal) {
         answer = next.reveal.answer;
-        showCounts(next.reveal.counts, next.reveal.note);
+        exact = next.reveal.exact ?? 0;
+        last = next.reveal;
+        showCounts(next.reveal);
+        if (rule?.kind === "order") showOrder(next.reveal);
         highlight(next.reveal.highlightInMs);
       }
     };
@@ -556,9 +656,10 @@ export function createScreen(
             h("span", "chip", `第${view.number}問`),
             h("span", "", `全${view.total}問`),
             view.points > 1 ? h("span", "points", `${view.points}点問題`) : null,
+            typeChip(view.pick),
           ),
           panel.wide,
-          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`), h("p", "", "選択肢はまもなく")),
+          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`)),
         ),
         panel.side,
       ),
@@ -773,7 +874,15 @@ export function createScreen(
   function keyOf(state: ScreenState): string {
     switch (state.phase) {
       case "idle":
-        if (state.intro) return JSON.stringify(["intro", state.title, state.intro, state.sharedAnswer]);
+        if (state.intro) return JSON.stringify([
+          "intro",
+          state.title,
+          state.intro,
+          state.sharedAnswer,
+          state.mode,
+          state.teamJoin,
+          state.screenQr,
+        ]);
         if (state.cut) return JSON.stringify(["cut", state.cut]);
         if (state.standby) return JSON.stringify(["standby", state.standby]);
         return JSON.stringify([

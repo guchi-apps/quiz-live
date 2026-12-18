@@ -9,7 +9,16 @@ import { connect, type Connection, type KeyValueStore } from "../common/connecti
 import { imageUrl, preloadPictures } from "../common/picture.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
-import { outdated, parseGuess, receiptFromState, type Receipt } from "./model.js";
+import {
+  answerView,
+  outdated,
+  parseGuess,
+  picksOf,
+  pickView,
+  receiptFromState,
+  togglePick,
+  type Receipt,
+} from "./model.js";
 import { element, render as renderView, renderTimer } from "./view.js";
 
 /** 回答の返事がこれだけ来なければ、接続が生きているかを確かめる */
@@ -72,6 +81,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   let connection: Connection;
   /** 最初に受け取った状態の版。参加者IDを変えて接続を作り直しても持ち続ける */
   let version: string | undefined;
+  /** 複数選択・順番選択で選んでいる途中の番号。出題（`round`）ごとに作り直す */
+  let draft: { round: number; picks: number[] } | null = null;
 
   const remainingMs = () => Math.max(0, limitAt - performance.now());
   /** 今出ている問題（通常の問題か同点決勝） */
@@ -92,9 +103,41 @@ function start({ eventId, teamCode }: JoinUrl) {
         receipt,
         remainingMs: remainingMs(),
         imageUrl: (imageId) => imageUrl(eventId, imageId),
+        draft: currentDraft(),
       },
-      choose,
+      { choose, toggle, reset, submit },
     );
+  }
+
+  /** 今の出題で選んでいる番号。出題が変わったら、記録された回答（押し直せる大会で選び直すため）から始める */
+  function currentDraft(): number[] {
+    const question = state?.question;
+    if (!question?.pick) return [];
+    if (draft?.round !== question.round) {
+      const view = answerView(state!, connection?.pendingAnswer ?? null, receipt, remainingMs());
+      draft = { round: question.round, picks: picksOf(view.choice) };
+    }
+    return draft.picks;
+  }
+
+  function toggle(choice: number) {
+    const rule = state?.question?.pick;
+    if (!rule || remainingMs() === 0) return;
+    draft = { round: state!.question!.round, picks: togglePick(rule, currentDraft(), choice) };
+    render();
+  }
+
+  function reset() {
+    if (!state?.question?.pick) return;
+    draft = { round: state.question.round, picks: [] };
+    render();
+  }
+
+  function submit() {
+    const question = state?.question;
+    if (!question?.pick || remainingMs() === 0) return;
+    const { complete, code } = pickView(question.pick, currentDraft(), question.choices.length);
+    if (complete) choose(code);
   }
 
   /** 出題中だけ残り時間を進め、0になったらボタンを押せなくする。 */

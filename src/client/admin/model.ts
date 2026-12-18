@@ -13,6 +13,7 @@ import { cutCounts, type CutRule } from "../../shared/cut.js";
 import { nextQuestionNumber } from "../../shared/next.js";
 import type { KeyValueStore } from "../common/connection.js";
 import { revealStats } from "../screen/logic.js";
+import { decodePicks, nextOrderShown } from "../../shared/picks.js";
 
 /**
  * 今の問題の正解率と正解した人数。回答が無い・同点決勝のときは`null`。
@@ -20,9 +21,27 @@ import { revealStats } from "../screen/logic.js";
  */
 export function correctRate(state: AdminState): { percent: number; count: number } | null {
   if (state.tiebreak || !state.current) return null;
-  const { counts, answer } = state.current;
+  const { counts, answer, exact } = state.current;
+  // 複数選択・順番選択は、完全に正解した人数で数える
+  if (exact !== undefined) {
+    // 司会には組み合わせが全部届くので、その合計が回答の数（1チーム1回答ならチームの数）
+    const answered = (state.current.combos ?? []).reduce((sum, combo) => sum + combo.count, 0);
+    return answered === 0 ? null : { percent: Math.round((exact / answered) * 100), count: exact };
+  }
   const { rate } = revealStats(counts, answer);
   return rate === null ? null : { percent: rate, count: counts[answer - 1] ?? 0 };
+}
+
+/**
+ * 順番選択の正解発表で、次に出す位置（#248）。全部を出し終えたか順番選択でなければ`null`。
+ * `to`まで出す。最後の2つは同時に出す（`nextOrderShown`）
+ */
+export function orderStep(state: AdminState): { from: number; to: number; count: number } | null {
+  if (state.phase !== "reveal" || state.tiebreak || state.question?.pick?.kind !== "order" || !state.reveal) return null;
+  const count = state.question.choices.length;
+  const from = state.reveal.shown ?? 0;
+  if (from >= count) return null;
+  return { from, to: nextOrderShown(from, count), count };
 }
 
 /** サーバーが次に出す問題の番号。残りが無ければ`null` */
@@ -106,6 +125,18 @@ export function mainAction(state: AdminState, picked: number | null = null): Mai
       return revealAction(state);
     case "reveal":
       if (awaitingHighlight(state)) {
+        const step = orderStep(state);
+        if (step) {
+          const correct = decodePicks(state.reveal!.answer);
+          const names = correct
+            .slice(step.from, step.to)
+            .map((pick) => state.question!.choices[pick - 1] || `選択肢${pick}`);
+          return {
+            command: { type: "highlight" },
+            label: step.to - step.from >= 2 ? `残り${step.to - step.from}つを出す` : `${step.to}番目を出す`,
+            sub: `${names.join("・")}をスクリーンに出します`,
+          };
+        }
         return {
           command: { type: "highlight" },
           label: "正解を出す",
@@ -209,6 +240,7 @@ export function nextScreen(
         ...(question.images ? { images: question.images } : {}),
         points: question.points,
         seconds: question.seconds,
+        ...(question.pick ? { pick: question.pick } : {}),
       };
       return { screen: { ...base, standby } };
     }
@@ -218,7 +250,14 @@ export function nextScreen(
         screen: {
           ...base,
           phase: "question",
-          question: { ...standby, round: 0, allowChange: false, remainingMs: standby.seconds * 1000, graceRemainingMs: 0 },
+          question: {
+            ...standby,
+            hasNote: Boolean(state.questions[standby.number - 1]?.note),
+            round: 0,
+            allowChange: false,
+            remainingMs: standby.seconds * 1000,
+            graceRemainingMs: 0,
+          },
         },
       };
     }
@@ -230,6 +269,13 @@ export function nextScreen(
         return { note: action.command.type === "close" ? "締め切り" : "同点決勝の結果" };
       }
       const closing = action.command.type === "close";
+      const order = question.pick?.kind === "order";
+      const shown = !order
+        ? undefined
+        : action.command.type === "reveal"
+          ? 0
+          : nextOrderShown(state.reveal?.shown ?? 0, question.choices.length);
+      const held = order ? shown! < question.choices.length : action.command.type === "reveal" && state.revealHighlight === "manual";
       return {
         screen: {
           ...base,
@@ -242,7 +288,10 @@ export function nextScreen(
                 answer: current.answer,
                 note: state.questions[question.number - 1]?.note ?? null,
                 counts: current.counts,
-                highlightInMs: action.command.type === "reveal" && state.revealHighlight === "manual" ? null : 0,
+                ...(current.exact !== undefined ? { exact: current.exact } : {}),
+                ...(current.combos ? { combos: current.combos } : {}),
+                ...(shown !== undefined ? { shown } : {}),
+                highlightInMs: held ? null : 0,
               },
         },
       };
@@ -347,6 +396,13 @@ function revealAction(state: AdminState): MainAction {
       command,
       label: "正解発表",
       sub: manual ? "結果の画面に進みます（正解はまだ出ません）" : "スクリーンと参加者に正解が出ます",
+    };
+  }
+  if (state.question?.pick?.kind === "order") {
+    return {
+      command,
+      label: "回答人数を確認",
+      sub: "スクリーンに並びごとの人数が出ます（正解は次から1つずつ出します）",
     };
   }
   return {

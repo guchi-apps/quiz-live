@@ -6,7 +6,8 @@ import { THEMES, type PlayerState, type QuestionView, type ThemeId, type Tiebrea
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
 import { applyTheme, setupColorMode } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
-import { element, render, type Model } from "./view.js";
+import { togglePick } from "./model.js";
+import { element, render, type Actions, type Model } from "./view.js";
 
 const question: QuestionView = {
   round: 1,
@@ -16,6 +17,7 @@ const question: QuestionView = {
   choices: ["富士山", "北岳", "奥穂高岳", "槍ヶ岳"],
   points: 2,
   seconds: 10,
+  hasNote: true,
   allowChange: false,
   remainingMs: 7_000,
   graceRemainingMs: 10_000,
@@ -63,6 +65,37 @@ const pictures: QuestionView = {
   choices: ["山", "丸", "", "橋"],
   images: SAMPLE_IMAGE_IDS,
 };
+
+// 複数選択・順番選択（#248）
+const multi: QuestionView = {
+  ...question,
+  number: 4,
+  text: "次のうち、哺乳類はどれ？",
+  choices: ["イルカ", "ペンギン", "コウモリ", "サメ"],
+  pick: { kind: "multi", count: 2 },
+  seconds: 20,
+};
+const order: QuestionView = {
+  ...question,
+  number: 5,
+  text: "面積が大きい順に並べてください",
+  choices: ["長野県", "北海道", "福島県", "岩手県"],
+  pick: { kind: "order" },
+  points: 3,
+  seconds: 20,
+};
+const pickRevealed = (of: QuestionView, answer: number, mine: number | null, shown?: number): PlayerState => ({
+  ...base,
+  phase: "reveal",
+  question: { ...of, remainingMs: 0 },
+  me: me(mine),
+  reveal:
+    of === order
+      ? shown !== undefined && shown < 4
+        ? { answer: Number(String(answer).slice(0, shown) || 0), counts: [0, shown > 0 ? 170 : 0, 0, 0], note: null, shown, highlightInMs: null }
+        : { answer, counts: [61, 170, 64, 88], note: null, exact: 41, shown: 4, highlightInMs: 0 }
+      : { answer, counts: [148, 71, 96, 40], note: "イルカとコウモリは哺乳類です", exact: 62, highlightInMs: 0 },
+});
 
 const entry = (rank: number, nickname: string, correct: number) => ({
   rank,
@@ -113,6 +146,7 @@ const model: Model = {
   receipt: null,
   remainingMs: 7_000,
   imageUrl: sampleImageUrl,
+  draft: [],
 };
 
 const unregistered: Partial<Model> = {
@@ -203,6 +237,17 @@ const SAMPLES: [string, string, Partial<Model>][] = [
     },
   ],
   ["pictures", "出題中（画像）", { state: { ...asking, question: pictures } }],
+  ["multi", "出題中（複数選択・2つ選ぶ）", { state: { ...asking, question: multi }, draft: [1] }],
+  [
+    "multi-hidden",
+    "出題中（複数選択・数を伏せる）",
+    { state: { ...asking, question: { ...multi, pick: { kind: "multi", count: null } } }, draft: [1, 2, 4] },
+  ],
+  ["order", "出題中（順番選択）", { state: { ...asking, question: order }, draft: [2, 4] }],
+  ["order-sent", "出題中（順番選択・送信済み）", { state: { ...asking, question: order, me: me(2413) } }],
+  ["multi-reveal", "正解発表（複数選択・正解）", { state: pickRevealed(multi, 13, 13) }],
+  ["order-step", "正解発表（順番選択・1つずつ発表中）", { state: pickRevealed(order, 2431, 2413, 1) }],
+  ["order-reveal", "正解発表（順番選択・不正解）", { state: pickRevealed(order, 2431, 2413) }],
   ["pictures-reveal", "正解発表（画像）", { state: { ...revealed(1), question: pictures } }],
   [
     "sending",
@@ -342,13 +387,31 @@ async function start() {
   // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる
   const choose = (choice: number) => {
     current = { ...current, pending: { answerId: "sample", round: 1, choice } };
-    render(current, choose);
+    render(current, actions);
     const before = current;
     setTimeout(() => {
       if (current !== before) return;
       current = { ...current, pending: null, receipt: { round: 1, status: "accepted", choice } };
-      render(current, choose);
+      render(current, actions);
     }, 1500);
+  };
+  const redraw = (draft: number[]) => {
+    current = { ...current, draft };
+    render(current, actions);
+  };
+  const actions: Actions = {
+    choose,
+    toggle: (choice) => {
+      const rule = current.state?.question?.pick;
+      if (rule) redraw(togglePick(rule, current.draft, choice));
+    },
+    reset: () => redraw([]),
+    submit: () => {
+      const pick = current.state?.question?.pick;
+      if (!pick) return;
+      const sorted = pick.kind === "order" ? current.draft : [...current.draft].sort((a, b) => a - b);
+      choose(Number(sorted.join("")));
+    },
   };
 
   function show(id: string) {
@@ -357,7 +420,7 @@ async function start() {
     history.replaceState(null, "", `#${sample[0]}`);
     element("answers").dataset.key = "";
     current = { ...model, ...sample[2] };
-    render(current, choose);
+    render(current, actions);
   }
 
   picker.addEventListener("change", () => show(picker.value));

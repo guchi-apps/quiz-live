@@ -10,6 +10,12 @@ import {
   type EventSummaryData,
 } from "../shared/protocol";
 import { ACCESS_RETENTION_MS } from "./access-log";
+import {
+  AI_USAGE_DAY_MS,
+  AI_USAGE_RETENTION_MS,
+  type AiUsageEntry,
+  type AiUsageReport,
+} from "./ai-usage";
 import { ipBlock, sha256 } from "./auth";
 
 /** 台帳はサーバー全体で1つ。この名前のオブジェクトだけを使う */
@@ -65,6 +71,16 @@ export class EventRegistry extends DurableObject<Env> {
         last_at INTEGER NOT NULL,
         PRIMARY KEY (hour, event_id, kind)
       );
+      -- AIの使用量（呼び出しごと）。テーマや問題文は持たない
+      CREATE TABLE IF NOT EXISTS ai_usage (
+        at INTEGER NOT NULL,
+        feature TEXT NOT NULL,
+        model TEXT NOT NULL,
+        input_tokens INTEGER NOT NULL,
+        output_tokens INTEGER NOT NULL,
+        cache_read_tokens INTEGER NOT NULL,
+        cache_write_tokens INTEGER NOT NULL
+      );
     `);
   }
 
@@ -83,6 +99,62 @@ export class EventRegistry extends DurableObject<Env> {
     if (n >= MAX_CREATES_PER_HOUR) return false;
     sql.exec("INSERT INTO event_creations (ip_hash, created_at) VALUES (?, ?)", ipHash, now);
     return true;
+  }
+
+  // ---- AIの使用量 ----
+
+  recordAiUsage(feature: string, entries: AiUsageEntry[], now = Date.now()): void {
+    const { sql } = this.ctx.storage;
+    sql.exec("DELETE FROM ai_usage WHERE at <= ?", now - AI_USAGE_RETENTION_MS);
+    for (const entry of entries) {
+      sql.exec(
+        `INSERT INTO ai_usage
+           (at, feature, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        now,
+        feature,
+        entry.model,
+        entry.inputTokens,
+        entry.outputTokens,
+        entry.cacheReadTokens,
+        entry.cacheWriteTokens,
+      );
+    }
+  }
+
+  /** 機能×モデルごとの直近24時間・7日間の集計 */
+  aiUsage(now = Date.now()): AiUsageReport {
+    const day = now - AI_USAGE_DAY_MS;
+    const rows = this.ctx.storage.sql
+      .exec<Record<string, string | number>>(
+        `SELECT feature, model,
+           COUNT(*) AS calls7, SUM(input_tokens) AS input7, SUM(output_tokens) AS output7,
+           SUM(cache_read_tokens) AS read7, SUM(cache_write_tokens) AS write7,
+           SUM(at > ?1) AS calls1, SUM((at > ?1) * input_tokens) AS input1,
+           SUM((at > ?1) * output_tokens) AS output1,
+           SUM((at > ?1) * cache_read_tokens) AS read1,
+           SUM((at > ?1) * cache_write_tokens) AS write1
+         FROM ai_usage WHERE at > ?2
+         GROUP BY feature, model ORDER BY feature, model`,
+        day,
+        now - AI_USAGE_RETENTION_MS,
+      )
+      .toArray();
+    const totals = (row: Record<string, string | number>, days: 1 | 7) => ({
+      calls: Number(row[`calls${days}`]),
+      inputTokens: Number(row[`input${days}`]),
+      outputTokens: Number(row[`output${days}`]),
+      cacheReadTokens: Number(row[`read${days}`]),
+      cacheWriteTokens: Number(row[`write${days}`]),
+    });
+    return {
+      features: rows.map((row) => ({
+        label: String(row.feature),
+        model: String(row.model),
+        last24h: totals(row, 1),
+        last7d: totals(row, 7),
+      })),
+    };
   }
 
   // ---- 効果音 ----

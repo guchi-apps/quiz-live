@@ -1,9 +1,10 @@
 import packageJson from "../package.json";
 import { isValidEventId, newEventId } from "./event-id";
 import { recordAccess } from "./server/access-log";
-import { isAdminKey, isValidAccessKey, newAccessKey } from "./server/auth";
+import { isAdminKey, isOpsToken, isValidAccessKey, newAccessKey } from "./server/auth";
 import { DeniedCap } from "./server/denied-cap";
 import { generateAiQuestions, parseAiRequest } from "./server/ai-questions";
+import { AI_QUESTIONS_FEATURE, type AiUsageEntry } from "./server/ai-usage";
 import {
   isExportKind,
   isRole,
@@ -269,6 +270,22 @@ async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext
   return json({ ok: true, ...(await registryOf(env).accessLog()) } satisfies AccessLogResult);
 }
 
+/** `/api/ai-usage`。status-hubがAIの使用量を読む。`OPS_API_TOKEN`だけで、管理キーでは通さない */
+async function handleAiUsage(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") return failure(405, "method not allowed");
+  if (!(await isOpsToken(env, bearer(request)))) return failure(401, "認証が必要です");
+  return json(await registryOf(env).aiUsage());
+}
+
+/** 使用量を記録する。記録に失敗しても、問題の作成は失敗させない */
+async function recordAiUsage(env: Env, entries: AiUsageEntry[]): Promise<void> {
+  try {
+    await registryOf(env).recordAiUsage(AI_QUESTIONS_FEATURE, entries);
+  } catch (error) {
+    console.error("AIの使用量を記録できませんでした", error);
+  }
+}
+
 /**
  * 大会の司会の操作は、管理キーか、その大会のアクセスキーで通す。
  * 管理キーを先に確かめるので、失敗回数の上限に掛かっていても管理キーは使える。
@@ -455,7 +472,9 @@ async function handleEvent(
       if (!apiKey) return failure(503, "AIのキーが未設定です");
       const input = parseAiRequest(await readJson(request));
       if (!input) return failure(400, "テーマ（100文字まで）と問題数（1〜10問）を指定してください");
-      const result = await generateAiQuestions(apiKey, input);
+      const result = await generateAiQuestions(apiKey, input, {
+        onUsage: (entries) => ctx.waitUntil(recordAiUsage(env, entries)),
+      });
       return json(result, result.ok ? 200 : 502);
     }
 
@@ -498,6 +517,7 @@ export default {
       return json({ version: packageJson.version, sha });
     }
 
+    if (pathname === "/api/ai-usage") return handleAiUsage(request, env);
     if (pathname === "/api/events") return handleEvents(request, env, ctx);
     if (pathname === "/api/access") return handleAccessLog(request, env, ctx);
     if (pathname === "/api/sound" || pathname === "/api/sounds") return handleSound(request, env, ctx);

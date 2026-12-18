@@ -6,6 +6,7 @@
  */
 
 import { MAX_CUT_POINTS, type CutSetting } from "./cut.js";
+import { encodePicks, MIN_PICK_CHOICES, normalizeCode } from "./picks.js";
 import { GUESS_LIMIT } from "./protocol.js";
 
 export type EventMode = "individual" | "team";
@@ -35,7 +36,17 @@ export interface Question {
   choices: string[];
   /** 選択肢の画像ID（`choices`と同じ並び）。画像が1枚も無い問題には、項目自体を付けない */
   images?: (string | null)[];
-  /** 正解の番号（1始まり） */
+  /**
+   * 答え方（#248）。`multi`は正解が2つ以上の複数選択、`order`は全部の選択肢を正しい順に並べる。
+   * 1択の問題には、項目自体を付けない
+   */
+  type?: "multi" | "order";
+  /** 複数選択で、正解の数を参加者に伝えない。伝える問題には、項目自体を付けない */
+  hideCount?: true;
+  /**
+   * 正解の番号（1始まり）。複数選択・順番選択は、番号を並べた数字（1と3なら13、2→4→3→1なら2431。
+   * `src/shared/picks.ts`）。設定のJSONでは番号の配列（`[1, 3]`）でも書ける
+   */
   answer: number;
   points: number;
   seconds: number;
@@ -59,6 +70,8 @@ export const TIEBREAK_SECONDS = 30;
 
 /** 制限時間の初期値 */
 export const DEFAULT_SECONDS = 10;
+/** 締め切りの猶予時間の初期値 */
+export const GRACE_SECONDS = 2;
 /** カウントダウンの効果音が鳴る制限時間。音源はそれぞれの長さに合わせて登録する */
 export const SOUND_SECONDS = [10, 15, 20] as const;
 /**
@@ -76,7 +89,7 @@ export interface EventConfig {
   teamScoring: TeamScoring;
   /** 個人戦では常に`url` */
   teamJoin: TeamJoin;
-  /** 待機中のスクリーンに参加用のQRコードとURLを出すか（`false`は紙で配る運用） */
+  /** 待機中のスクリーンに参加用のQRコードを出すか（`false`は紙で配る運用） */
   screenQr: boolean;
   defaultSeconds: number;
   graceSeconds: number;
@@ -183,6 +196,31 @@ export function parseConfig(input: unknown): ConfigResult {
       return [build(value, itemPath)];
     });
 
+  /** 複数選択・順番選択の正解。番号の配列か、番号を並べた数字で書ける */
+  const pickedAnswer = (value: unknown, path: string, type: "multi" | "order", count: number): number => {
+    if (count < MIN_PICK_CHOICES) {
+      errors.push(`${path}: 複数選択・順番選択は、選択肢を${MIN_PICK_CHOICES}個以上にしてください`);
+      return 0;
+    }
+    const code =
+      Array.isArray(value) && value.every((pick) => Number.isInteger(pick) && pick >= 1 && pick <= 9)
+        ? encodePicks(value as number[])
+        : Number.isInteger(value)
+          ? (value as number)
+          : 0;
+    const normalized = normalizeCode({ choices: Array(count), type, answer: code }, code);
+    const length = String(code).length;
+    if (normalized === null || (type === "multi" && length < 2)) {
+      errors.push(
+        type === "multi"
+          ? `${path}: 正解の選択肢を2つ以上、重ならないように選んでください`
+          : `${path}: すべての選択肢に、重ならないように順番を付けてください`,
+      );
+      return 0;
+    }
+    return normalized;
+  };
+
   const cutSetting = (value: unknown, path: string): CutSetting | null => {
     if (value === undefined || value === null) return null;
     if (!isObject(value)) {
@@ -277,7 +315,18 @@ export function parseConfig(input: unknown): ConfigResult {
     list(input.questions, "questions", 1, 200),
     "questions",
     (question, path): Question => {
-      knownKeys(question, `${path}.`, ["q", "choices", "images", "answer", "points", "seconds", "note", "cut"]);
+      knownKeys(question, `${path}.`, [
+        "q",
+        "choices",
+        "images",
+        "type",
+        "hideCount",
+        "answer",
+        "points",
+        "seconds",
+        "note",
+        "cut",
+      ]);
       // 足切りは個人戦だけ。チーム戦へ切り替えた設定に残った区切りは落とす
       const cut = mode === "individual" ? cutSetting(question.cut, `${path}.cut`) : null;
       const values = list(question.choices, `${path}.choices`, 2, 4);
@@ -298,11 +347,19 @@ export function parseConfig(input: unknown): ConfigResult {
           ? ""
           : text(choice, `${path}.choices[${index + 1}]`, 100),
       );
+      const type = question.type === undefined ? undefined : oneOf(question.type, `${path}.type`, ["multi", "order"]);
+      if (question.hideCount !== undefined && typeof question.hideCount !== "boolean") {
+        errors.push(`${path}.hideCount: true か false にしてください`);
+      }
       return {
         q: text(question.q, `${path}.q`, 500),
         choices,
         ...(images.some(Boolean) ? { images } : {}),
-        answer: integer(question.answer, `${path}.answer`, 1, choices.length || 4),
+        ...(type ? { type } : {}),
+        ...(type === "multi" && question.hideCount === true ? { hideCount: true as const } : {}),
+        answer: type
+          ? pickedAnswer(question.answer, `${path}.answer`, type, choices.length)
+          : integer(question.answer, `${path}.answer`, 1, choices.length || 4),
         points: integer(question.points, `${path}.points`, 1, 100, 1),
         seconds: integer(question.seconds, `${path}.seconds`, 1, 600, defaultSeconds),
         note: optionalText(question.note, `${path}.note`, 500),
@@ -336,7 +393,7 @@ export function parseConfig(input: unknown): ConfigResult {
     teamJoin: mode === "team" ? teamJoin : "url",
     screenQr: input.screenQr !== false,
     defaultSeconds,
-    graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, 10),
+    graceSeconds: integer(input.graceSeconds, "graceSeconds", 0, 120, GRACE_SECONDS),
     allowChange: input.allowChange === true,
     showAnswerTime: input.showAnswerTime === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
