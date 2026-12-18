@@ -93,6 +93,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPS_API_TOKEN: ${{ secrets.OPS_API_TOKEN }}
 
     steps:
       - name: Checkout code
@@ -118,6 +119,9 @@ jobs:
           # AIで問題を作る機能は大会の進行に要らないので、無くてもデプロイは止めない
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::warning::ANTHROPIC_API_KEY がGitHubのsecretに無いため、AIで問題を作る機能は使えません"
+          fi
+          if [ -z "$OPS_API_TOKEN" ]; then
+            echo "::warning::OPS_API_TOKEN がGitHubのsecretに無いため、AIの使用量API（/api/ai-usage）は使えません"
           fi
 
       - name: Setup Node.js
@@ -157,8 +161,8 @@ jobs:
           }
           JS
 
-      # コードとWorkerのSecret（ADMIN_KEY・ANTHROPIC_API_KEY）を1回のデプロイでまとめて反映する。
-      # ANTHROPIC_API_KEYは値があるときだけ送る（空文字を登録しない）。
+      # コードとWorkerのSecret（ADMIN_KEY・ANTHROPIC_API_KEY・OPS_API_TOKEN）を1回のデプロイでまとめて反映する。
+      # ANTHROPIC_API_KEY・OPS_API_TOKENは値があるときだけ送る（空文字を登録しない）。
       # 値はargvに載せず、JSONファイルで渡す（.env形式は値の中の$が展開されるため使わない）
       - name: Deploy
         env:
@@ -168,7 +172,7 @@ jobs:
         run: |
           umask 077
           trap 'rm -f "$SECRETS_FILE"' EXIT
-          jq -n '{ADMIN_KEY: env.ADMIN_KEY} + (if (env.ANTHROPIC_API_KEY // "") != "" then {ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY} else {} end)' > "$SECRETS_FILE"
+          jq -n '{ADMIN_KEY: env.ADMIN_KEY} + ({ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY, OPS_API_TOKEN: env.OPS_API_TOKEN} | with_entries(select((.value // "") != "")))' > "$SECRETS_FILE"
           npx wrangler deploy --secrets-file "$SECRETS_FILE" --var "APP_COMMIT_SHA:${DEPLOYED_SHA}"
 
       # 公開URLが今回のコミットを返すことまで確かめる

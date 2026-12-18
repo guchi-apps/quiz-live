@@ -10,6 +10,7 @@ import type {
   AiQuestionsResult,
   AiStyle,
 } from "../shared/protocol";
+import { usageEntries, type AiUsageEntry } from "./ai-usage";
 
 export const AI_MAX_QUESTIONS = 10;
 const MAX_THEME = 100;
@@ -150,6 +151,8 @@ export function toAiQuestions(output: unknown, input: AiQuestionsRequest): AiQue
 export interface GenerateOptions {
   /** テスト用。APIの代わりに応答を返す */
   fetch?: typeof fetch;
+  /** APIが応答したときの使用量。断られた・途中で切れた応答も費用がかかるので呼ぶ */
+  onUsage?: (entries: AiUsageEntry[]) => void;
 }
 
 /** Claudeに問題を作らせる。失敗は利用者に見せる文言で返す */
@@ -191,6 +194,8 @@ export async function generateAiQuestions(
     }
     return { ok: false, error: "AIで問題を作れませんでした。もう一度お試しください" };
   }
+
+  options.onUsage?.(usageEntries(response));
 
   if (response.stop_reason === "refusal") {
     return { ok: false, error: "このテーマでは問題を作れませんでした。テーマを変えてお試しください" };

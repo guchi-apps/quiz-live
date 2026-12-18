@@ -78,6 +78,7 @@ Cloudflare Workers の無料プランで動かす。以降のIssueはこの文�
 | URL | `quiz-live.<アカウントのサブドメイン>.workers.dev` |
 | 管理キー | Workers の Secret `ADMIN_KEY` |
 | AIで問題を作る | Claude API（Claude Opus 5.5）。キーは Workers の Secret `ANTHROPIC_API_KEY` |
+| AIの使用量 | `GET /api/ai-usage`（`Authorization: Bearer <OPS_API_TOKEN>`）。機能×モデルごとの直近24時間・7日間の回数とトークン数。呼び出しごとに台帳の Durable Object へ記録し、7日を過ぎた分は消す。別のモデルへ切り替わった呼び出しはモデルごとに1回と数える |
 
 ## 無料枠を守るための方針
 

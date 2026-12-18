@@ -1,8 +1,14 @@
 import { randomCode } from "../event-id";
 
 /** 管理キー（WorkerのSecret `ADMIN_KEY`）の照合。未設定なら誰も通さない。 */
-export async function isAdminKey(env: object, key: unknown): Promise<boolean> {
-  const expected = (env as { ADMIN_KEY?: string }).ADMIN_KEY;
+export const isAdminKey = (env: object, key: unknown) =>
+  matchesSecret((env as { ADMIN_KEY?: string }).ADMIN_KEY, key);
+
+/** 使用量APIのトークン（WorkerのSecret `OPS_API_TOKEN`）の照合。未設定なら誰も通さない */
+export const isOpsToken = (env: object, key: unknown) =>
+  matchesSecret((env as { OPS_API_TOKEN?: string }).OPS_API_TOKEN, key);
+
+async function matchesSecret(expected: string | undefined, key: unknown): Promise<boolean> {
   if (!expected || typeof key !== "string") return false;
 
   // 長さの違いが処理時間に出ないよう、ハッシュ同士を比べる
