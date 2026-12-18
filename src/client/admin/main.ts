@@ -1068,7 +1068,8 @@ function open(id: string) {
   element("login-view").hidden = true;
   element("app-view").hidden = false;
   element("title").textContent = "接続中…";
-  for (const button of document.querySelectorAll(".switch")) {
+  element("menu-event-id").textContent = id;
+  for (const button of document.querySelectorAll(".chip.switch")) {
     button.textContent = `大会ID: ${id} ▾`;
   }
   for (const link of document.querySelectorAll<HTMLAnchorElement>(".screen-link")) {

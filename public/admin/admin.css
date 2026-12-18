@@ -265,6 +265,10 @@ header:has(+ .menu) { border-bottom: 0; }
   .menu-panel a.screen-link, .menu-panel #screen-link { color: var(--t-link); border-top: 1px solid var(--t-line); }
   .menu-panel a[aria-current] { background: var(--t-raised); box-shadow: inset 4px 0 var(--t-accent); }
   .menu-panel small { display: block; font-weight: normal; font-size: 0.78rem; color: var(--t-sub); }
+  /* 大会IDは一番上、大会の切り替えは項目が少なくても一番下に置く */
+  .menu-panel .menu-id { display: block; margin: 0; padding: 4px 20px 12px; border-bottom: 1px solid var(--t-line); color: var(--t-sub); font-size: 0.78rem; overflow-wrap: anywhere; }
+  .menu-id strong { display: block; font-size: 1.4rem; }
+  .menu-panel .menu-switch { width: auto; flex: none; margin: auto 16px env(safe-area-inset-bottom); border: 1px solid var(--t-border); border-radius: 11px; text-align: center; color: var(--t-text); font-weight: bold; text-decoration: none; }
   .live-alert { padding: 8px 12px; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
