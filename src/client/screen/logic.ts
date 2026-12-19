@@ -1,12 +1,13 @@
 /** スクリーン画面のうち、DOMを使わない計算。テストできるように分けている。 */
 import type { CutView, PickRule, RevealView, TiebreakEntry, TiebreakResult, TiebreakView } from "../../shared/protocol.js";
+import { TIMER_LOW_SECONDS } from "../common/seconds.js";
+
+export { TIMER_LOW_SECONDS };
 
 /** 残り時間の輪の区切りは、これより多くしない（細かくなりすぎるため） */
 const TIMER_MAX_SEGMENTS = 30;
 /** 1区切りの秒数の候補。制限時間の上限（600秒）は20秒で30区切りに収まる */
 const TIMER_UNITS = [1, 2, 5, 10];
-/** 残りがこの秒数以下になったら、輪と数字を赤くする */
-export const TIMER_LOW_SECONDS = 5;
 /** ランキングの1列に並べる行数 */
 export const RANKING_ROWS = 5;
 

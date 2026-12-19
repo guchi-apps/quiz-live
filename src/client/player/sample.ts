@@ -4,10 +4,10 @@
  */
 import { THEMES, type PlayerState, type QuestionView, type ThemeId, type TiebreakView } from "../../shared/protocol.js";
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
-import { applyTheme, setupColorMode } from "../common/theme.js";
+import { applyTheme, setupColorModeChoices } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import { togglePick } from "./model.js";
-import { element, render, type Actions, type Model } from "./view.js";
+import { element, render, type Actions, type Model, setupSettingsMenu } from "./view.js";
 
 const question: QuestionView = {
   round: 1,
@@ -92,8 +92,8 @@ const pickRevealed = (of: QuestionView, answer: number, mine: number | null, sho
   reveal:
     of === order
       ? shown !== undefined && shown < 4
-        ? { answer: Number(String(answer).slice(0, shown) || 0), counts: [0, shown > 0 ? 170 : 0, 0, 0], note: null, shown, highlightInMs: null }
-        : { answer, counts: [61, 170, 64, 88], note: null, exact: 41, shown: 4, highlightInMs: 0 }
+        ? { answer: Number(String(answer).slice(0, shown) || 0), counts: [0, shown > 0 ? 150 : 0, 0, shown > 1 ? 93 : 0], note: null, shown, highlightInMs: null }
+        : { answer, counts: [41, 150, 41, 93], note: null, exact: 41, shown: 4, highlightInMs: 0 }
       : { answer, counts: [148, 71, 96, 40], note: "イルカとコウモリは哺乳類です", exact: 62, highlightInMs: 0 },
 });
 
@@ -391,7 +391,8 @@ async function start() {
   themes.addEventListener("change", () => applyTheme(themes.value as ThemeId, null));
   applyTheme(THEMES[0], null);
   document.body.replaceChildren(picker, themes, ...page.body.children);
-  setupColorMode(element<HTMLButtonElement>("color-mode"), null);
+  setupColorModeChoices(element("color-mode"), null);
+  setupSettingsMenu();
 
   let current: Model = model;
   // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる

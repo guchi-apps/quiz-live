@@ -13,7 +13,7 @@ import type { Team } from "../../shared/config.js";
 import { choiceSymbols, pickGuide } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
-import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
+import { formatSeconds, formatTotalSeconds, TIMER_LOW_SECONDS } from "../common/seconds.js";
 import { textColorOn } from "../common/color.js";
 import { decodePicks, formatCode } from "../../shared/picks.js";
 import {
@@ -105,7 +105,9 @@ export function renderTimer(asking: QuestionView | TiebreakView, remainingMs: nu
   // 通常の問題と同点決勝で、置き場所だけが違う
   const prefix = "groups" in asking ? "tb-" : "";
   element(`${prefix}bar`).style.transform = `scaleX(${ratio})`;
-  element(`${prefix}seconds`).textContent = `残り ${Math.min(asking.seconds, Math.ceil(remainingMs / 1000))} 秒`;
+  const seconds = Math.min(asking.seconds, Math.ceil(remainingMs / 1000));
+  element(`${prefix}seconds`).querySelector("b")!.textContent = String(seconds);
+  element(`${prefix}timer`).classList.toggle("low", seconds <= TIMER_LOW_SECONDS);
 }
 
 const STATUS_TEXT = {
@@ -141,7 +143,6 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
 
   const watching = state.me?.eliminated === true;
   element("watching").hidden = !watching;
-  element("number").textContent = `第${question.number}問／全${question.total}問`;
   const points = element("points");
   points.hidden = question.points === 1;
   points.textContent = `${question.points}点問題`;
@@ -181,6 +182,8 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
         return button;
       }),
     );
+    // 選択肢の欄がスクロールする画面（#281）では、前の問題の位置を引き継がない
+    answers.scrollTop = 0;
   }
   const rule = question.pick;
   // 複数選択・順番選択は、押せる間は選んでいる途中の番号、押せなくなったら記録された回答を出す
@@ -361,7 +364,7 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
 
 /**
  * 複数選択・順番選択の正解発表。複数選択は選択肢ごとの選んだ人数、順番選択は正しい順に並べて
- * その位置に置いた人数を出す。順番選択の正解を司会が1つずつ出している間は、出した位置まで
+ * 1番目からその位置まで順番通りに合っている人数を出す。順番選択の正解を司会が1つずつ出している間は、出した位置まで
  */
 function renderPickReveal(
   state: PlayerState,
@@ -687,6 +690,25 @@ function renderIntro(state: PlayerState) {
   next.textContent = text.next?.replace(/ /g, "") ?? "";
 }
 
+/** 右上の設定（復帰コード・画面の表示）の開閉。外側を押すかEscで閉じる */
+export function setupSettingsMenu() {
+  const button = element<HTMLButtonElement>("settings");
+  const menu = element("settings-menu");
+  const backdrop = element("settings-backdrop");
+  const setOpen = (open: boolean) => {
+    menu.hidden = backdrop.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => setOpen(menu.hidden));
+  backdrop.addEventListener("click", () => setOpen(false));
+  element("badge").addEventListener("click", () => setOpen(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || menu.hidden) return;
+    setOpen(false);
+    button.focus();
+  });
+}
+
 export function render(model: Model, actions: Actions) {
   const { state, recoveryCode } = model;
   const hasIdentity = recoveryCode !== null;
@@ -697,8 +719,11 @@ export function render(model: Model, actions: Actions) {
   element("connection").hidden = model.missing === true;
   element("connection").classList.toggle("offline", !model.connected);
   element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
-  element("who").hidden = !hasIdentity || state?.ended === true || model.missing === true;
+  const identified = hasIdentity && state?.ended !== true && model.missing !== true;
+  element("event-name").textContent = state?.configured && !model.missing ? state.title : "";
+  element("my-name").hidden = !identified;
   element("my-name").textContent = me?.nickname ?? "";
+  element("badge").hidden = !identified;
 
   for (const view of document.querySelectorAll<HTMLElement>("[data-screen]")) {
     view.hidden = view.dataset.screen !== screen.name;

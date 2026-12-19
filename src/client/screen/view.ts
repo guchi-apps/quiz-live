@@ -42,6 +42,8 @@ declare const qrcode: (
 
 /** ランキングやチームのQRコードが1画面に入らないときに、次の組へ切り替える間隔 */
 const RANKING_PAGE_MS = 8000;
+/** 順番選択の正解発表で、並べ替える前の選択肢が消えるまでの時間（screen.cssの`.clearing`と揃える） */
+const ORDER_CLEAR_MS = 350;
 
 type Child = Node | string | null;
 
@@ -526,7 +528,6 @@ export function createScreen(
         box.classList.add("shown");
         // 順番選択は、司会がその位置を出すまで人数を出さない
         if (rule?.kind === "order") {
-          box.prepend(h("small", "", "この位置"));
           box.classList.add("hold");
           cards[index]!.prepend(orderBadges[index]!);
         }
@@ -586,19 +587,49 @@ export function createScreen(
         }),
       );
     };
-    /** 順番選択で、司会が出した位置までの札と人数を出す */
-    const showOrder = (reveal: NonNullable<ScreenState["reveal"]>) => {
-      const correct = decodePicks(reveal.answer);
-      const shown = Math.min(reveal.shown ?? 0, correct.length);
+    /** 順番選択の「1番目〜」の空き枠。最初の位置を出すときに、4枚と入れ替える */
+    const slots = cards.map((_, position) =>
+      h("div", "choice slot", h("span", "order-badge unknown", h("b", "", String(position + 1)), "番目")),
+    );
+    /** 並べ替える前の画面を出したか。開き直して途中から出すときは、動きを付けない */
+    let sawUnsorted = false;
+    let sorting: "none" | "clearing" | "sorted" = "none";
+    /** 出した位置の選択肢を、上から順（画像は左から順）の枠に入れる */
+    const placeCards = (animate: boolean) => {
+      const correct = decodePicks(last!.answer);
+      const shown = Math.min(last!.shown ?? 0, correct.length);
       for (; orderApplied < shown; orderApplied++) {
         const index = correct[orderApplied]! - 1;
-        const badge = orderBadges[index];
-        if (!badge) continue;
-        badge.className = "order-badge";
-        badge.replaceChildren(h("b", "", String(orderApplied + 1)), "番目");
-        cards[index]!.classList.add("right", "lit");
-        cards[index]!.querySelector(".people")?.classList.remove("hold");
+        const card = cards[index];
+        if (!card) continue;
+        orderBadges[index]!.className = "order-badge";
+        orderBadges[index]!.replaceChildren(h("b", "", String(orderApplied + 1)), "番目");
+        card.classList.add("right", "lit");
+        if (animate) card.classList.add("enter");
+        card.querySelector(".people")?.classList.remove("hold");
+        slots[orderApplied]!.replaceWith(card);
       }
+      fitText(choices);
+    };
+    /** 順番選択で、司会が出した位置までを並べる。最初は元の4枚を一度消してから並べる */
+    const showOrder = (reveal: NonNullable<ScreenState["reveal"]>) => {
+      if (!reveal.shown) {
+        sawUnsorted = true;
+        return;
+      }
+      const animate = !still && sawUnsorted;
+      if (sorting === "sorted") placeCards(animate);
+      if (sorting !== "none") return;
+      sorting = "clearing";
+      const sort = () => {
+        sorting = "sorted";
+        choices.classList.remove("clearing");
+        choices.replaceChildren(...slots);
+        placeCards(animate);
+      };
+      if (!animate) return sort();
+      choices.classList.add("clearing");
+      timers.push(setTimeout(sort, ORDER_CLEAR_MS));
     };
     let answer = 0;
     let exact = 0;
@@ -628,7 +659,11 @@ export function createScreen(
         last = next.reveal;
         showCounts(next.reveal);
         writeNote(next.reveal);
-        if (rule?.kind === "order") showOrder(next.reveal);
+        if (rule?.kind === "order") {
+          // 途中は出した位置の人数だけが届くので、位置が出るたびに書き直す
+          counted.forEach((value, index) => (value.textContent = String(next.reveal!.counts[index] ?? 0)));
+          showOrder(next.reveal);
+        }
         highlight(next.reveal.highlightInMs);
       }
     };

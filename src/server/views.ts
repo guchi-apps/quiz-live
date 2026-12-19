@@ -20,6 +20,7 @@ import {
   type RevealView,
   type StandbyView,
   type Role,
+  type SoundOn,
   type ScreenState,
   type TiebreakResult,
   type TiebreakView,
@@ -114,6 +115,8 @@ export interface Snapshot {
   /** 今から足切りできる区切り。司会にだけ送る */
   cutting: CutCandidate | null;
   connections: Record<Role, number>;
+  /** 効果音を鳴らしている画面の数（全数） */
+  soundOn: SoundOn;
   /** アクセスキーを決めていなければ`null` */
   accessPass: string | null;
 }
@@ -204,6 +207,10 @@ function comboFields(snapshot: Snapshot, question: Question, size: number | null
   };
 }
 
+/** 出した位置の選択肢の人数だけを残す */
+const prefixCounts = (counts: number[], prefix: number[]) =>
+  counts.map((count, index) => (prefix.includes(index + 1) ? count : 0));
+
 /**
  * 順番選択の正解を司会が1つずつ出している間に、参加者へ送る正解発表。出した位置までの正解と人数だけを載せ、
  * 正誤が分かる組み合わせの人数と正解の人数は載せない
@@ -216,7 +223,7 @@ function orderInProgress(snapshot: Snapshot, reveal: RevealView | null): RevealV
   return {
     answer: encodePicks(prefix),
     note: null,
-    counts: reveal.counts.map((count, index) => (prefix.includes(index + 1) ? count : 0)),
+    counts: prefixCounts(reveal.counts, prefix),
     shown,
     highlightInMs: null,
   };
@@ -224,18 +231,20 @@ function orderInProgress(snapshot: Snapshot, reveal: RevealView | null): RevealV
 
 /**
  * 順番選択の正解を出している間に、スクリーンへ送る正解発表。スクリーン役は認証なしでつなげるので、
- * 正解は出した位置までにし、正解が分かる項目（正解の人数、上位の外から足した正解の組み合わせ）は載せない。
- * 人数（`counts`）は画面が最初の1回で書き込むので、そのまま送る
+ * 正解と人数は出した位置までにし、正解が分かる項目（正解の人数、上位の外から足した正解の組み合わせ）は載せない。
+ * 人数は正しい順ほど多いため、全部送ると大小から順番が読める
  */
 function orderScreenReveal(snapshot: Snapshot, reveal: RevealView | null): RevealView | null {
   const question = currentQuestion(snapshot);
   if (!reveal || !question || !orderPending(snapshot)) return reveal;
   const { exact: _, combos: __, others: ___, ...rest } = reveal;
+  const prefix = decodePicks(question.answer).slice(0, reveal.shown ?? 0);
   const all = comboCounts(snapshot.answers.values());
   const hidden = all.slice(COMBO_SIZE);
   return {
     ...rest,
-    answer: encodePicks(decodePicks(question.answer).slice(0, reveal.shown ?? 0)),
+    answer: encodePicks(prefix),
+    counts: prefixCounts(reveal.counts, prefix),
     note: null,
     combos: all.slice(0, COMBO_SIZE),
     others: { kinds: hidden.length, count: hidden.reduce((sum, { count }) => sum + count, 0) },
@@ -634,6 +643,7 @@ export function buildState(
     canSetAccessKey: !viaAccessKey,
     teams: config?.teams ?? [],
     connections: snapshot.connections,
+    soundOn: snapshot.soundOn,
     answeredCount,
     resumable: !!progress.paused,
     revealHighlight: config?.revealHighlight ?? "auto",
