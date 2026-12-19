@@ -19,6 +19,7 @@ import {
   type ExportKind,
   type ImageUploadResult,
   type PlayersResult,
+  type PlayerState,
   type Role,
   type ServerMessage,
   type ThemeId,
@@ -142,6 +143,8 @@ interface Attachment {
   ipHash?: string;
   /** 司会のみ。管理キーではなくアクセスキーで入った */
   viaAccessKey?: boolean;
+  /** 参加者のみ。`hello`に画面の世代が無い（古いファイルのまま動いている） */
+  outdatedClient?: boolean;
 }
 
 /** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
@@ -558,7 +561,8 @@ export class QuizEvent extends DurableObject<Env> {
 
     if (data.type === "hello" && attachment.role === "player") {
       const participantId = parseParticipantId(data.participantId);
-      ws.serializeAttachment({ ...attachment, ready: true, participantId });
+      const outdatedClient = typeof data.client !== "number";
+      ws.serializeAttachment({ ...attachment, ready: true, participantId, outdatedClient });
       if (this.expire()) this.broadcast();
       else this.sendState(ws);
       this.liveCounts.request();
@@ -597,6 +601,13 @@ export class QuizEvent extends DurableObject<Env> {
       const result = input && this.answer(attachment.participantId, input);
       if (result && result !== "not_found") {
         this.send(ws, { type: "answerResult", result });
+        return;
+      }
+      // 複数選択・順番選択を1つ選ぶ問題として出した古い画面の回答。返事が無いと送り直し続けて固まる
+      // （HTTPは400で画面が送り直しをやめる）
+      if (input && result === null && this.isSingleForPick(input.choice)) {
+        const { answerId, round } = input;
+        this.send(ws, { type: "answerResult", result: { answerId, round, status: "unknown", choice: null } });
         return;
       }
     }
@@ -1312,16 +1323,43 @@ export class QuizEvent extends DurableObject<Env> {
     if (targets.length === 0) return;
 
     const snapshot = this.snapshot();
-    for (const { ws, role, participantId, viaAccessKey } of targets) {
-      const state = buildState(snapshot, role, participantId, viaAccessKey);
-      this.send(ws, { type: "state", state });
-    }
+    for (const target of targets) this.deliver(target.ws, target, snapshot);
+  }
+
+  /** 今の問題が複数選択・順番選択なのに、番号が1つだけか */
+  private isSingleForPick(choice: number | undefined): boolean {
+    const number = this.progress().number;
+    const question = number === null ? undefined : this.config()?.questions[number - 1];
+    return choice !== undefined && choice < 10 && !!question && pickKind(question) !== "single";
   }
 
   private sendState(ws: WebSocket): void {
-    const { role, participantId, viaAccessKey } = ws.deserializeAttachment() as Attachment;
-    const state = buildState(this.snapshot(), role, participantId, viaAccessKey);
+    this.deliver(ws, ws.deserializeAttachment() as Attachment, this.snapshot());
+  }
+
+  private deliver(ws: WebSocket, attachment: Attachment, snapshot: Snapshot): void {
+    const { role, participantId, viaAccessKey, outdatedClient } = attachment;
+    const state = buildState(snapshot, role, participantId, viaAccessKey);
     this.send(ws, { type: "state", state });
+    if (outdatedClient && state.role === "player") this.reloadOutdated(ws, participantId, state);
+  }
+
+  /**
+   * 古いファイルのままの参加者画面は、複数選択・順番選択を1つ選ぶ問題として出してしまう。
+   * 画面は最初に受け取った版と違う版が届くと読み込み直すので（`outdated`）、版を変えた状態を続けて送る。
+   * 読み込み直しても古いままの端末が繰り返さないように、1人につき1問1回だけにする
+   */
+  private reloadOutdated(ws: WebSocket, participantId: string | null, state: PlayerState): void {
+    const number = state.standby?.pick
+      ? state.standby.number
+      : state.phase === "question" && state.question?.pick
+        ? state.question.number
+        : null;
+    if (number === null || !state.me) return;
+    const key = `reloaded:${participantId}`;
+    if (this.ctx.storage.kv.get<number>(key) === number) return;
+    this.ctx.storage.kv.put(key, number);
+    this.send(ws, { type: "state", state: { ...state, version: `${state.version}+reload` } });
   }
 
   private send(ws: WebSocket, message: ServerMessage): void {

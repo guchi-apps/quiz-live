@@ -478,12 +478,19 @@ export type AnswerInput = {
 export const GUESS_LIMIT = 1_000_000_000;
 
 /**
+ * 参加者画面の世代。古いファイルのままの画面を見分けて読み込み直させるために`hello`で送る。
+ * 古い画面が扱えない配信を足したら上げて、サーバーの判定も直す
+ */
+export const CLIENT_GENERATION = 1;
+
+/**
  * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
  * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
  * これとは別に、生存確認の文字列`ping`には`pong`が返る。
  */
 export type ClientMessage =
-  | { type: "hello"; participantId: string | null }
+  /** `client`は画面の世代（`CLIENT_GENERATION`）。無ければ古いファイルのままの画面とみなす */
+  | { type: "hello"; participantId: string | null; client?: number }
   | { type: "auth"; key: string }
   | ({ type: "answer" } & AnswerInput & AnswerTiming);
 
