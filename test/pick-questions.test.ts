@@ -111,7 +111,7 @@ describe("順番選択の問題", () => {
 
     // 人数だけ。正解はまだ出さない（自動で強調する大会でも）
     let screen = await state<ScreenState>("order-steps", "screen");
-    expect(screen.reveal).toMatchObject({ answer: 0, shown: 0, highlightInMs: null, counts: [1, 2, 1, 2] });
+    expect(screen.reveal).toMatchObject({ answer: 0, shown: 0, highlightInMs: null, counts: [0, 0, 0, 0] });
     // スクリーン役は認証なしでつなげるので、出していない位置の正解と正解の人数は送らない
     expect(screen.reveal?.exact).toBeUndefined();
     let player = await state<PlayerState>("order-steps", "player", first);
@@ -122,7 +122,7 @@ describe("順番選択の問題", () => {
     // 1番目
     await run("order-steps", { type: "highlight" });
     screen = await state<ScreenState>("order-steps", "screen");
-    expect(screen.reveal).toMatchObject({ answer: 2, shown: 1, highlightInMs: null });
+    expect(screen.reveal).toMatchObject({ answer: 2, shown: 1, highlightInMs: null, counts: [0, 2, 0, 0] });
     player = await state<PlayerState>("order-steps", "player", first);
     expect(player.reveal).toMatchObject({ answer: 2, shown: 1, highlightInMs: null });
     expect(player.reveal?.counts).toEqual([0, 2, 0, 0]);
