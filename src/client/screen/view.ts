@@ -629,6 +629,12 @@ export function createScreen(
     return [h("div", "onair", main, panel.side)];
   }
 
+  /** 先出し中に出す、複数選択・順番選択の答え方の案内 */
+  function pickBand(rule: PickRule) {
+    const { title, how } = pickGuide(rule);
+    return h("div", "pick-band", h("b", "", title), h("p", "", how));
+  }
+
   /** 問題文と回答時間だけの画面。選択肢は出さず、画像だけ読み込んでおく */
   function standby(state: ScreenState) {
     const view = state.standby!;
@@ -659,12 +665,12 @@ export function createScreen(
             typeChip(view.pick),
           ),
           panel.wide,
+          view.pick ? pickBand(view.pick) : null,
           h(
             "div",
             "standby",
             h("p", "", "回答時間"),
             h("b", "", `${view.seconds}秒`),
-            view.pick ? h("p", "guide", pickGuide(view.pick)) : null,
           ),
         ),
         panel.side,
