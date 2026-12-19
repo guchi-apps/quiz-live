@@ -284,9 +284,13 @@ describe("回答時間の合計の表示", () => {
 });
 
 describe("答え方の案内", () => {
-  it("答え方ごとに、送信まで含めた文言を出す", () => {
-    expect(pickGuide({ kind: "order" })).toBe("順番に選んで、最後に「回答を送信する」を押してください");
-    expect(pickGuide({ kind: "multi", count: 2 })).toBe("2つ選んで「回答を送信する」を押してください");
-    expect(pickGuide({ kind: "multi", count: null })).toBe("正解をすべて選んで「回答を送信する」を押してください");
+  const send = "、最後に「回答を送信する」を押してください";
+  it("答え方ごとに、何の問題かと送信までの押し方を出す", () => {
+    expect(pickGuide({ kind: "order" })).toEqual({ title: "順番を答える問題です", how: `正しい順にボタンを押して${send}` });
+    expect(pickGuide({ kind: "multi", count: 2 })).toEqual({ title: "答えを2つ選ぶ問題です", how: `ボタンを2つ押して${send}` });
+    expect(pickGuide({ kind: "multi", count: null })).toEqual({
+      title: "正解をすべて選ぶ問題です",
+      how: `当てはまるボタンをすべて押して${send}`,
+    });
   });
 });

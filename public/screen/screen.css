@@ -101,11 +101,16 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 /* 問題だけを先に出している間。選択肢の場所に、回答時間を出す */
 .standby { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-radius: 48px; border: 8px dashed rgb(255 255 255 / 55%); background: rgb(16 21 73 / 40%); font-size: 64px; text-align: center; }
 .standby b { font-size: 240px; line-height: 1.05; color: #ffe45c; font-variant-numeric: tabular-nums; text-shadow: 0 8px 0 rgb(0 0 40 / 40%); }
-.standby .guide { padding: 8px 44px; border-radius: 99px; background: rgb(0 0 40 / 45%); font-size: 52px; }
-.compact .standby .guide { padding: 4px 28px; font-size: 40px; }
-:root[data-theme="white"] .standby .guide { background: var(--t-raised); }
 .compact .standby { gap: 8px; font-size: 50px; }
 .compact .standby b { font-size: 160px; }
+
+/* 先出し中の、複数選択・順番選択の答え方の案内 */
+.pick-band { flex: none; padding: 16px 32px; border-radius: 36px; background: rgb(0 0 40 / 65%); text-align: center; word-break: auto-phrase; }
+.pick-band b { display: block; font-size: 68px; color: #ffe45c; }
+.pick-band p { font-size: 44px; }
+.compact .pick-band { padding: 8px 24px; }
+.compact .pick-band b { font-size: 48px; }
+.compact .pick-band p { font-size: 34px; }
 
 /* 長い問題文は左の上に横書きする */
 .q-wide { flex: none; height: 290px; padding: 16px 40px; border-radius: 32px; border: 8px solid #8f9be8; background: linear-gradient(#eef0ff, #d3d9f6); color: #14185e; font-size: 52px; line-height: 1.45; }

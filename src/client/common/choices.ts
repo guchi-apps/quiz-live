@@ -33,13 +33,13 @@ export function choiceSymbols(choices: string[], images?: (string | null)[]): Ch
   };
 }
 
-/** 複数選択・順番選択の答え方の案内（#259）。送信まで要ることを、回答する秒数の下に出す */
-export function pickGuide(rule: PickRule): string {
-  const choose =
+/** 複数選択・順番選択の答え方の案内（#259・#271）。`title`は何の問題か、`how`は送信までの押し方 */
+export function pickGuide(rule: PickRule): { title: string; how: string } {
+  const [title, press] =
     rule.kind === "order"
-      ? "順番に選んで、最後に"
+      ? ["順番を答える問題です", "正しい順にボタンを押して"]
       : rule.count === null
-        ? "正解をすべて選んで"
-        : `${rule.count}つ選んで`;
-  return `${choose}「回答を送信する」を押してください`;
+        ? ["正解をすべて選ぶ問題です", "当てはまるボタンをすべて押して"]
+        : [`答えを${rule.count}つ選ぶ問題です`, `ボタンを${rule.count}つ押して`];
+  return { title, how: `${press}、最後に「回答を送信する」を押してください` };
 }

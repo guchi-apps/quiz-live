@@ -130,7 +130,7 @@ function answerStatusText(
       : `チームの回答：${formatCode(question.pick?.kind ?? "single", team.choice, symbols)}（${team.nickname}さん）`;
   }
   if (view.delivery !== "none") return STATUS_TEXT[view.delivery];
-  // 複数選択・順番選択は、何をするかを答え方の帯に出している
+  // 複数選択・順番選択は、何をするかを問題文の下の案内に出している
   return closed ? "未回答" : question.pick ? "" : "答えを1つ選んでください";
 }
 
@@ -211,7 +211,7 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
   status.textContent = watching ? "" : answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols, question);
 }
 
-/** 複数選択・順番選択の、答え方の帯・選んだ順・送信のボタン */
+/** 複数選択・順番選択の、答え方の案内・選んだ順・送信のボタン */
 function renderPicking(
   question: QuestionView,
   view: AnswerView,
@@ -227,13 +227,12 @@ function renderPicking(
 
   const count = question.choices.length;
   const { complete, remaining, code } = pickView(rule, picks, count);
-  const bar = element("pick-bar");
-  bar.classList.toggle("order", rule.kind === "order");
-  element("pick-tag").textContent = rule.kind === "order" ? "順番" : "複数選択";
   // 締め切った後・送り直せない回答の後・観戦中は、押す案内を出さない
-  const guide = element("pick-guide");
+  const { title, how } = pickGuide(rule);
+  element("pick-title").textContent = title;
+  const guide = element("pick-how");
   guide.hidden = !view.canAnswer;
-  guide.textContent = pickGuide(rule);
+  guide.textContent = how;
   element("pick-count").textContent =
     rule.kind === "order"
       ? `${picks.length} / ${count}`
@@ -655,7 +654,11 @@ function renderStandby(state: PlayerState) {
   element("standby-seconds").textContent = `${standby.seconds}秒`;
   const guide = element("standby-guide");
   guide.hidden = !standby.pick || state.me?.eliminated === true;
-  guide.textContent = standby.pick ? pickGuide(standby.pick) : "";
+  if (standby.pick) {
+    const { title, how } = pickGuide(standby.pick);
+    element("standby-guide-title").textContent = title;
+    element("standby-guide-how").textContent = how;
+  }
   element("standby-note").textContent = state.me?.eliminated
     ? "観戦中（回答はできません）"
     : "司会の合図で選択肢が出ます";
