@@ -2175,6 +2175,9 @@ if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(eventId) || store.keyFor(eventId) === null
   element("event-id").textContent = eventId;
   element("menu-event-id").textContent = eventId;
   showMenu();
+  // 読み込み失敗や下書きの競合では欄を描かないので、見出しとパンくずは開いた時点で出す
+  part = partOf(location.search);
+  showPart();
   setupDialog();
   watchLive();
   element("save").addEventListener("click", () => void save());
