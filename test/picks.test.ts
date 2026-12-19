@@ -253,10 +253,10 @@ describe("順番選択の効果音", () => {
     ...more,
   });
 
-  it("位置を出すたびに正解の音を鳴らす。全部を出したときは強調の音だけ", () => {
+  it("位置を出すたびに順番の正解の音を鳴らす。全部を出したときは強調の音だけ", () => {
     const kinds = (previous: Scene, next: Scene) => momentsBetween(previous, next).map((moment) => moment.kind);
-    expect(kinds(scene({ orderShown: 0 }), scene({ orderShown: 1 }))).toEqual(["answer"]);
+    expect(kinds(scene({ orderShown: 0 }), scene({ orderShown: 1 }))).toEqual(["orderAnswer"]);
     expect(kinds(scene({ orderShown: 1 }), scene({ orderShown: 1 }))).toEqual([]);
-    expect(kinds(scene({ orderShown: 2 }), scene({ orderShown: 4, highlightInMs: 0 }))).toEqual(["answer"]);
+    expect(kinds(scene({ orderShown: 2 }), scene({ orderShown: 4, highlightInMs: 0 }))).toEqual(["orderAnswer"]);
   });
 });
