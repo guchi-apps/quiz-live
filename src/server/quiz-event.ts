@@ -21,6 +21,7 @@ import {
   type PlayersResult,
   type PlayerState,
   type Role,
+  type SoundOn,
   type ServerMessage,
   type ThemeId,
   type AccessKind,
@@ -145,6 +146,8 @@ interface Attachment {
   viaAccessKey?: boolean;
   /** 参加者のみ。`hello`に画面の世代が無い（古いファイルのまま動いている） */
   outdatedClient?: boolean;
+  /** スクリーン（小窓を除く）と司会のみ。効果音を鳴らしている */
+  sound?: boolean;
 }
 
 /** SQLiteの内容の写し。配信のたびに全行を読まないためのもので、休止で消えたら読み直す */
@@ -588,11 +591,25 @@ export class QuizEvent extends DurableObject<Env> {
         }
         viaAccessKey = true;
       }
-      ws.serializeAttachment({ ...attachment, ready: true, viaAccessKey });
+      // 認証を待つ間に届いた`sound`を消さないように、読み直してから書く
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), ready: true, viaAccessKey });
       this.countAccess(attachment.eventId, "admin");
       if (this.expire()) this.broadcast();
       else this.sendState(ws);
       this.liveCounts.request();
+      return;
+    }
+
+    if (
+      data.type === "sound" &&
+      typeof data.on === "boolean" &&
+      attachment.ready &&
+      (attachment.role === "admin" || (attachment.role === "screen" && !attachment.preview))
+    ) {
+      if (!!attachment.sound !== data.on) {
+        ws.serializeAttachment({ ...attachment, sound: data.on });
+        this.broadcast(["admin"]);
+      }
       return;
     }
 
@@ -1266,9 +1283,12 @@ export class QuizEvent extends DurableObject<Env> {
     const progress = this.progress();
     const data = this.data();
     const connections: Record<Role, number> = { player: 0, screen: 0, admin: 0 };
+    const soundOn: SoundOn = { screen: 0, admin: 0 };
     for (const ws of this.openSockets()) {
-      const { role, ready, preview } = ws.deserializeAttachment() as Attachment;
-      if (ready && !preview) connections[role] += 1;
+      const { role, ready, preview, sound } = ws.deserializeAttachment() as Attachment;
+      if (!ready || preview) continue;
+      connections[role] += 1;
+      if (sound && role !== "player") soundOn[role] += 1;
     }
 
     return {
@@ -1287,6 +1307,7 @@ export class QuizEvent extends DurableObject<Env> {
       standings: config ? this.standings(config, progress) : EMPTY_STANDINGS,
       cutting: config ? this.cutCandidate(config, progress) : null,
       connections,
+      soundOn,
       accessPass: this.ctx.storage.kv.get<StoredAccessKey>("accessKey")?.pass ?? null,
     };
   }
@@ -1340,6 +1361,10 @@ export class QuizEvent extends DurableObject<Env> {
   private deliver(ws: WebSocket, attachment: Attachment, snapshot: Snapshot): void {
     const { role, participantId, viaAccessKey, outdatedClient } = attachment;
     const state = buildState(snapshot, role, participantId, viaAccessKey);
+    // 司会には、受け取る端末自身を除いた数を送る
+    if (state.role === "admin" && attachment.sound) {
+      state.soundOn = { ...state.soundOn, admin: Math.max(0, state.soundOn.admin - 1) };
+    }
     this.send(ws, { type: "state", state });
     if (outdatedClient && state.role === "player") this.reloadOutdated(ws, participantId, state);
   }

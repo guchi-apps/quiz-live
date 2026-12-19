@@ -400,6 +400,11 @@ export interface AdminState extends BaseState {
   teams: Team[];
   /** つながっている画面の数 */
   connections: Record<Role, number>;
+  /**
+   * 効果音を鳴らしている画面の数。`admin`は受け取る端末自身を除く（WebSocketで受けた場合。
+   * HTTPで取り直した状態では全数）。スクリーンの小窓は数えない
+   */
+  soundOn: SoundOn;
   answeredCount: number;
   /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
   resumable: boolean;
@@ -488,11 +493,19 @@ export const CLIENT_GENERATION = 1;
  * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
  * これとは別に、生存確認の文字列`ping`には`pong`が返る。
  */
+/** 効果音を鳴らしている画面の数 */
+export interface SoundOn {
+  screen: number;
+  admin: number;
+}
+
 export type ClientMessage =
   /** `client`は画面の世代（`CLIENT_GENERATION`）。無ければ古いファイルのままの画面とみなす */
   | { type: "hello"; participantId: string | null; client?: number }
   | { type: "auth"; key: string }
-  | ({ type: "answer" } & AnswerInput & AnswerTiming);
+  | ({ type: "answer" } & AnswerInput & AnswerTiming)
+  /** スクリーン（小窓を除く）と司会のみ。効果音のオン・オフ。切り替えたときと、つなぐたびに最初の状態を受けてから送る */
+  | { type: "sound"; on: boolean };
 
 export type ServerMessage =
   | { type: "state"; state: EventState }

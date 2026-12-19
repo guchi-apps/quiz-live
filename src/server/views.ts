@@ -20,6 +20,7 @@ import {
   type RevealView,
   type StandbyView,
   type Role,
+  type SoundOn,
   type ScreenState,
   type TiebreakResult,
   type TiebreakView,
@@ -114,6 +115,8 @@ export interface Snapshot {
   /** 今から足切りできる区切り。司会にだけ送る */
   cutting: CutCandidate | null;
   connections: Record<Role, number>;
+  /** 効果音を鳴らしている画面の数（全数） */
+  soundOn: SoundOn;
   /** アクセスキーを決めていなければ`null` */
   accessPass: string | null;
 }
@@ -634,6 +637,7 @@ export function buildState(
     canSetAccessKey: !viaAccessKey,
     teams: config?.teams ?? [],
     connections: snapshot.connections,
+    soundOn: snapshot.soundOn,
     answeredCount,
     resumable: !!progress.paused,
     revealHighlight: config?.revealHighlight ?? "auto",

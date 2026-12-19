@@ -122,6 +122,11 @@ export interface Connection {
    * 問題が届いたときに呼ぶ。つながっていなければ何もしない
    */
   measure(): void;
+  /**
+   * スクリーン（小窓を除く）と司会のみ。効果音のオン・オフをサーバーへ伝える（司会用画面の表示に使う）。
+   * つなぎ直すたびに、最初の状態を受け取ってから送り直す（認証の前に送ると捨てられるため）
+   */
+  setSound(on: boolean): void;
   close(): void;
 }
 
@@ -178,6 +183,10 @@ export function connect(options: ConnectionOptions): Connection {
   let pollTimer: Timer | undefined;
   let pingTimer: Timer | undefined;
   let retryTimer: Timer | undefined;
+  /** 効果音を鳴らしているか */
+  let soundOn = false;
+  /** 今のソケットで最初の状態を受け取った（`sound`を送ってよい） */
+  let received = false;
 
   function load(): Pending | null {
     try {
@@ -351,6 +360,7 @@ export function connect(options: ConnectionOptions): Connection {
       return;
     }
     socket = created;
+    received = false;
     // つながらないまま固まる場合の時間切れ
     reconnectTimer = setTimeout(drop, timing.silenceMs);
 
@@ -380,6 +390,9 @@ export function connect(options: ConnectionOptions): Connection {
       if (message.type === "state") {
         // 受け取れたら回線は使えるので、再接続の間隔を戻す
         attempts = 0;
+        // 新しいソケットのサーバー側は「音なし」から始まる
+        if (!received && soundOn) send({ type: "sound", on: true });
+        received = true;
         onState(message.state);
       } else if (message.type === "answerResult") {
         settle(message.result);
@@ -457,6 +470,11 @@ export function connect(options: ConnectionOptions): Connection {
     },
     measure() {
       if (open && !closed) sendPing();
+    },
+    setSound(on) {
+      if (soundOn === on) return;
+      soundOn = on;
+      if (open && received) send({ type: "sound", on });
     },
     close: stop,
   };
