@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { soundChangeResult } from "../src/client/admin/events-model";
 import { startLabel, shiftEarlier } from "../src/client/admin/sound-tuner-model";
-import { cueOf, holdsDeadline, loadSounds, momentsBetween, nextDeadline, playback, soundAction, type Scene } from "../src/client/common/sound-model";
+import { cueOf, holdsDeadline, loadSounds, momentsBetween, nextDeadline, playback, soundAction, soundFor, type Scene } from "../src/client/common/sound-model";
 import { timerView } from "../src/client/screen/logic";
 import { leadMs } from "../src/shared/config";
 import { defaultSoundZeroMs, MAX_SOUND_BYTES, SOUND_ZERO_HEADER, type ScreenState } from "../src/shared/protocol";
@@ -68,14 +68,14 @@ describe("効果音のAPI", () => {
     await create("snd-kinds");
     const list = async (path: string) => ((await (await call(path, ADMIN_KEY)).json()) as { sounds: string[] }).sounds;
     const of = (kind: string, init: RequestInit = {}) => call(`/api/sound?kind=${kind}`, ADMIN_KEY, init);
-    for (const kind of ["countdown10", "countdown15", "countdown20", "question", "counts", "answer"]) {
+    for (const kind of ["countdown10", "countdown15", "countdown20", "question", "counts", "answer", "orderAnswer"]) {
       await of(kind, { method: "DELETE" });
     }
     expect(await list("/api/sounds")).toEqual([]);
-    for (const kind of ["answer", "countdown15", "countdown10"]) {
+    for (const kind of ["orderAnswer", "answer", "countdown15", "countdown10"]) {
       expect((await of(kind, { method: "PUT", body: MP3 })).status).toBe(200);
     }
-    expect(await list("/api/events/snd-kinds/sounds")).toEqual(["countdown10", "countdown15", "answer"]);
+    expect(await list("/api/events/snd-kinds/sounds")).toEqual(["countdown10", "countdown15", "answer", "orderAnswer"]);
     expect((await of("countdown15")).headers.get(SOUND_ZERO_HEADER)).toBe("15050");
     expect((await call("/api/events/snd-kinds/sound?kind=answer", ADMIN_KEY)).status).toBe(200);
     expect((await call("/api/events/snd-kinds/sound?kind=counts", ADMIN_KEY)).status).toBe(404);
@@ -283,5 +283,14 @@ describe("効果音の読み込み", () => {
     const { loaded, skipped } = await loadSounds(["counts"], () => Promise.reject(new Error("404")));
     expect(loaded.size).toBe(0);
     expect(skipped).toEqual(["counts"]);
+  });
+});
+
+describe("順番選択の正解の音", () => {
+  it("登録が無ければ正解の音で代える。ほかの種類は代えない", () => {
+    expect(soundFor(new Map([["answer", "a"], ["orderAnswer", "o"]]), "orderAnswer")).toBe("o");
+    expect(soundFor(new Map([["answer", "a"]]), "orderAnswer")).toBe("a");
+    expect(soundFor(new Map([["orderAnswer", "o"]]), "answer")).toBeUndefined();
+    expect(soundFor(new Map([["answer", "a"]]), "counts")).toBeUndefined();
   });
 });
