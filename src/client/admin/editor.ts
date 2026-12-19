@@ -7,7 +7,6 @@ import {
   TIEBREAK_SECONDS,
   type EventConfig,
   type EventMode,
-  type RevealHighlight,
   type TeamJoin,
   type TeamScoring,
   type TiebreakType,
@@ -44,7 +43,6 @@ import {
   partOf,
   pathPart,
   pushOrder,
-  PROGRESS_PATHS,
   readDraft,
   removeChoice,
   savedText,
@@ -118,8 +116,6 @@ let part: EditorPart = "all";
 let editing: DraftQuestion | DraftTiebreak | null = null;
 /** モーダルで開いているのが、`editing`の問題ではなく、その後のセクションの区切り */
 let editingCut = false;
-/** 「進行の設定」を開いているか。既定は閉じる */
-let progressOpen = false;
 /** 説明を開いている項目 */
 const helpsOpen = new Set<string>();
 let detailsOpen = false;
@@ -221,7 +217,6 @@ function changed() {
     showErrors();
   }
   showTitles();
-  showSummary();
 }
 
 /** 項目の追加・削除・並べ替えなど、欄の作り直しが要る変更 */
@@ -1501,10 +1496,6 @@ const HELPS: Record<string, string[]> = {
     "「できる」にすると、締め切りまで何度でも押し直せて、最後に押したものが回答になります。「できない」は最初に押したものだけが有効です。",
     "チーム戦の「1チーム1回答」では、チームの誰かが押した回答がチームの回答です。「できる」ならチームの誰でも上書きでき、「できない」なら最初に押した1回だけが有効です。",
   ],
-  revealHighlight: [
-    "自動：司会用画面の「回答人数を確認」を押すと選択肢ごとの人数が出て、下の秒数の後に正解が光ります。",
-    "司会の操作：人数が出たまま待ち、司会用画面の「正解を出す」を押したときに正解が光ります。間を取りたい演出に使います。",
-  ],
   rankingSize: [
     "スクリーンと参加者のスマホのランキングに出す人数です。チーム戦のチームの順位は、この人数にかかわらず全チームを出します。",
   ],
@@ -1576,74 +1567,36 @@ function helpedSegment<T extends string>(
 
 const noTiebreakNow = () => draft.tiebreakRank.normalize("NFKC").trim() === "0";
 
-/** 同点の決め方の下に出す説明 */
-function tiebreakHints(team: boolean): HTMLElement[] {
+/** 「対象にする順位」の下に出す、同点の分け方の説明 */
+function tiebreakHint(team: boolean): string {
   if (draft.tiebreakBy === "time") {
-    return [
-      node(
-        "p",
-        "hint",
-        team
-          ? "同じ点数のチームを、正解した問題の回答時間（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）が短い順に並べます。個人の順位の同点は分けません。数値予想の問題は出しません。"
-          : "同じ点数の人を、正解した問題の回答時間の合計が短い順に並べます。数値予想の問題は出しません。",
-      ),
-    ];
+    return team
+      ? "同じ点数のチームは、正解した問題の回答時間が短いほど上の順位になります（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）。個人の順位の同点は分けません。数値予想の問題は出しません。"
+      : "同じ点数の人は、正解した問題の回答時間の合計が短いほど上の順位になります。数値予想の問題は出しません。";
   }
-  if (!team) return [];
-  return [
-    node(
-      "p",
-      "hint",
-      "チーム戦では、同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。",
-    ),
-  ];
-}
-
-/** 閉じているときにも見せる、今の値の要約 */
-function summaryChips(): string[] {
-  const seconds = (value: string, fallback: string) => (value.trim() || fallback) + "秒";
-  const rank = draft.tiebreakRank.normalize("NFKC").trim();
-  return [
-    `制限時間 ${seconds(draft.defaultSeconds, String(DEFAULT_SECONDS))}`,
-    `猶予 ${seconds(draft.graceSeconds, String(GRACE_SECONDS))}`,
-    `回答の変更 ${draft.allowChange ? "できる" : "できない"}`,
-    draft.revealHighlight === "manual"
-      ? "正解は司会の操作で強調"
-      : `正解は${seconds(draft.revealDelaySeconds, "3")}後に自動で強調`,
-    `ランキング ${draft.rankingSize.trim() || "10"}人`,
-    ...(draft.showAnswerTime ? ["回答時間を表示"] : []),
-    rank === "0"
-      ? "同点決勝 行わない"
-      : `同点決勝 ${draft.tiebreakBy === "time" ? "回答時間 " : ""}${rank || "3"}位まで`,
-  ];
-}
-
-function showSummary() {
-  element("progress-summary")?.replaceChildren(...summaryChips().map((text) => node("span", "", text)));
+  return team
+    ? "同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。"
+    : "同じ点数の人だけに数値を予想する問題を出し、正解に近い順に順位を決めます。";
 }
 
 function progressSection() {
-  const number = (key: "graceSeconds" | "rankingSize" | "revealDelaySeconds", fallback: string) =>
+  const number = (key: "graceSeconds" | "rankingSize", fallback: string) =>
     numberInput(key, draft[key], (value) => (draft[key] = value), fallback);
-  const manual = draft.revealHighlight === "manual";
-  const noTiebreak = draft.tiebreakRank.normalize("NFKC").trim() === "0";
-  const team = draft.mode === "team";
+  const noTiebreak = noTiebreakNow();
 
-  const delay = number("revealDelaySeconds", "3");
-  delay.disabled = manual;
-  const rank = numberInput("tiebreakRank", noTiebreak ? "" : draft.tiebreakRank, (value) => (draft.tiebreakRank = value), "3");
-  rank.disabled = noTiebreak;
+  // 「行わない」の間は順位を選ぶ意味が無いので、欄ごと出さない
+  const rankFields: HTMLElement[] = [];
+  if (!noTiebreak) {
+    const rank = numberInput("tiebreakRank", draft.tiebreakRank, (value) => (draft.tiebreakRank = value), "3");
+    const rankField = unitField("tiebreak.upToRank", "tiebreakRank", "対象にする順位", rank, "位まで");
+    rankField.classList.add("sub-field");
+    rankFields.push(withHint(rankField, tiebreakHint(draft.mode === "team")));
+  }
 
-  const delayField = unitField("revealDelaySeconds", "revealDelaySeconds", "強調するまでの間（人数が出た後）", delay, "秒");
-  delayField.classList.add("sub-field");
-  delayField.classList.toggle("off", manual);
-  const rankField = unitField("tiebreak.upToRank", "tiebreakRank", "対象にする順位", rank, "位まで");
-  rankField.classList.add("sub-field");
-  rankField.classList.toggle("off", noTiebreak);
-
-  const body = node(
-    "div",
-    "progress-body",
+  return section(
+    "progress",
+    "進行の設定",
+    "",
     group(
       "時間",
       helpedSegment<string>(
@@ -1658,7 +1611,7 @@ function progressSection() {
       unitField("graceSeconds", "graceSeconds", "締め切りの猶予時間", number("graceSeconds", String(GRACE_SECONDS)), "秒", "graceSeconds"),
     ),
     group(
-      "回答・正解発表",
+      "回答",
       helpedSegment<"no" | "yes">(
         "allowChange",
         "change",
@@ -1668,19 +1621,9 @@ function progressSection() {
         draft.allowChange ? "yes" : "no",
         (value) => (draft.allowChange = value === "yes"),
       ),
-      helpedSegment<RevealHighlight>(
-        "revealHighlight",
-        "highlight",
-        "正解の強調",
-        "revealHighlight",
-        [["auto", "自動"], ["manual", "司会の操作"]],
-        draft.revealHighlight ?? "auto",
-        (value) => (draft.revealHighlight = value),
-      ),
-      delayField,
     ),
     group(
-      "ランキング・同点決勝",
+      "ランキング・同点の順位",
       unitField("rankingSize", "rankingSize", "ランキングの表示人数", number("rankingSize", "10"), "人", "rankingSize"),
       switchField(
         "showAnswerTime",
@@ -1696,7 +1639,7 @@ function progressSection() {
         "tiebreak",
         "同点の順位を決める",
         "tiebreak",
-        [["numeric", "数値の予想"], ["time", "回答時間"], ["none", "行わない"]],
+        [["none", "行わない"], ["time", "回答時間"], ["numeric", "数値の予想"]],
         noTiebreak ? "none" : draft.tiebreakBy,
         (value) => {
           if (value === "none") {
@@ -1708,26 +1651,13 @@ function progressSection() {
           draft.tiebreakBy = value;
         },
       ),
-      rankField,
-      ...(noTiebreak ? [] : tiebreakHints(team)),
+      ...rankFields,
     ),
+    node("p", "foot", "正解は、司会用画面の「正解を出す」を押したときに光ります。"),
   );
-
-  const summary = node("summary", "", heading("progress", "進行の設定"), node("span", "toggle-text"), node("div", "chips"));
-  summary.querySelector(".chips")!.id = "progress-summary";
-  const details = node("details", "", summary, body);
-  details.open = progressOpen;
-  details.addEventListener("toggle", () => (progressOpen = details.open));
-  const box = node("section", "sec progress", details);
-  box.id = "progress";
-  return box;
 }
 
 function goTo(id: string) {
-  if (id === "progress" && !progressOpen) {
-    progressOpen = true;
-    render();
-  }
   element(id).scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
@@ -1743,8 +1673,8 @@ function renderOutline() {
       ? []
       : [
           item("basic", "基本"),
-          item("progress", "進行の設定"),
           ...(draft.mode === "team" ? [item("teams", "チーム", draft.teams.length)] : []),
+          item("progress", "進行の設定"),
         ]),
     ...(part === "settings"
       ? []
@@ -1791,14 +1721,13 @@ function render() {
   element("form").replaceChildren(
     ...(part === "questions"
       ? []
-      : [basicSection(), progressSection(), ...(draft.mode === "team" ? [teamSection()] : [])]),
+      : [basicSection(), ...(draft.mode === "team" ? [teamSection()] : []), progressSection()]),
     ...(part === "settings" ? [] : [questionSection(), tiebreakSection()]),
   );
   renderDialog();
   renderOutline();
   showPart();
   showTitles();
-  showSummary();
   showErrors();
 }
 
@@ -1832,7 +1761,6 @@ function jump(error: FieldError) {
     editing = draft[item[1] as "questions" | "tiebreakQuestions"][Number(item[2]) - 1] ?? null;
     editingCut = Boolean(item[3]);
   }
-  if (PROGRESS_PATHS.includes(error.path)) progressOpen = true;
   render();
   const found = target(error.path);
   found?.scrollIntoView({ block: "center" });
@@ -1940,11 +1868,6 @@ async function save() {
   }
   checking = true;
   const result = check();
-  // 閉じた「進行の設定」の中の誤りも見えるように開く
-  if (errors.some((error) => PROGRESS_PATHS.includes(error.path)) && !progressOpen) {
-    progressOpen = true;
-    render();
-  }
   showErrors();
   if (!result.ok) {
     element("errors").scrollIntoView({ block: "start" });

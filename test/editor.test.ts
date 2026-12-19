@@ -93,14 +93,9 @@ describe("入力ページの下書き", () => {
 
   it("前の版で保存した設定は、無い項目を初期値にする", () => {
     const saved = parsed(config());
-    const old = structuredClone(saved) as unknown as {
-      revealDelaySeconds?: number;
-      tiebreakQuestions: { seconds?: number }[];
-    };
-    delete old.revealDelaySeconds;
+    const old = structuredClone(saved) as unknown as { tiebreakQuestions: { seconds?: number }[] };
     for (const question of old.tiebreakQuestions) delete question.seconds;
     const draft = fromConfig(old as unknown as EventConfig);
-    expect(draft.revealDelaySeconds).toBe("3");
     expect(draft.tiebreakQuestions[0]?.seconds).toBe("");
     expect(parsed(toInput(draft))).toEqual(saved);
   });
@@ -125,30 +120,27 @@ describe("入力ページの下書き", () => {
     expect(errors.find(({ path }) => path === "questions[1].answer")?.message).toBe("正解を選んでください");
   });
 
-  it("誤りは画面の順（基本・進行の設定・チーム・問題）に並べる", () => {
+  it("誤りは画面の順（基本・チーム・進行の設定・問題）に並べる", () => {
     const errors = fieldErrors([
       "questions[1].q: 1〜500文字の文字列にしてください",
       "teams: 2〜50件の配列にしてください",
       "graceSeconds: 0〜120の整数にしてください",
       "title: 1〜100文字の文字列にしてください",
     ]);
-    expect(errors.map(({ label }) => label)).toEqual(["大会名", "締め切りの猶予時間", "チーム", "第1問の問題文"]);
+    expect(errors.map(({ label }) => label)).toEqual(["大会名", "チーム", "締め切りの猶予時間", "第1問の問題文"]);
   });
 
-  it("正解の強調は下書きと行き来でき、前の版の下書きは自動にする", () => {
-    const draft = { ...emptyDraft(), revealHighlight: "manual" as const };
-    expect(toInput(draft).revealHighlight).toBe("manual");
-    expect(JSON.stringify(toInput(emptyDraft()))).not.toContain("revealHighlight");
-    const storage = new Map<string, string>();
-    const store = {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => void storage.set(key, value),
-      removeItem: (key: string) => void storage.delete(key),
-    };
-    const old: Record<string, unknown> = { ...emptyDraft() };
-    delete old.revealHighlight;
-    store.setItem("quiz-live:draft:abc", JSON.stringify({ base: "null", draft: old }));
-    expect(readDraft(store, "abc")?.draft.revealHighlight).toBe("auto");
+  it("前の版の「正解の強調」の項目は、設定と下書きから外す", () => {
+    const old = { revealHighlight: "manual", revealDelaySeconds: 10 };
+    const draft = fromConfig({ ...parsed(config()), ...old } as EventConfig);
+    expect(JSON.stringify(toInput(draft))).not.toContain("reveal");
+    const stored = JSON.stringify({ base: "null", draft: { ...emptyDraft(), ...old } });
+    const store = { getItem: () => stored, setItem: () => {}, removeItem: () => {} };
+    expect(JSON.stringify(readDraft(store, "abc")?.draft)).not.toContain("reveal");
+  });
+
+  it("新しい大会は同点の順位を決めない", () => {
+    expect(toInput(emptyDraft()).tiebreak).toEqual({ type: "none" });
   });
 
   it("同点の決め方が無い前の版の下書きは、数値の予想にする", () => {

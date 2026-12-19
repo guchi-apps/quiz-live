@@ -171,8 +171,10 @@ describe("司会用画面の判定", () => {
     expect(await label()).toBe("締め切る");
     await run("adm-flow", { type: "close" });
     expect(await label()).toBe("回答人数を確認");
-    expect(mainAction(await adminState("adm-flow"))?.sub).toBe("スクリーンに人数が出て、続けて正解が光ります");
+    expect(mainAction(await adminState("adm-flow"))?.sub).toBe("スクリーンに人数が出ます（正解はまだ出ません）");
     await run("adm-flow", { type: "reveal" }, { type: "open" }, { type: "close" }, { type: "reveal" });
+    expect(await label()).toBe("正解を出す");
+    await run("adm-flow", { type: "highlight" });
     expect(await label()).toBe("最終ランキングを出す");
     await run("adm-flow", { type: "ranking" });
     expect(await label()).toBeNull();
@@ -205,7 +207,7 @@ describe("司会用画面の判定", () => {
   });
 
   it("ランキング・待機へ切り替えても、直前の問題の画面へ戻せる", async () => {
-    await setup("adm-resume", { revealHighlight: "manual" });
+    await setup("adm-resume");
     const current = () => adminState("adm-resume");
     expect(screenChoice(await current())).toBe("idle");
     expect(isAvailable("resume", await current())).toBe(false);
@@ -246,7 +248,7 @@ describe("司会用画面の判定", () => {
   });
 
   it("司会の操作で強調する大会は、正解発表の後に「正解を出す」を押す", async () => {
-    await setup("adm-manual", { revealHighlight: "manual" });
+    await setup("adm-manual");
     const label = async () => mainAction(await adminState("adm-manual"))?.label ?? null;
     await run("adm-manual", { type: "open" }, { type: "close" });
     expect(mainAction(await adminState("adm-manual"))).toMatchObject({
@@ -453,7 +455,7 @@ describe("問題の先出し", () => {
   });
 
   it("締め切り後・正解を出す前に選んだ問題は、2つ目のボタンで出せる", async () => {
-    await setup("adm-pick-closed", { revealHighlight: "manual" });
+    await setup("adm-pick-closed");
     const current = () => adminState("adm-pick-closed");
     await run("adm-pick-closed", { type: "open" });
     expect(skipAction(await current(), 2)).toBeNull();
@@ -502,7 +504,7 @@ describe("問題の先出し", () => {
   });
 
   it("次の画面は、締め切り・人数・正解の順に進む", async () => {
-    await setup("adm-next-screen", { revealHighlight: "manual" });
+    await setup("adm-next-screen");
     const next = async () => nextScreen(await adminState("adm-next-screen"), null);
     await run("adm-next-screen", { type: "open" });
     expect(await next()).toMatchObject({ screen: { phase: "closed", reveal: null } });

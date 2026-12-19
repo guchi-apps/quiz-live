@@ -81,43 +81,27 @@ describe("スクリーン画面の計算", () => {
   });
 });
 
-describe("正解を強調するまでの時間", () => {
+describe("司会の操作で正解を強調する", () => {
   const highlight = async (eventId: string) =>
     ((await state<ScreenState>(eventId, "screen")).reveal as RevealView).highlightInMs;
 
-  it("人数を読む時間と設定の間を足した残りを送る", async () => {
-    await setup("highlight", { revealDelaySeconds: 10 });
-    await run("highlight", { type: "open" }, { type: "close" }, { type: "reveal" });
-    const remaining = await highlight("highlight");
-    expect(remaining).toBeGreaterThan(10_000);
-    expect(remaining).toBeLessThanOrEqual(11_500);
-  });
-
-  it("項目が無い保存済みの設定では3秒にする", async () => {
+  it("前の版で「自動」にした保存済みの設定でも、押されるまで強調しない", async () => {
     await setup("highlight-old");
     await runInDurableObject(stubOf("highlight-old"), (_, ctx) => {
-      const saved: Partial<EventConfig> = ctx.storage.kv.get<EventConfig>("config")!;
-      delete saved.revealDelaySeconds;
-      ctx.storage.kv.put("config", saved);
+      const saved = ctx.storage.kv.get<EventConfig>("config")!;
+      ctx.storage.kv.put("config", { ...saved, revealDelaySeconds: 3 });
     });
     await run("highlight-old", { type: "open" }, { type: "close" }, { type: "reveal" });
-    const remaining = await highlight("highlight-old");
-    expect(remaining).toBeGreaterThan(3000);
-    expect(remaining).toBeLessThanOrEqual(4500);
+    expect(await highlight("highlight-old")).toBeNull();
   });
-});
-
-describe("司会の操作で正解を強調する大会", () => {
-  const highlight = async (eventId: string) =>
-    ((await state<ScreenState>(eventId, "screen")).reveal as RevealView).highlightInMs;
 
   it("押されるまでは強調を待ち（null）、押すと人数を読む時間が過ぎた時点で強調する", async () => {
-    await setup("manual", { revealHighlight: "manual", revealDelaySeconds: 10 });
+    await setup("manual");
     await run("manual", { type: "open" }, { type: "close" }, { type: "reveal" });
     expect(await highlight("manual")).toBeNull();
 
     await run("manual", { type: "highlight" });
-    // 設定の間（10秒）は使わない。人数を読む時間の残りだけ
+    // 人数を読む時間の残りだけ待つ
     const remaining = await highlight("manual");
     expect(remaining).not.toBeNull();
     expect(remaining!).toBeLessThanOrEqual(1500);
@@ -128,7 +112,7 @@ describe("司会の操作で正解を強調する大会", () => {
   });
 
   it("押されるまで、参加者へは正解と順位を送らない", async () => {
-    const id = await setup("manual-hidden", { revealHighlight: "manual" });
+    const id = await setup("manual-hidden");
     const player = () => state<PlayerState>("manual-hidden", "player", id);
     await run("manual-hidden", { type: "open" }, { type: "close" }, { type: "reveal" });
     const held = await player();
@@ -143,7 +127,7 @@ describe("司会の操作で正解を強調する大会", () => {
   });
 
   it("同点決勝も、押されるまで参加者へは結果と順位を送らない", async () => {
-    const id = await setup("manual-tiebreak", { revealHighlight: "manual" });
+    const id = await setup("manual-tiebreak");
     await stubOf("manual-tiebreak").addParticipant({ nickname: "はなこ", teamCode: null, recoveryHash: "hash2" });
     const player = () => state<PlayerState>("manual-tiebreak", "player", id);
     await run("manual-tiebreak", { type: "open" }, { type: "close" }, { type: "reveal" });
@@ -161,15 +145,13 @@ describe("司会の操作で正解を強調する大会", () => {
     expect(shown.me?.standing).not.toBeNull();
   });
 
-  it("正解発表の間しか使えず、自動の大会では何もしない", async () => {
-    await setup("manual-phase", { revealHighlight: "manual" });
+  it("正解発表の間しか使えず、押し直しても時刻を後ろへずらさない", async () => {
+    await setup("manual-phase");
     expect((await command("manual-phase", { type: "highlight" })).status).toBe(409);
-    await setup("auto-highlight");
-    await run("auto-highlight", { type: "open" }, { type: "close" }, { type: "reveal" });
-    const before = await highlight("auto-highlight");
-    await run("auto-highlight", { type: "highlight" });
-    expect(await highlight("auto-highlight")).toBeLessThanOrEqual(before!);
-    expect(await highlight("auto-highlight")).toBeGreaterThan(3000);
+    await run("manual-phase", { type: "open" }, { type: "close" }, { type: "reveal" }, { type: "highlight" });
+    const before = await highlight("manual-phase");
+    await run("manual-phase", { type: "highlight" });
+    expect(await highlight("manual-phase")).toBeLessThanOrEqual(before!);
   });
 });
 

@@ -50,7 +50,7 @@ async function tied(eventId: string, overrides: Record<string, unknown> = {}) {
   for (const [index, id] of ids.entries()) {
     await answer(eventId, id, `answer-${index}`, round, index < 3 ? 3 : 1);
   }
-  await run(eventId, { type: "close" }, { type: "reveal" });
+  await run(eventId, { type: "close" }, { type: "reveal" }, { type: "highlight" });
   return ids as [string, string, string, string];
 }
 
@@ -108,7 +108,7 @@ describe("同点決勝の進行", () => {
     // 同点決勝は選択肢ごとの人数が無いので「正解発表」のまま
     expect(mainAction(await admin("tb-flow"))?.label).toBe("正解発表");
 
-    await run("tb-flow", { type: "reveal" });
+    await run("tb-flow", { type: "reveal" }, { type: "highlight" });
     const result = (await state<ScreenState>("tb-flow", "screen")).tiebreak!.result!;
     expect(result.answer).toBe(333);
     expect(result.groups[0]!.entries.map((e) => [e.nickname, e.rank, e.value])).toEqual([
@@ -135,7 +135,7 @@ describe("同点決勝の進行", () => {
     await guess("tb-same", a, 332, round, "a");
     await guess("tb-same", b, 334, round, "b");
     await guess("tb-same", c, 1, round, "c");
-    await run("tb-same", { type: "close" }, { type: "reveal" });
+    await run("tb-same", { type: "close" }, { type: "reveal" }, { type: "highlight" });
     expect((await admin("tb-same")).ties).toEqual([{ rank: 1, members: names("はなこ", "たろう") }]);
 
     await run("tb-same", { type: "openTiebreak" });
@@ -144,7 +144,7 @@ describe("同点決勝の進行", () => {
     round = current.tiebreak!.round;
     expect((await guess("tb-same", c, 10, round, "c2")).body.status).toBe("ineligible");
     await guess("tb-same", b, 10, round, "b2");
-    await run("tb-same", { type: "close" }, { type: "reveal" });
+    await run("tb-same", { type: "close" }, { type: "reveal" }, { type: "highlight" });
     expect((await rankOf("tb-same")).slice(0, 3)).toEqual([
       ["たろう", 1],
       ["はなこ", 2],
@@ -159,12 +159,12 @@ describe("同点決勝の進行", () => {
       await run("tb-discard", { type: "openTiebreak", number: 1 });
       const { round } = (await state("tb-discard", "screen")).tiebreak!;
       await guess("tb-discard", a, 333, round, `a${round}`);
-      await run("tb-discard", { type: "close" }, { type: "reveal" });
+      await run("tb-discard", { type: "close" }, { type: "reveal" }, { type: "highlight" });
       expect((await admin("tb-discard")).tiebreakQuestions[0]?.revealed).toBe(true);
     };
 
     await decide();
-    await run("tb-discard", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" });
+    await run("tb-discard", { type: "open", number: 2 }, { type: "close" }, { type: "reveal" }, { type: "highlight" });
     expect((await admin("tb-discard")).tiebreakQuestions[0]?.revealed).toBe(false);
     expect((await admin("tb-discard")).ties[0]?.members).toHaveLength(3);
 
@@ -180,7 +180,7 @@ describe("同点決勝の進行", () => {
       await run("tb-redo", { type: "openTiebreak", number });
       const { round } = (await state("tb-redo", "screen")).tiebreak!;
       for (const [id, value] of values) await guess("tb-redo", id, value, round, `${id}-${round}`);
-      await run("tb-redo", { type: "close" }, { type: "reveal" });
+      await run("tb-redo", { type: "close" }, { type: "reveal" }, { type: "highlight" });
     };
     const reflected = async () =>
       (await admin("tb-redo")).tiebreakQuestions.map((question) => question.revealed);
@@ -220,7 +220,7 @@ describe("同点決勝の進行", () => {
     expect((await command("tb-closed", { type: "openTiebreak" })).status).toBe(409);
     expect((await admin("tb-closed")).question?.number).toBe(2);
 
-    await run("tb-closed", { type: "reveal" });
+    await run("tb-closed", { type: "reveal" }, { type: "highlight" });
     expect(isAvailable("openTiebreak", await admin("tb-closed"))).toBe(true);
     await run("tb-closed", { type: "openTiebreak" });
   });

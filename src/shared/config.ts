@@ -12,8 +12,6 @@ import { GUESS_LIMIT } from "./protocol.js";
 export type EventMode = "individual" | "team";
 /** チームの戦い方。`shared`は1チーム1回答（チームの誰が答えてもよく、チームの回答は1つ） */
 export type TeamScoring = "average" | "sum" | "shared";
-/** 正解の強調。`manual`は司会の操作（`highlight`）を待つ */
-export type RevealHighlight = "auto" | "manual";
 /** チーム戦の参加方法。`url`はチームごとのQRコード、`select`は共通のQRコードで開いて登録時にチームを選ぶ */
 export type TeamJoin = "url" | "select";
 /**
@@ -100,13 +98,6 @@ export interface EventConfig {
    */
   showAnswerTime: boolean;
   rankingSize: number;
-  /** 正解発表で、人数が出てから正解を強調するまでの間 */
-  revealDelaySeconds: number;
-  /**
-   * `manual`のときだけ持つ（省略は`auto`）。前の版へ戻しても、自動の大会の設定は
-   * 前の版の入力ページから保存し直せるように（知らない項目は断られる）
-   */
-  revealHighlight?: "manual";
   tiebreak: Tiebreak;
   questions: Question[];
   tiebreakQuestions: TiebreakQuestion[];
@@ -251,6 +242,7 @@ export function parseConfig(input: unknown): ConfigResult {
     "allowChange",
     "showAnswerTime",
     "rankingSize",
+    // 正解の強調は常に司会の操作（#295）。前の版の設定ファイルが読み込めるように受け付けて捨てる
     "revealDelaySeconds",
     "revealHighlight",
     "tiebreak",
@@ -291,10 +283,9 @@ export function parseConfig(input: unknown): ConfigResult {
   }
   const teamJoin = oneOf<TeamJoin>(input.teamJoin, "teamJoin", ["url", "select"]);
 
-  let tiebreak: Tiebreak = { type: "numeric", upToRank: 3 };
-  if (input.tiebreak === "none") {
-    tiebreak = { type: "none" };
-  } else if (input.tiebreak !== undefined) {
+  // 省略したら同点の順位は決めない
+  let tiebreak: Tiebreak = { type: "none" };
+  if (input.tiebreak !== undefined && input.tiebreak !== "none") {
     if (!isObject(input.tiebreak)) {
       errors.push("tiebreak: オブジェクトにしてください");
     } else {
@@ -397,10 +388,6 @@ export function parseConfig(input: unknown): ConfigResult {
     allowChange: input.allowChange === true,
     showAnswerTime: input.showAnswerTime === true,
     rankingSize: integer(input.rankingSize, "rankingSize", 1, 100, 10),
-    revealDelaySeconds: integer(input.revealDelaySeconds, "revealDelaySeconds", 0, 30, 3),
-    ...(oneOf<RevealHighlight>(input.revealHighlight, "revealHighlight", ["auto", "manual"]) === "manual"
-      ? { revealHighlight: "manual" as const }
-      : {}),
     tiebreak,
     questions,
     tiebreakQuestions,

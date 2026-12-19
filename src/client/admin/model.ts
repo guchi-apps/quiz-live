@@ -275,7 +275,7 @@ export function nextScreen(
         : action.command.type === "reveal"
           ? 0
           : nextOrderShown(state.reveal?.shown ?? 0, question.choices.length);
-      const held = order ? shown! < question.choices.length : action.command.type === "reveal" && state.revealHighlight === "manual";
+      const held = order ? shown! < question.choices.length : action.command.type === "reveal";
       return {
         screen: {
           ...base,
@@ -390,27 +390,16 @@ export const cutRuleText = (cut: Pick<CutView, "minScore">) => `${cut.minScore}�
  */
 function revealAction(state: AdminState): MainAction {
   const command: AdminCommand = { type: "reveal" };
-  const manual = state.revealHighlight === "manual";
   if (state.tiebreak) {
-    return {
-      command,
-      label: "正解発表",
-      sub: manual ? "結果の画面に進みます（正解はまだ出ません）" : "スクリーンと参加者に正解が出ます",
-    };
-  }
-  if (state.question?.pick?.kind === "order") {
-    return {
-      command,
-      label: "回答人数を確認",
-      sub: "スクリーンに並びごとの人数が出ます（正解は次から1つずつ出します）",
-    };
+    return { command, label: "正解発表", sub: "結果の画面に進みます（正解はまだ出ません）" };
   }
   return {
     command,
     label: "回答人数を確認",
-    sub: manual
-      ? "スクリーンに人数が出ます（正解はまだ出ません）"
-      : "スクリーンに人数が出て、続けて正解が光ります",
+    sub:
+      state.question?.pick?.kind === "order"
+        ? "スクリーンに並びごとの人数が出ます（正解は次から1つずつ出します）"
+        : "スクリーンに人数が出ます（正解はまだ出ません）",
   };
 }
 
@@ -425,7 +414,7 @@ function lastAction(state: AdminState): MainAction {
   };
 }
 
-/** 正解発表中で、司会の操作で正解を強調するのを待っている（設定の`revealHighlight`が`manual`） */
+/** 正解発表中で、司会の操作で正解を強調するのを待っている */
 export function awaitingHighlight(state: AdminState): boolean {
   if (state.phase !== "reveal") return false;
   const ms = state.tiebreak ? state.tiebreak.result?.highlightInMs : state.reveal?.highlightInMs;
