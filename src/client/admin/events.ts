@@ -106,6 +106,7 @@ const SOUND_TABS: Record<SoundKind, string> = {
   question: "出題",
   counts: "回答人数",
   answer: "正解",
+  orderAnswer: "順番の正解",
 };
 
 /** 登録・試聴する種類 */

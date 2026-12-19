@@ -10,7 +10,7 @@ import type {
   TiebreakView,
 } from "../../shared/protocol.js";
 import type { Team } from "../../shared/config.js";
-import { choiceSymbols } from "../common/choices.js";
+import { choiceSymbols, pickGuide } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
 import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
@@ -186,11 +186,13 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
   // 複数選択・順番選択は、押せる間は選んでいる途中の番号、押せなくなったら記録された回答を出す
   const picks = rule ? (view.canAnswer ? model.draft : picksOf(view.choice)) : [];
   answers.classList.toggle("picking", !!rule);
+  // 数が決まった複数選択で選び終えたら、残りは押しても選べないので薄くする
+  const full = rule?.kind === "multi" && rule.count !== null && picks.length >= rule.count;
   answers.querySelectorAll("button").forEach((button, index) => {
     const at = picks.indexOf(index + 1);
     const selected = rule ? at >= 0 : view.choice === index + 1;
     button.classList.toggle("selected", selected);
-    button.classList.toggle("dim", !selected && !view.canAnswer);
+    button.classList.toggle("dim", !selected && (!view.canAnswer || full));
     button.setAttribute("aria-pressed", String(selected));
     button.disabled = !view.canAnswer;
     if (rule) {
@@ -228,12 +230,10 @@ function renderPicking(
   const bar = element("pick-bar");
   bar.classList.toggle("order", rule.kind === "order");
   element("pick-tag").textContent = rule.kind === "order" ? "順番" : "複数選択";
-  element("pick-guide").textContent =
-    rule.kind === "order"
-      ? "1番目から順に押してください"
-      : rule.count === null
-        ? "正解をすべて選んでください"
-        : `${rule.count}つ選んでください`;
+  // 締め切った後・送り直せない回答の後・観戦中は、押す案内を出さない
+  const guide = element("pick-guide");
+  guide.hidden = !view.canAnswer;
+  guide.textContent = pickGuide(rule);
   element("pick-count").textContent =
     rule.kind === "order"
       ? `${picks.length} / ${count}`
@@ -280,11 +280,11 @@ function renderPicking(
   hint.hidden = !view.canAnswer;
   hint.textContent =
     rule.kind === "order"
-      ? "最後に押したものをもう一度押すと1つ戻せます"
+      ? "もう一度押すと外せます（後の順番は繰り上がります）"
       : rule.count === null
         ? "もう一度押すと選択を外せます。いくつ選んでも送信できます"
         : remaining === 0
-          ? "もう一度押すと選択を外せます"
+          ? "選び直すときは、選んだものを押して外してください"
           : `もう一度押すと選択を外せます。${rule.count}つ選ぶと送信できます`;
 }
 
@@ -653,6 +653,9 @@ function renderStandby(state: PlayerState) {
   points.textContent = `${standby.points}点問題`;
   element("standby-text").textContent = standby.text;
   element("standby-seconds").textContent = `${standby.seconds}秒`;
+  const guide = element("standby-guide");
+  guide.hidden = !standby.pick || state.me?.eliminated === true;
+  guide.textContent = standby.pick ? pickGuide(standby.pick) : "";
   element("standby-note").textContent = state.me?.eliminated
     ? "観戦中（回答はできません）"
     : "司会の合図で選択肢が出ます";

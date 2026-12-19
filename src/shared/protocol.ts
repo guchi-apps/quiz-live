@@ -114,9 +114,10 @@ export interface RevealView {
 export const MAX_SOUND_BYTES = 1536 * 1024;
 /**
  * 効果音の種類。`countdown*`は制限時間がその秒数の出題中、`question`は問題を出したとき、
- * `counts`は回答人数が出たとき、`answer`は正解を強調したときに鳴る
+ * `counts`は回答人数が出たとき、`answer`は正解を強調したときに鳴る。
+ * `orderAnswer`は順番選択の正解を出したときに`answer`の代わりに鳴る
  */
-export const SOUND_KINDS = ["countdown10", "countdown15", "countdown20", "question", "counts", "answer"] as const;
+export const SOUND_KINDS = ["countdown10", "countdown15", "countdown20", "question", "counts", "answer", "orderAnswer"] as const;
 export type SoundKind = (typeof SOUND_KINDS)[number];
 
 export const isSoundKind = (value: unknown): value is SoundKind =>

@@ -20,6 +20,7 @@ import {
   sceneKey,
   sceneOf,
   soundAction,
+  soundFor,
   SOUND_NAMES,
   type Moment,
   type Scene,
@@ -100,7 +101,7 @@ export function createEventSound() {
   }
 
   function play({ kind, delayMs }: Moment) {
-    const sound = loaded?.get(kind);
+    const sound = loaded && soundFor(loaded, kind);
     if (!context || !sound) return;
     // 同点決勝でカウントダウンが鳴るときは、重ねない
     if (kind === "question" && target && loaded?.has(`countdown${target.seconds}` as SoundKind)) return;

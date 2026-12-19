@@ -10,6 +10,7 @@ export const SOUND_NAMES: Record<SoundKind, string> = {
   question: "問題を出す時の音",
   counts: "回答人数を出す時の音",
   answer: "正解を出す時の音",
+  orderAnswer: "順番選択の正解を出す時の音",
 };
 
 /** 種類ごとに読み込む。読めない音があっても、ほかの音は使う（読めなかった種類は`skipped`） */
@@ -75,7 +76,7 @@ export function sceneOf(
 export const sceneKey = (scene: Scene) => `${scene.phase}:${scene.round}:${scene.standby}`;
 
 export interface Moment {
-  kind: "question" | "counts" | "answer";
+  kind: "question" | "counts" | "answer" | "orderAnswer";
   delayMs: number;
 }
 
@@ -97,21 +98,27 @@ export function momentsBetween(previous: Scene | null, next: Scene): Moment[] {
   const revealed = sameRound && previous.phase === "closed";
   if (revealed && !next.tiebreak) moments.push({ kind: "counts", delayMs: 0 });
   const { highlightInMs } = next;
+  const answer = (next.orderShown ?? null) === null ? "answer" : "orderAnswer";
   // 順番選択は、司会が位置を1つ出すたびに鳴らす（全部を出したときは下の強調で鳴らす）
   const stepped =
     sameRound &&
     previous.phase === "reveal" &&
     (next.orderShown ?? 0) > (previous.orderShown ?? 0);
   if (highlightInMs === null) {
-    if (stepped) moments.push({ kind: "answer", delayMs: 0 });
+    if (stepped) moments.push({ kind: answer, delayMs: 0 });
     return moments;
   }
   const pressed = sameRound && previous.phase === "reveal" && previous.highlightInMs === null;
   // 開き直しても、強調がまだ先なら鳴らす
   if (revealed || pressed || (!previous && highlightInMs > 0)) {
-    moments.push({ kind: "answer", delayMs: highlightInMs });
+    moments.push({ kind: answer, delayMs: highlightInMs });
   }
   return moments;
+}
+
+/** 鳴らす音を選ぶ。順番選択の正解の音が無ければ、正解の音で代える */
+export function soundFor<T>(loaded: ReadonlyMap<SoundKind, T>, kind: SoundKind): T | undefined {
+  return loaded.get(kind) ?? (kind === "orderAnswer" ? loaded.get("answer") : undefined);
 }
 
 /**

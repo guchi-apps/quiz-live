@@ -256,6 +256,8 @@ const samples: [string, string, ScreenState][] = [
   ["pictures-reveal", "正解発表（画像）", { ...base, phase: "reveal", question: { ...pictures, remainingMs: 0 }, reveal: { ...reveal, answer: 2 }, answeredCount: 182 }],
   ["marks-reveal", "正解発表（〇×）", { ...base, phase: "reveal", question: { ...marks, remainingMs: 0 }, reveal: { ...reveal, note: null, counts: [150, 32] }, answeredCount: 182 }],
   ["long-reveal", "正解発表（長い文章）", { ...base, phase: "reveal", question: { ...long, remainingMs: 0 }, reveal: { ...reveal, note: "富士山の標高は3776mです。".repeat(6) }, answeredCount: 182 }],
+  ["order-standby", "問題の先出し（順番選択）", { ...base, standby: { ...order } }],
+  ["multi-standby", "問題の先出し（複数選択）", { ...base, standby: { ...multi } }],
   ["multi", "出題中（複数選択）", open(multi, 128)],
   ["multi-reveal", "正解発表（複数選択）", revealOf(multi, multiReveal)],
   ["order", "出題中（順番選択）", open(order, 96)],
