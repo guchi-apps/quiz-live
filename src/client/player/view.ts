@@ -186,11 +186,13 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
   // 複数選択・順番選択は、押せる間は選んでいる途中の番号、押せなくなったら記録された回答を出す
   const picks = rule ? (view.canAnswer ? model.draft : picksOf(view.choice)) : [];
   answers.classList.toggle("picking", !!rule);
+  // 数が決まった複数選択で選び終えたら、残りは押しても選べないので薄くする
+  const full = rule?.kind === "multi" && rule.count !== null && picks.length >= rule.count;
   answers.querySelectorAll("button").forEach((button, index) => {
     const at = picks.indexOf(index + 1);
     const selected = rule ? at >= 0 : view.choice === index + 1;
     button.classList.toggle("selected", selected);
-    button.classList.toggle("dim", !selected && !view.canAnswer);
+    button.classList.toggle("dim", !selected && (!view.canAnswer || full));
     button.setAttribute("aria-pressed", String(selected));
     button.disabled = !view.canAnswer;
     if (rule) {
@@ -278,11 +280,11 @@ function renderPicking(
   hint.hidden = !view.canAnswer;
   hint.textContent =
     rule.kind === "order"
-      ? "最後に押したものをもう一度押すと1つ戻せます"
+      ? "もう一度押すと外せます（後の順番は繰り上がります）"
       : rule.count === null
         ? "もう一度押すと選択を外せます。いくつ選んでも送信できます"
         : remaining === 0
-          ? "もう一度押すと選択を外せます"
+          ? "選び直すときは、選んだものを押して外してください"
           : `もう一度押すと選択を外せます。${rule.count}つ選ぶと送信できます`;
 }
 

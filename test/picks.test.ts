@@ -134,11 +134,11 @@ describe("参加者の選び方", () => {
     expect(pickView(free, [4], 4)).toEqual({ complete: true, remaining: null, code: 4 });
   });
 
-  it("順番選択は押した順に並べ、最後の1つだけ押し直して戻せる", () => {
+  it("順番選択は押した順に並べ、どれを押し直しても外せて後ろが繰り上がる", () => {
     const rule = { kind: "order" as const };
     let picks = togglePick(rule, [], 2);
     picks = togglePick(rule, picks, 4);
-    expect(togglePick(rule, picks, 2)).toEqual([2, 4]);
+    expect(togglePick(rule, picks, 2)).toEqual([4]);
     expect(togglePick(rule, picks, 4)).toEqual([2]);
     picks = togglePick(rule, togglePick(rule, picks, 3), 1);
     expect(pickView(rule, picks, 4)).toEqual({ complete: true, remaining: 0, code: 2431 });
