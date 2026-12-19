@@ -195,11 +195,22 @@
       #verdict.correct { color: var(--ok); }
       #verdict.wrong { color: var(--ng); }
       #verdict.unanswered { color: var(--sub); }
+      #verdict .icon { display: block; width: 88px; height: 88px; margin: 0 auto 4px; }
+      #verdict svg { display: block; width: 100%; height: 100%; }
       #answer-time { display: inline-block; margin: 2px 0 6px; padding: 2px 14px; border-radius: 99px; background: var(--t-raised); font-weight: 800; font-variant-numeric: tabular-nums; }
       #answer-time[hidden] { display: none; }
       ul { margin: 0; padding: 0; list-style: none; text-align: left; }
-      #counts li { margin-top: 10px; padding: 10px 12px; border: 3px solid transparent; border-radius: 12px; background: var(--panel); }
-      #counts li.right { border-color: var(--ok); }
+      /* 枠は自分の回答（当たりは緑、外れは赤）、左上の丸は正解（#293） */
+      #counts li { position: relative; margin-top: 12px; padding: 10px 12px; border: 4px solid transparent; border-radius: 14px; background: var(--panel); }
+      #counts li.mine { border-color: var(--ng); }
+      #counts li.mine.right { border-color: var(--ok); }
+      .stamp { display: inline-block; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle, var(--ok) 0 26%, #fff 28% 49%, var(--ok) 52%); }
+      #counts .stamp { position: absolute; top: -13px; left: -11px; box-shadow: 0 1px 3px rgb(0 0 0 / 35%); }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      #legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--sub); font-size: 0.8125rem; }
+      #legend > span { display: flex; align-items: center; gap: 5px; }
+      #legend i { width: 18px; height: 13px; border: 3px solid var(--t-text); border-radius: 4px; }
+      #legend .stamp { width: 16px; height: 16px; }
       #counts .head { display: flex; align-items: center; gap: 10px; font-weight: bold; }
       #counts em { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font-style: normal; }
       #counts .label { flex: 1; min-width: 0; }
@@ -386,6 +397,7 @@
         <p id="answer-time" hidden></p>
         <p id="correct" class="sub"></p>
         <p id="my-picks" class="sub" hidden></p>
+        <p id="legend"><span id="legend-mine"><i></i><span id="legend-mine-label"></span></span><span><span class="stamp"></span>正解</span></p>
         <ul id="counts"></ul>
         <p id="exact" hidden></p>
         <p id="note" hidden></p>

@@ -256,6 +256,7 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["order", "出題中（順番選択）", { state: { ...asking, question: order }, draft: [2, 4] }],
   ["order-sent", "出題中（順番選択・送信済み）", { state: { ...asking, question: order, me: me(2413) } }],
   ["multi-reveal", "正解発表（複数選択・正解）", { state: pickRevealed(multi, 13, 13) }],
+  ["multi-reveal-partial", "正解発表（複数選択・一部だけ当たり）", { state: pickRevealed(multi, 13, 12) }],
   ["order-step", "正解発表（順番選択・1つずつ発表中）", { state: pickRevealed(order, 2431, 2413, 1) }],
   ["order-reveal", "正解発表（順番選択・不正解）", { state: pickRevealed(order, 2431, 2413) }],
   ["pictures-reveal", "正解発表（画像）", { state: { ...revealed(1), question: pictures } }],
@@ -277,6 +278,22 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["correct", "正解発表：正解", { state: revealed(1) }],
   ["wrong", "正解発表：不正解", { state: revealed(2) }],
   ["unanswered", "正解発表：未回答", { state: revealed(null) }],
+  [
+    "marks-reveal",
+    "正解発表：〇×（不正解）",
+    {
+      state: {
+        ...revealed(2),
+        question: { ...question, text: "1日は86,400秒である。〇か×か", choices: ["〇", "×"], points: 1 },
+        reveal: { answer: 1, counts: [150, 32], note: null, highlightInMs: 0 },
+      },
+    },
+  ],
+  [
+    "shared-reveal",
+    "正解発表（1チーム1回答）",
+    { state: { ...revealed(2), sharedAnswer: true, reveal: { answer: 1, counts: [5, 2, 1, 0], note: null, highlightInMs: 0 } } },
+  ],
   [
     "correct-time",
     "正解発表：正解（回答時間を表示）",
