@@ -6,7 +6,7 @@
  */
 import { nextDeadline } from "../common/sound-model.js";
 import type { PickRule, ScreenState } from "../../shared/protocol.js";
-import { choiceSymbols } from "../common/choices.js";
+import { choiceSymbols, pickGuide } from "../common/choices.js";
 import { decodePicks } from "../../shared/picks.js";
 import { introText } from "../common/intro.js";
 import { imageUrl as eventImageUrl, picture, preloadPictures } from "../common/picture.js";
@@ -659,7 +659,13 @@ export function createScreen(
             typeChip(view.pick),
           ),
           panel.wide,
-          h("div", "standby", h("p", "", "回答時間"), h("b", "", `${view.seconds}秒`)),
+          h(
+            "div",
+            "standby",
+            h("p", "", "回答時間"),
+            h("b", "", `${view.seconds}秒`),
+            view.pick ? h("p", "guide", pickGuide(view.pick)) : null,
+          ),
         ),
         panel.side,
       ),

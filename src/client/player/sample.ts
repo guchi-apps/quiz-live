@@ -237,6 +237,16 @@ const SAMPLES: [string, string, Partial<Model>][] = [
     },
   ],
   ["pictures", "出題中（画像）", { state: { ...asking, question: pictures } }],
+  [
+    "standby-order",
+    "問題の先出し（順番選択）",
+    { state: { ...asking, phase: "idle", question: null, standby: { ...order } } },
+  ],
+  [
+    "standby-multi",
+    "問題の先出し（複数選択）",
+    { state: { ...asking, phase: "idle", question: null, standby: { ...multi } } },
+  ],
   ["multi", "出題中（複数選択・2つ選ぶ）", { state: { ...asking, question: multi }, draft: [1] }],
   [
     "multi-hidden",
