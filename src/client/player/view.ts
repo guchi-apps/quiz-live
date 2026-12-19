@@ -13,7 +13,7 @@ import type { Team } from "../../shared/config.js";
 import { choiceSymbols, pickGuide } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
-import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
+import { formatSeconds, formatTotalSeconds, TIMER_LOW_SECONDS } from "../common/seconds.js";
 import { textColorOn } from "../common/color.js";
 import { decodePicks, formatCode } from "../../shared/picks.js";
 import {
@@ -105,7 +105,9 @@ export function renderTimer(asking: QuestionView | TiebreakView, remainingMs: nu
   // 通常の問題と同点決勝で、置き場所だけが違う
   const prefix = "groups" in asking ? "tb-" : "";
   element(`${prefix}bar`).style.transform = `scaleX(${ratio})`;
-  element(`${prefix}seconds`).textContent = `残り ${Math.min(asking.seconds, Math.ceil(remainingMs / 1000))} 秒`;
+  const seconds = Math.min(asking.seconds, Math.ceil(remainingMs / 1000));
+  element(`${prefix}seconds`).querySelector("b")!.textContent = String(seconds);
+  element(`${prefix}timer`).classList.toggle("low", seconds <= TIMER_LOW_SECONDS);
 }
 
 const STATUS_TEXT = {
@@ -141,7 +143,6 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
 
   const watching = state.me?.eliminated === true;
   element("watching").hidden = !watching;
-  element("number").textContent = `第${question.number}問／全${question.total}問`;
   const points = element("points");
   points.hidden = question.points === 1;
   points.textContent = `${question.points}点問題`;
