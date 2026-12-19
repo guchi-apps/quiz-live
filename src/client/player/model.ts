@@ -221,16 +221,11 @@ export function orderRevealing(state: PlayerState): boolean {
 /**
  * 複数選択・順番選択で、選択肢を押したときの選び方。
  * - 複数選択: 押すと選び、もう一度押すと外す。選ぶ数が決まっていれば、それより多くは選べない
- * - 順番選択: 押した順に並べる。最後に押したものをもう一度押すと1つ戻す
+ * - 順番選択: 押した順に並べる。選んだものをもう一度押すと外し、後ろの順番が繰り上がる
  */
 export function togglePick(rule: PickRule, picks: readonly number[], choice: number): number[] {
-  const at = picks.indexOf(choice);
-  if (rule.kind === "order") {
-    if (at < 0) return [...picks, choice];
-    return at === picks.length - 1 ? picks.slice(0, -1) : [...picks];
-  }
-  if (at >= 0) return picks.filter((pick) => pick !== choice);
-  if (rule.count !== null && picks.length >= rule.count) return [...picks];
+  if (picks.includes(choice)) return picks.filter((pick) => pick !== choice);
+  if (rule.kind === "multi" && rule.count !== null && picks.length >= rule.count) return [...picks];
   return [...picks, choice];
 }
 
