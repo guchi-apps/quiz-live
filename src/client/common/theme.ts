@@ -4,8 +4,16 @@
  */
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "../../shared/protocol.js";
 import type { KeyValueStore } from "./connection.js";
-import { MODE_ICONS, MODE_KEY, MODE_LABELS, nextMode, readMode, schemeFor, THEME_KEY } from "./theme-model.js";
-
+import {
+  MODE_ICONS,
+  MODE_KEY,
+  MODE_LABELS,
+  nextMode,
+  readMode,
+  schemeFor,
+  THEME_KEY,
+  type ColorMode,
+} from "./theme-model.js";
 
 /** ブラウザの枠（アドレスバーなど）の色を、今の画面の帯の色に合わせる */
 function syncThemeColor() {
@@ -35,7 +43,7 @@ export function applyTheme(theme: ThemeId | undefined, store: KeyValueStore | nu
 }
 
 /**
- * ライト／ダークの切り替えボタンを付ける（参加者・司会）。`withLabel`なら記号の横に今の値を出す。
+ * ライト／ダークを押すたびに切り替えるボタンを付ける（司会）。`withLabel`なら記号の横に今の値を出す。
  * 押した直後は、記号だけでは分かりにくいので、今の値を画面の上に少しの間出す。
  */
 export function setupColorMode(
@@ -74,6 +82,29 @@ export function setupColorMode(
       if (hint) hint.hidden = true;
     }, 1800);
   });
+  media.addEventListener("change", apply);
+  apply();
+}
+
+/** ライト／ダークを3つのボタン（`data-mode`）から選ぶ（参加者の設定。#287） */
+export function setupColorModeChoices(group: HTMLElement, store: KeyValueStore | null) {
+  const media = matchMedia("(prefers-color-scheme: light)");
+  const buttons = group.querySelectorAll<HTMLButtonElement>("[data-mode]");
+  let mode = readMode(store);
+
+  const apply = () => {
+    document.documentElement.dataset.scheme = schemeFor(mode, media.matches);
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    syncThemeColor();
+  };
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      mode = button.dataset.mode as ColorMode;
+      save(store, MODE_KEY, mode === "auto" ? null : mode);
+      apply();
+    });
+  }
   media.addEventListener("change", apply);
   apply();
 }

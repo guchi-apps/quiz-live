@@ -30,12 +30,24 @@
       [hidden] { display: none !important; }
       html { background: var(--bg); -webkit-text-size-adjust: 100%; }
       body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; color: var(--t-text); font-family: system-ui, sans-serif; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
-      header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 12px; background: var(--panel); border-bottom: 1px solid var(--t-line); font-size: 0.875rem; }
-      #connection { margin-right: auto; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-      #connection::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+      /* 上部の帯は固定する（#287）。回答中の送信ボタン（`#pick-actions`）より手前に置く */
+      header { position: sticky; top: 0; z-index: 10; flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 12px; background: var(--panel); border-bottom: 1px solid var(--t-line); font-size: 0.875rem; }
+      #connection { flex: none; display: flex; align-items: center; gap: 4px; color: var(--sub); font-size: 0.6875rem; white-space: nowrap; }
+      #connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
       #connection.offline::before { background: var(--warn); }
-      #who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-      #my-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #event-name, #my-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #event-name { flex: 1; min-width: 0; text-align: left; font-size: 0.9375rem; }
+      #my-name { min-width: 0; max-width: 7em; font-size: 0.8125rem; }
+      #settings { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
+      #settings[aria-expanded="true"] { background: var(--t-raised); }
+      /* 開いている間は、外側を押しても下の回答ボタンに届かないように覆う */
+      #settings-backdrop { position: fixed; inset: 0; cursor: pointer; }
+      #settings-menu { position: absolute; top: calc(100% + 4px); right: 8px; width: 16rem; padding: 8px; border: 1px solid var(--t-border); border-radius: 14px; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 30%); text-align: left; }
+      #badge { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--t-line); background: none; font-weight: bold; }
+      #settings-menu p { padding: 8px 8px 4px; color: var(--sub); font-size: 0.75rem; }
+      #color-mode { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: var(--t-raised); }
+      #color-mode button { min-height: 40px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; }
+      #color-mode button[aria-pressed="true"] { border-color: var(--t-text); background: var(--panel); font-weight: bold; }
       main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 28rem; margin: 0 auto; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
       section { flex: 1; display: flex; flex-direction: column; }
       section.center { justify-content: center; align-items: center; gap: 14px; }
@@ -50,8 +62,6 @@
       button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; color: inherit; }
       button.primary { width: 100%; font-size: 1.125rem; font-weight: 800; padding: 16px; border: 0; border-radius: 12px; background: var(--t-text); color: var(--bg); }
       button.primary:disabled { opacity: 0.5; }
-      button.chip { white-space: nowrap; min-height: 44px; padding: 6px 14px; border: 1px solid var(--t-border); border-radius: 999px; background: none; }
-      #color-mode { min-width: 44px; padding: 6px 10px; font-size: 1.125rem; line-height: 1; }
       button.link { align-self: center; min-height: 44px; margin-top: 8px; border: 0; background: none; color: var(--sub); text-decoration: underline; }
       main::after { content: ""; margin-bottom: auto; }
       #message { color: var(--sub); }
@@ -235,11 +245,21 @@
   <body>
     <header>
       <span id="connection" class="offline" role="status"><span id="connection-text">接続中…</span></span>
-      <span id="who" hidden>
-        <span id="my-name"></span>
-        <button id="badge" class="chip" type="button">復帰コード</button>
-      </span>
-      <button id="color-mode" class="chip" type="button" aria-label="画面の表示">◐</button>
+      <span id="event-name"></span>
+      <span id="my-name" hidden></span>
+      <button id="settings" type="button" aria-label="設定" aria-expanded="false" aria-controls="settings-menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <div id="settings-backdrop" hidden></div>
+      <div id="settings-menu" hidden>
+        <button id="badge" type="button" hidden>復帰コードを表示<span aria-hidden="true">›</span></button>
+        <p>画面の表示</p>
+        <div id="color-mode" role="group" aria-label="画面の表示">
+          <button type="button" data-mode="auto">自動</button>
+          <button type="button" data-mode="light">ライト</button>
+          <button type="button" data-mode="dark">ダーク</button>
+        </div>
+      </div>
     </header>
 
     <main>
