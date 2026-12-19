@@ -82,7 +82,9 @@ function start({ eventId, teamCode }: JoinUrl) {
   /** 最初に受け取った状態の版。参加者IDを変えて接続を作り直しても持ち続ける */
   let version: string | undefined;
   /** 複数選択・順番選択で選んでいる途中の番号。出題（`round`）ごとに作り直す */
-  let draft: { round: number; picks: number[] } | null = null;
+  let draft: { round: number; picks: number[]; edited: boolean } | null = null;
+  /** 予想の入力欄を書き換えて、まだ送っていない同点決勝の`round` */
+  let guessRound: number | null = null;
 
   const remainingMs = () => Math.max(0, limitAt - performance.now());
   /** 今出ている問題（通常の問題か同点決勝） */
@@ -104,6 +106,8 @@ function start({ eventId, teamCode }: JoinUrl) {
         remainingMs: remainingMs(),
         imageUrl: (imageId) => imageUrl(eventId, imageId),
         draft: currentDraft(),
+        draftEdited: draft?.round === state?.question?.round && draft?.edited === true,
+        guessEdited: guessRound !== null && guessRound === state?.tiebreak?.round,
       },
       { choose, toggle, reset, submit },
     );
@@ -115,7 +119,7 @@ function start({ eventId, teamCode }: JoinUrl) {
     if (!question?.pick) return [];
     if (draft?.round !== question.round) {
       const view = answerView(state!, connection?.pendingAnswer ?? null, receipt, remainingMs());
-      draft = { round: question.round, picks: picksOf(view.choice) };
+      draft = { round: question.round, picks: picksOf(view.choice), edited: false };
     }
     return draft.picks;
   }
@@ -123,13 +127,13 @@ function start({ eventId, teamCode }: JoinUrl) {
   function toggle(choice: number) {
     const rule = state?.question?.pick;
     if (!rule || remainingMs() === 0) return;
-    draft = { round: state!.question!.round, picks: togglePick(rule, currentDraft(), choice) };
+    draft = { round: state!.question!.round, picks: togglePick(rule, currentDraft(), choice), edited: true };
     render();
   }
 
   function reset() {
     if (!state?.question?.pick) return;
-    draft = { round: state.question.round, picks: [] };
+    draft = { round: state.question.round, picks: [], edited: true };
     render();
   }
 
@@ -137,7 +141,9 @@ function start({ eventId, teamCode }: JoinUrl) {
     const question = state?.question;
     if (!question?.pick || remainingMs() === 0) return;
     const { complete, code } = pickView(question.pick, currentDraft(), question.choices.length);
-    if (complete) choose(code);
+    if (!complete) return;
+    draft!.edited = false;
+    choose(code);
   }
 
   /** 出題中だけ残り時間を進め、0になったらボタンを押せなくする。 */
@@ -346,7 +352,13 @@ function start({ eventId, teamCode }: JoinUrl) {
     element("guess-error").textContent = value === null ? "数値を入力してください" : "";
     if (value === null) return;
     input.blur();
+    guessRound = null;
     watch(connection.guess(state.tiebreak.round, value).answerId);
+  });
+
+  element("guess").addEventListener("input", () => {
+    guessRound = state?.tiebreak?.round ?? null;
+    render();
   });
 
   element("switch").addEventListener("click", () => {
