@@ -65,7 +65,8 @@ describe("回答の番号", () => {
 describe("集計", () => {
   it("複数は選んだ人数、順番は正しい位置に置いた人数を数える", () => {
     expect(choiceCounts(multi, [13, 12, 34])).toEqual([2, 1, 2, 1]);
-    expect(choiceCounts(order, [2431, 2413, 1234])).toEqual([1, 2, 2, 2]);
+    // 順番選択は、1番目からその位置まで順番通りの人数。1234は1番目が違うので、後ろが合っていても数えない
+    expect(choiceCounts(order, [2431, 2413, 1234])).toEqual([1, 2, 1, 2]);
     expect(choiceCounts({ choices, answer: 2 }, [2, 2, 4])).toEqual([0, 2, 0, 1]);
   });
 

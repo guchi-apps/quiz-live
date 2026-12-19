@@ -113,7 +113,7 @@ const multiReveal = {
 const orderReveal = (shown: number) => ({
   answer: 2431,
   note: null,
-  counts: [61, 170, 64, 88],
+  counts: [41, 150, 41, 93],
   exact: 41,
   combos: [
     { code: 2413, count: 52 },

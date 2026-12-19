@@ -552,7 +552,7 @@ function renderLive(current: AdminState) {
     const max = Math.max(1, ...(counts ?? []));
     /** 順番選択で、スクリーンに出した位置の数。下見・出題前は全部を出したものとして並べる */
     const revealed = question && pick?.kind === "order" ? (current.phase === "reveal" ? (current.reveal?.shown ?? 0) : 0) : correct.length;
-    // 順番選択は正しい順に並べる（スクリーンは選択肢の位置を動かさない）
+    // 順番選択は正しい順に並べる（スクリーンも正解発表では順に並べ替える）
     const order = pick?.kind === "order" && correct.length === shown.choices.length ? correct.map((pick) => pick - 1) : shown.choices.map((_, index) => index);
     for (const index of order) {
       const choice = shown.choices[index]!;

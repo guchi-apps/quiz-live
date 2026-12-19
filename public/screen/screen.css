@@ -190,7 +190,6 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .q-main.compact.combo .pictures .people b { font-size: 48px; }
 .q-main.compact.combo .pictures .order-badge { width: 72px; height: 72px; font-size: 20px; }
 .q-main.compact.combo .pictures .order-badge b { font-size: 42px; }
-.people small { margin-right: auto; font-size: 24px; }
 .people.hold { visibility: hidden; }
 .combos { flex: none; height: 330px; padding: 14px 26px; border-radius: 30px; background: rgb(8 16 70 / 80%); animation: appear 0.4s both; }
 .compact .combos { height: 250px; }
@@ -225,6 +224,13 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .choice.right.lit .people { background: linear-gradient(#ffd98a, #ff9d2e); border-color: #fff0c4; color: #c20d18; }
 .answered.order .choice:not(.right) { filter: none; }
 .answered.order .choice.right { animation: none; }
+/* 順番選択は、最初の位置を出すときに4枚を一度消し、順位の枠へ1つずつ入れる（#282） */
+.choices.clearing .choice { opacity: 0; transform: scale(0.94); transition: opacity 0.35s, transform 0.35s; }
+.choice.slot, .pictures .choice.slot { display: flex; align-items: center; border-style: dashed; border-color: rgb(255 255 255 / 55%); background: rgb(16 21 73 / 40%); box-shadow: none; }
+.pictures .choice.slot { justify-content: center; }
+.pictures .slot .order-badge { position: static; }
+.choice.enter, .answered.order .choice.right.enter { animation: enter 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(-50px); } }
 
 /* 解説は下に出す。解説のある問題は、出題中から場所を空けておく */
 .note { flex: none; height: 110px; padding: 4px 36px; border-radius: 26px; background: rgb(8 16 70 / 85%); font-size: 40px; line-height: 1.3; visibility: hidden; }
@@ -264,7 +270,8 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .others { margin-top: 8px; font-size: 30px; color: var(--t-text); text-align: right; }
 
 @media (prefers-reduced-motion: reduce) {
-  .answered .choice.right, .tb-result .row { animation: none; }
+  .answered .choice.right, .tb-result .row, .choice.enter, .answered.order .choice.right.enter { animation: none; }
+  .choices.clearing .choice { transition: none; }
 }
 
 /* 操作説明（遊び方）。待機中に司会が映す */

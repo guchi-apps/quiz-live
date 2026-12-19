@@ -361,7 +361,7 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
 
 /**
  * 複数選択・順番選択の正解発表。複数選択は選択肢ごとの選んだ人数、順番選択は正しい順に並べて
- * その位置に置いた人数を出す。順番選択の正解を司会が1つずつ出している間は、出した位置まで
+ * 1番目からその位置まで順番通りに合っている人数を出す。順番選択の正解を司会が1つずつ出している間は、出した位置まで
  */
 function renderPickReveal(
   state: PlayerState,

@@ -67,7 +67,7 @@ export function formatCode(kind: PickKind, code: number, symbols?: readonly stri
 
 /**
  * 選択肢ごとの人数。1択は選んだ人数、複数選択はその選択肢を含めた人数、
- * 順番選択はその選択肢を正しい位置に置いた人数
+ * 順番選択は1番目からその選択肢の位置まで順番通りに合っている人数（後の位置ほど減るか同じ）
  */
 export function choiceCounts(question: PickQuestion, codes: Iterable<number>): number[] {
   const kind = pickKind(question);
@@ -80,9 +80,10 @@ export function choiceCounts(question: PickQuestion, codes: Iterable<number>): n
     } else if (kind === "multi") {
       for (const pick of picks) if (counts[pick - 1] !== undefined) counts[pick - 1]! += 1;
     } else {
-      picks.forEach((pick, position) => {
-        if (answer[position] === pick && counts[pick - 1] !== undefined) counts[pick - 1]! += 1;
-      });
+      for (const [position, pick] of picks.entries()) {
+        if (answer[position] !== pick) break;
+        if (counts[pick - 1] !== undefined) counts[pick - 1]! += 1;
+      }
     }
   }
   return counts;
