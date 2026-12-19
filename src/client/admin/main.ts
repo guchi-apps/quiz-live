@@ -320,10 +320,12 @@ async function deleteEvent() {
 
 const sound = createEventSound();
 
+// ボタンは2つある（PC・iPadは上の帯、スマホは問題の下）
 function renderSoundButton(loading = false) {
-  const button = element<HTMLButtonElement>("sound-button");
-  button.disabled = loading;
-  button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".sound-toggle")) {
+    button.disabled = loading;
+    button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
+  }
 }
 
 async function toggleSound() {
@@ -1049,7 +1051,7 @@ function rejectKey() {
  * `src`の差し替えは「戻る」の履歴を増やすので、iframeごと入れ替える。
  */
 function showPreview() {
-  const open = !!connection && element<HTMLDetailsElement>("preview").open;
+  const open = !!connection && !element("preview").classList.contains("closed");
   const frames = [
     ["preview-frame", "1", "スクリーンのプレビュー"],
     ["next-frame", "next", "次の画面のプレビュー"],
@@ -1428,7 +1430,11 @@ document.addEventListener("keydown", (event) => {
   if ((event.target as Element).closest("input, textarea, select, #menu")) return;
   if (browse(step)) event.preventDefault();
 });
-element("preview").addEventListener("toggle", showPreview);
+element("preview-toggle").addEventListener("click", () => {
+  const closed = element("preview").classList.toggle("closed");
+  element("preview-toggle").setAttribute("aria-expanded", String(!closed));
+  showPreview();
+});
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-cut-type]")) {
   button.addEventListener("click", () =>
     setCutForm((form) => withCutType(form, button.dataset.cutType as CutRule["type"])),
@@ -1490,7 +1496,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
-element("sound-button").addEventListener("click", () => void toggleSound());
+for (const button of document.querySelectorAll(".sound-toggle")) button.addEventListener("click", () => void toggleSound());
 for (const button of document.querySelectorAll(".copy-url")) {
   button.addEventListener("click", () => void copyAdminUrl(button));
 }
