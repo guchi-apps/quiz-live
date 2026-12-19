@@ -109,12 +109,12 @@
       .c4 { background: #f2b705; color: #1b1500; }
       #answers:not(.marks) .symbol { display: grid; place-items: center; width: 48px; height: 48px; border: 3px solid; border-radius: 50%; font-size: 1.75rem; }
       #answers.pictures .symbol { width: 36px; height: 36px; font-size: 1.25rem; }
-      /* 複数選択・順番選択（#248）。問題文の下に答え方の帯、選択肢の下に送信のボタン */
-      #pick-bar { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--t-raised); text-align: left; font-weight: 800; font-size: 0.95rem; }
+      /* 複数選択・順番選択（#248）。残り秒数の下に答え方の帯、選択肢の下に送信のボタン */
+      #pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--t-raised); text-align: left; font-weight: 800; font-size: 0.95rem; }
       #pick-tag { flex: none; padding: 2px 10px; border-radius: 99px; background: #7c5cff; color: #fff; font-size: 0.8rem; }
       #pick-bar.order #pick-tag { background: #00a3a3; }
-      #pick-guide { flex: 1; min-width: 0; }
-      #pick-count { flex: none; color: var(--t-ink); font-variant-numeric: tabular-nums; }
+      #pick-guide { order: 1; width: 100%; word-break: auto-phrase; }
+      #pick-count { flex: none; margin-left: auto; color: var(--t-ink); font-variant-numeric: tabular-nums; }
       #pick-seq { display: flex; justify-content: center; align-items: center; gap: 4px; margin: -4px 0 12px; padding: 0; list-style: none; }
       #pick-seq li { display: grid; place-items: center; min-width: 48px; height: 38px; padding: 0 6px; border: 2px dashed var(--t-border); border-radius: 10px; color: var(--sub); font-size: 0.8rem; font-weight: 900; }
       #pick-seq li.filled { border: 0; font-size: 1.25rem; }
@@ -139,6 +139,7 @@
       #standby-points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-size: 0.875rem; }
       #standby-text { margin: 14px 0 18px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
       #standby-box { display: grid; gap: 6px; padding: 28px 12px; border: 2px dashed var(--accent); border-radius: 16px; font-weight: bold; }
+      #standby-guide { padding: 10px 8px; border-radius: 12px; background: var(--t-raised); font-size: 1.0625rem; word-break: auto-phrase; }
       #standby-box b { color: var(--t-ink); font-size: 3.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
       #verdict { margin: 4px 0 2px; font-size: 2.5rem; }
@@ -297,8 +298,8 @@
           <div class="track"><div id="bar"></div></div>
           <p id="seconds"></p>
         </div>
-        <p id="text"></p>
         <p id="pick-bar" hidden><span id="pick-tag"></span><span id="pick-guide"></span><b id="pick-count"></b></p>
+        <p id="text"></p>
         <ol id="pick-seq" hidden></ol>
         <div id="answers"></div>
         <div id="pick-actions" hidden>
@@ -315,6 +316,7 @@
         <div id="standby-box">
           <p>回答時間</p>
           <b id="standby-seconds"></b>
+          <p id="standby-guide" hidden></p>
           <p id="standby-note" role="status"></p>
         </div>
       </section>

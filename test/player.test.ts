@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceSymbols } from "../src/client/common/choices";
+import { choiceSymbols, pickGuide } from "../src/client/common/choices";
 import {
   answerView,
   guessView,
@@ -280,5 +280,13 @@ describe("回答時間の合計の表示", () => {
   it("正解が0問なら秒数を出さない", () => {
     expect(formatTotalSeconds(0, 0)).toBe("—");
     expect(formatTotalSeconds(2340, 2)).toBe("2.34秒");
+  });
+});
+
+describe("答え方の案内", () => {
+  it("答え方ごとに、送信まで含めた文言を出す", () => {
+    expect(pickGuide({ kind: "order" })).toBe("順番に選んで、最後に「回答を送信する」を押してください");
+    expect(pickGuide({ kind: "multi", count: 2 })).toBe("2つ選んで「回答を送信する」を押してください");
+    expect(pickGuide({ kind: "multi", count: null })).toBe("正解をすべて選んで「回答を送信する」を押してください");
   });
 });

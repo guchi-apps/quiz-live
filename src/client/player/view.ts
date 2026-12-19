@@ -10,7 +10,7 @@ import type {
   TiebreakView,
 } from "../../shared/protocol.js";
 import type { Team } from "../../shared/config.js";
-import { choiceSymbols } from "../common/choices.js";
+import { choiceSymbols, pickGuide } from "../common/choices.js";
 import { introText } from "../common/intro.js";
 import { picture } from "../common/picture.js";
 import { formatSeconds, formatTotalSeconds } from "../common/seconds.js";
@@ -228,12 +228,10 @@ function renderPicking(
   const bar = element("pick-bar");
   bar.classList.toggle("order", rule.kind === "order");
   element("pick-tag").textContent = rule.kind === "order" ? "順番" : "複数選択";
-  element("pick-guide").textContent =
-    rule.kind === "order"
-      ? "1番目から順に押してください"
-      : rule.count === null
-        ? "正解をすべて選んでください"
-        : `${rule.count}つ選んでください`;
+  // 締め切った後・送り直せない回答の後・観戦中は、押す案内を出さない
+  const guide = element("pick-guide");
+  guide.hidden = !view.canAnswer;
+  guide.textContent = pickGuide(rule);
   element("pick-count").textContent =
     rule.kind === "order"
       ? `${picks.length} / ${count}`
@@ -653,6 +651,9 @@ function renderStandby(state: PlayerState) {
   points.textContent = `${standby.points}点問題`;
   element("standby-text").textContent = standby.text;
   element("standby-seconds").textContent = `${standby.seconds}秒`;
+  const guide = element("standby-guide");
+  guide.hidden = !standby.pick || state.me?.eliminated === true;
+  guide.textContent = standby.pick ? pickGuide(standby.pick) : "";
   element("standby-note").textContent = state.me?.eliminated
     ? "観戦中（回答はできません）"
     : "司会の合図で選択肢が出ます";
