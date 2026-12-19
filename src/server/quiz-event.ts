@@ -937,12 +937,12 @@ export class QuizEvent extends DurableObject<Env> {
 
       case "highlight": {
         if (progress.phase !== "reveal") return fail("正解発表の間だけ使えます");
-        // 順番選択は大会の設定によらず、押すたびに次の位置を出す。全部を出した時刻で強調する
+        // 順番選択は大会の設定によらず、押すたびに次の位置を出す（`shown`が古い操作は何もしない）。全部を出した時刻で強調する
         const question = progress.tiebreak || progress.number === null ? undefined : config?.questions[progress.number - 1];
         if (question && pickKind(question) === "order") {
           const count = question.choices.length;
           const shown = progress.orderShown ?? 0;
-          if (shown >= count) return { ok: true };
+          if (shown >= count || (command.shown !== undefined && command.shown !== shown)) return { ok: true };
           const next = nextOrderShown(shown, count);
           this.saveProgress({ ...progress, orderShown: next, ...(next >= count ? { highlightedAt: Date.now() } : {}) });
           return { ok: true };

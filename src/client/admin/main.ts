@@ -1202,6 +1202,8 @@ function open(id: string) {
           asking(previous)?.round !== asking(state)?.round ||
           // 「正解を出す」の後も、同じボタンが「次の問題を開始」に替わる
           awaitingHighlight(previous) !== awaitingHighlight(state) ||
+          // 順番選択の途中の段階でも、同じボタンのラベルが次の段階に替わる
+          previous.reveal?.shown !== state.reveal?.shown ||
           // 「脱落を発表」の後も、同じボタンが次の操作に替わる
           previous.lastCut?.section !== state.lastCut?.section ||
           // 問題だけを出した後は、同じボタンが「スタート」に替わる（`phase`も`round`も変わらない）
