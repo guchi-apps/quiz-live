@@ -183,7 +183,7 @@
       #answers.picking ~ #pick-actions button { padding-block: 12px; }
       #answers.picking ~ #pick-hint { font-size: 0.75rem; }
       /* 送信の前後で送信のボタンが動かないように、空でも1行ぶん空ける */
-      #answers.picking ~ #answer-status { min-height: 24px; margin-top: 0; font-size: 0.9375rem; }
+      #answers.picking ~ #answer-status { min-height: 24px; margin-top: 0; padding-block: 0; font-size: 0.9375rem; }
 
       #standby-points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-size: 0.875rem; }
       #standby-text { margin: 14px 0 18px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
@@ -195,11 +195,22 @@
       #verdict.correct { color: var(--ok); }
       #verdict.wrong { color: var(--ng); }
       #verdict.unanswered { color: var(--sub); }
+      #verdict .icon { display: block; width: 88px; height: 88px; margin: 0 auto 4px; }
+      #verdict svg { display: block; width: 100%; height: 100%; }
       #answer-time { display: inline-block; margin: 2px 0 6px; padding: 2px 14px; border-radius: 99px; background: var(--t-raised); font-weight: 800; font-variant-numeric: tabular-nums; }
       #answer-time[hidden] { display: none; }
       ul { margin: 0; padding: 0; list-style: none; text-align: left; }
-      #counts li { margin-top: 10px; padding: 10px 12px; border: 3px solid transparent; border-radius: 12px; background: var(--panel); }
-      #counts li.right { border-color: var(--ok); }
+      /* 枠は自分の回答（当たりは緑、外れは赤）、左上の丸は正解（#293） */
+      #counts li { position: relative; margin-top: 12px; padding: 10px 12px; border: 4px solid transparent; border-radius: 14px; background: var(--panel); }
+      #counts li.mine { border-color: var(--ng); }
+      #counts li.mine.right { border-color: var(--ok); }
+      .stamp { display: inline-block; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle, var(--ok) 0 26%, #fff 28% 49%, var(--ok) 52%); }
+      #counts .stamp { position: absolute; top: -13px; left: -11px; box-shadow: 0 1px 3px rgb(0 0 0 / 35%); }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      #legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--sub); font-size: 0.8125rem; }
+      #legend > span { display: flex; align-items: center; gap: 5px; }
+      #legend i { width: 18px; height: 13px; border: 3px solid var(--t-text); border-radius: 4px; }
+      #legend .stamp { width: 16px; height: 16px; }
       #counts .head { display: flex; align-items: center; gap: 10px; font-weight: bold; }
       #counts em { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; font-style: normal; }
       #counts .label { flex: 1; min-width: 0; }
@@ -253,6 +264,17 @@
       #tb-rank { color: var(--t-ink); font-size: 3.25rem; font-weight: 900; }
       #tb-groups { margin-top: 12px; }
       #tb-groups li.heading { color: var(--sub); font-size: 0.875rem; }
+      /*
+       * 回答がまだ送れていない間の強調（#292）。意味を変えないため、大会のテーマによらず
+       * 未送信はオレンジ、送信済みは緑に固定する
+       */
+      #unsent-frame { position: fixed; inset: 0; z-index: 50; border: 4px solid rgb(255 138 0 / 70%); pointer-events: none; }
+      #pick-unsent { grid-column: 1 / -1; margin: 0; padding: 2px 8px; border-radius: 99px; background: #ffe2bf; color: #5c3000; font-size: 0.875rem; font-weight: 900; }
+      #answer-status[data-mark="unsent"], #tb-status[data-mark="unsent"], #tb-status[data-mark="changed"], #answer-status[data-mark="sending"], #tb-status[data-mark="sending"] { padding: 6px 12px; border-radius: 12px; background: #ffe2bf; color: #5c3000; }
+      #answer-status[data-mark="sent"], #tb-status[data-mark="sent"] { padding: 6px 12px; border-radius: 12px; background: #dcf0e4; color: #11663a; }
+      button.primary.urge { background: #ff8a00; color: #1b1500; font-size: 1.3rem; animation: urge 1.1s ease-out infinite; }
+      @keyframes urge { from { box-shadow: 0 0 0 0 rgb(255 138 0 / 70%); } to { box-shadow: 0 0 0 10px rgb(255 138 0 / 0%); } }
+      @media (prefers-reduced-motion: reduce) { button.primary.urge { animation: none; outline: 3px solid rgb(255 138 0 / 45%); } }
     </style>
   </head>
   <body>
@@ -363,6 +385,7 @@
         <ol id="pick-seq" hidden></ol>
         <div id="answers"></div>
         <div id="pick-actions" hidden>
+          <p id="pick-unsent" role="status" hidden></p>
           <button id="pick-reset" class="secondary" type="button">リセット</button>
           <button id="pick-submit" class="primary" type="button">回答を送信する</button>
         </div>
@@ -386,6 +409,7 @@
         <p id="answer-time" hidden></p>
         <p id="correct" class="sub"></p>
         <p id="my-picks" class="sub" hidden></p>
+        <p id="legend"><span id="legend-mine"><i></i><span id="legend-mine-label"></span></span><span><span class="stamp"></span>正解</span></p>
         <ul id="counts"></ul>
         <p id="exact" hidden></p>
         <p id="note" hidden></p>
@@ -442,6 +466,7 @@
 
       <noscript>このページを使うにはJavaScriptを有効にしてください。</noscript>
     </main>
+    <div id="unsent-frame" aria-hidden="true" hidden></div>
     <script type="module" src="/build/client/player/main.js"></script>
   </body>
 </html>

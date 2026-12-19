@@ -107,9 +107,11 @@ button.chip { cursor: pointer; }
 main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "left live" "left rank"; grid-template-rows: auto 1fr; }
 .card { background: var(--row); border-radius: 14px; padding: 14px 16px; min-width: 0; }
 .sec { min-width: 0; scroll-margin-top: 8px; }
-/* まとまりの中の行（設定、結果・管理、ログイン）。区切り線は左を少し空けて引く */
+/* まとまりの中の行（設定、結果・管理、ログイン）。区切り線は左を少し空けて引く。
+   左の余白を行の色で塗りつぶす作りにすると、ホバーで色を変えた行の左端が欠ける（#294）ので、線は背景で引く。
+   行のホバーは `background` ではなく `background-color` で塗る（線が消えるため） */
 .grp > :not([hidden]) ~ :is(.item, .line, .item-box):not([hidden]),
-.grp > :not([hidden]) ~ :not([hidden]) > .item { box-shadow: inset 16px 0 var(--row), inset 0 1px var(--line); }
+.grp > :not([hidden]) ~ :not([hidden]) > .item { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-position: 16px 0; background-size: 100% 1px; }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 11px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; touch-action: manipulation; }
 .item::after { content: "›"; content: "›" / ""; margin-left: auto; color: var(--t-border); font-size: 1.2rem; }
 .item.out::after { content: "↗"; content: "↗" / ""; }
@@ -338,7 +340,7 @@ header:has(+ .menu) { border-bottom: 0; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
-  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 人数。ライト／ダークの切り替えは出さない */
+  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 効果音 → 人数。ライト／ダークの切り替えは出さない */
   #app-view > header { position: sticky; top: 0; z-index: 2; }
   #app-view > header > b { flex: 1 1 0; }
   #app-view > header > .spacer, #color-mode { display: none; }
@@ -357,7 +359,7 @@ header:has(+ .menu) { border-bottom: 0; }
   #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
   #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 12px; }
-  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 「音を出す」 → 問題の一覧 → 順位 */
+  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 問題の一覧 → 順位 */
   .left, .stage, .live { display: contents; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
   .preview.sec .preview-head h2 { font-size: 0.8rem; }
@@ -402,11 +404,19 @@ header:has(+ .menu) { border-bottom: 0; }
 
 /* ---- 大会の設定の入力ページ（/admin/config） ---- */
 /* 見出しはまとまりの外に置き、中は「左に項目名・右に入力」の行を区切り線で並べる（設定アプリの形） */
-.editor-page { padding-bottom: var(--bottom); --top: 108px; --bottom: 110px; }
+.editor-page { padding-bottom: var(--bottom); --crumbs: 0px; --top: calc(108px + var(--crumbs)); --bottom: 110px; }
+.editor-page:has(#crumbs:not([hidden])) { --crumbs: 44px; }
 /* 保存できない知らせが出ている間は、最後の欄が隠れないように下を広く空ける */
 .editor-page:has(#blocked:not([hidden])) { --bottom: 210px; }
 /* 上に固定する部分の高さ。目次や誤りの欄が隠れないように使う */
-.editor-page:has(.live-alert:not([hidden])) { --top: 152px; }
+.editor-page:has(.live-alert:not([hidden])) { --top: calc(152px + var(--crumbs)); }
+/* パンくず。高さは上の --crumbs と合わせる */
+.crumbs { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; background: var(--t-panel); border-bottom: 1px solid var(--t-line); font-size: 0.9rem; white-space: nowrap; }
+.crumbs a { flex: none; padding: 5px 12px 5px 10px; border-radius: 9px; background: var(--t-bg); font-weight: bold; text-decoration: none; }
+.crumbs a:hover { background: var(--t-raised); }
+.crumbs a:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+.crumbs span { color: var(--t-border); }
+.crumbs b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar { position: sticky; top: 0; z-index: 1; }
 /* スマホのメニューは、下の保存の欄より手前に出す */
 .topbar:has(.menu.open) { z-index: 3; }
@@ -442,7 +452,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .outline button.bad::before { content: "⚠ "; }
 
 /* セクションの見出し */
-.sec > h2, .progress summary h2, .preview-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
+.sec > h2, .preview-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
 .sec > h2 small { font-weight: normal; color: var(--t-sub); font-size: 0.8rem; }
 .sec > .foot { margin: 8px 4px 0; font-size: 0.8rem; color: var(--t-sub); }
 
@@ -453,7 +463,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .gcap { margin: 0; padding: 10px 16px 2px; font-size: 0.72rem; font-weight: bold; letter-spacing: 0.08em; color: var(--t-ink); }
 /* 行の区切り線は、左を少し空けて引く */
 .grp > :is(.field, .team-row, .qcard, .add-row) + :is(.field, .team-row, .qcard, .add-row),
-.grp > .field-error + :is(.field, .team-row, .qcard, .add-row) { box-shadow: inset 16px 0 var(--row), inset 0 1px var(--line); }
+.grp > .field-error + :is(.field, .team-row, .qcard, .add-row) { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-position: 16px 0; background-size: 100% 1px; }
 .grp > .field-error { margin: -4px 16px 0; padding-bottom: 10px; }
 
 /* 1行の項目。項目名と説明は左、入力は右 */
@@ -465,7 +475,6 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor .grp > .field > span, .editor .grp .lab { margin: 0; font-size: 1rem; color: var(--t-text); }
 .grp > .field > input:not(.switch) { width: 320px; }
 .grp > .sub-field { padding-left: 36px; }
-.sub-field.off { opacity: 0.45; }
 
 .editor input:not([type]), .editor input[type="text"], .editor textarea { background: var(--field-bg, var(--well)); border-color: var(--field-line, transparent); }
 .editor input:focus-visible, .editor textarea:focus-visible { outline: none; border-color: #4d7df0; box-shadow: 0 0 0 3px rgb(77 125 240 / 25%); }
@@ -509,22 +518,9 @@ header:has(+ .menu) { border-bottom: 0; }
 .help { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--t-border); background: none; color: var(--t-sub); font: bold 0.75rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
 .help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
 .help:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
-.explain { background: var(--well); border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: var(--t-text); }
+.explain { background: var(--well); border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: var(--t-text); }
 .explain p { margin: 0 0 4px; }
 .explain p:last-child { margin: 0; }
-
-/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
-.progress summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; list-style: none; cursor: pointer; }
-.progress summary::-webkit-details-marker { display: none; }
-.progress summary h2 { margin-bottom: 0; }
-.progress summary .toggle-text { font-size: 0.85rem; font-weight: bold; color: var(--t-link); }
-.progress summary .toggle-text::after { content: "開く ⌄"; }
-.progress details[open] summary .toggle-text::after { content: "閉じる ⌃"; }
-.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 12px 14px; background: var(--row); border-radius: 14px; font-size: 0.8rem; color: var(--t-sub); }
-.progress details[open] summary .chips { display: none; }
-.progress summary .chips span { background: var(--well); border-radius: 999px; padding: 2px 10px; }
-.progress summary:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; border-radius: 6px; }
-.progress-body { margin-top: 10px; }
 
 /* チーム */
 .team-row { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }
@@ -542,7 +538,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .team-name input:placeholder-shown + .clear { display: none; }
 .team-row.bad input:not([type="color"]) { border: 2px solid var(--t-ng); }
 .add-row { display: block; width: 100%; border: 0; background: none; color: var(--t-link); font: inherit; font-weight: bold; text-align: left; padding: 14px 16px; cursor: pointer; }
-.add-row:hover:not(:disabled) { background: var(--t-raised); }
+.add-row:hover:not(:disabled) { background-color: var(--t-raised); }
 .add-row:disabled { opacity: 0.4; cursor: default; }
 .add-row:focus-visible { outline: 2px solid var(--t-ink); outline-offset: -2px; }
 
@@ -661,8 +657,9 @@ header:has(+ .menu) { border-bottom: 0; }
   .outline { display: none; }
 }
 @media (max-width: 700px) {
-  .editor-page { --top: 64px; --bottom: 100px; }
-  .editor-page:has(.live-alert:not([hidden])) { --top: 108px; }
+  .editor-page { --top: calc(64px + var(--crumbs)); --bottom: 100px; }
+  .editor-page:has(.live-alert:not([hidden])) { --top: calc(108px + var(--crumbs)); }
+  .crumbs { padding: 0 12px; }
   .editor { padding: 14px 12px 10px; }
   #form { gap: 24px; }
   .page-title { font-size: 1.35rem; }

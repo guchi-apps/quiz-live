@@ -66,7 +66,7 @@ describe("回答時間の記録と表示", () => {
     expect(recorded).toBeGreaterThanOrEqual(3800);
     expect(recorded).toBeLessThan(4300);
 
-    await run("at-flow", { type: "close" }, { type: "reveal" });
+    await run("at-flow", { type: "close" }, { type: "reveal" }, { type: "highlight" });
     const players: PlayersResult = await (
       await request("/api/events/at-flow/players", { headers: { Authorization: `Bearer ${ADMIN_KEY}` } })
     ).json();
@@ -89,7 +89,7 @@ describe("回答時間の記録と表示", () => {
     await run("at-off", { type: "open" });
     const { round } = (await state<ScreenState>("at-off", "screen")).question!;
     await post("at-off", { participantId, answerId: "answer-time-2", round, choice: 3 });
-    await run("at-off", { type: "close" }, { type: "reveal" });
+    await run("at-off", { type: "close" }, { type: "reveal" }, { type: "highlight" });
     const player = await state<PlayerState>("at-off", "player", participantId);
     expect(player.showAnswerTime).toBe(false);
     expect(player.me!.answerTime).toBeUndefined();
@@ -112,7 +112,7 @@ describe("回答時間の記録と表示", () => {
     const { round } = (await state<ScreenState>("at-on", "screen")).question!;
     await elapse("at-on", 2000);
     await post("at-on", { participantId, answerId: "answer-time-3", round, choice: 3, heldMs: 0, rttMs: 0 });
-    await run("at-on", { type: "close" }, { type: "reveal" });
+    await run("at-on", { type: "close" }, { type: "reveal" }, { type: "highlight" });
 
     const player = await state<PlayerState>("at-on", "player", participantId);
     expect(player.showAnswerTime).toBe(true);

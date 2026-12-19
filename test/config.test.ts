@@ -23,26 +23,20 @@ describe("大会の設定形式", () => {
         graceSeconds: 2,
         allowChange: false,
         rankingSize: 10,
-        revealDelaySeconds: 3,
-        tiebreak: { type: "numeric", upToRank: 3 },
+        tiebreak: { type: "none" },
         questions: [{ points: 1, seconds: 10, note: null }],
         tiebreakQuestions: [],
       },
     });
   });
 
-  it("正解の強調は auto か manual。auto は設定に残さない", () => {
+  it("前の版の「正解の強調」の項目は受け付けて、設定に残さない", () => {
     const base = { title: "強調", questions: [{ q: "問題", choices: ["〇", "×"], answer: 1 }] };
-    expect(parseConfig({ ...base, revealHighlight: "manual" })).toMatchObject({
-      ok: true,
-      config: { revealHighlight: "manual" },
-    });
-    const auto = parseConfig({ ...base, revealHighlight: "auto" });
-    expect(auto.ok && "revealHighlight" in auto.config).toBe(false);
-    expect(parseConfig({ ...base, revealHighlight: "later" })).toEqual({
-      ok: false,
-      errors: ["revealHighlight: auto / manual のどれかにしてください"],
-    });
+    for (const revealHighlight of ["auto", "manual"]) {
+      const result = parseConfig({ ...base, revealHighlight, revealDelaySeconds: 10 });
+      expect(result.ok).toBe(true);
+      expect(JSON.stringify(result)).not.toContain("reveal");
+    }
   });
 
   it("参加方法とスクリーンのQRコード", () => {

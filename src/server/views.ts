@@ -56,7 +56,7 @@ export interface Progress {
   lastAnswerAt: number | null;
   /** 正解発表を始めた時刻。この項目より前に保存した進行には無い */
   revealedAt?: number;
-  /** 司会が正解の強調を押した時刻（`revealHighlight`が`manual`の大会）。発表のたびに消す */
+  /** 司会が正解の強調を押した時刻。発表のたびに消す */
   highlightedAt?: number | null;
   asked: number[];
   revealed: number[];
@@ -265,19 +265,14 @@ const orderPending = ({ config, progress }: Snapshot): boolean => {
 
 /**
  * 正解を強調するまでの残り。`countsMs`は人数を読む時間。
- * 司会の操作で強調する大会は、押されるまで`null`。押されても人数を読む時間が過ぎるまでは待つ
+ * 司会が「正解を出す」を押すまで`null`。押されても人数を読む時間が過ぎるまでは待つ
  */
 function highlightIn(snapshot: Snapshot, countsMs: number): number | null {
-  const { config, progress, now } = snapshot;
-  const shown = (progress.revealedAt ?? 0) + countsMs;
-  // 順番選択は大会の設定によらず、司会が最後の位置を出した時点で強調する
-  if (orderPending(snapshot)) return null;
-  // `revealHighlight`・`revealDelaySeconds`は、この項目より前に読み込んだ設定には無い
-  if (config?.revealHighlight === "manual" || progress.highlightedAt) {
-    const at = progress.highlightedAt ?? null;
-    return at === null ? null : Math.max(0, Math.max(shown, at) - now);
-  }
-  return Math.max(0, shown + (config?.revealDelaySeconds ?? 3) * 1000 - now);
+  const { progress, now } = snapshot;
+  const at = progress.highlightedAt ?? null;
+  // 順番選択は、司会が最後の位置を出した時点で強調する
+  if (orderPending(snapshot) || at === null) return null;
+  return Math.max(0, Math.max((progress.revealedAt ?? 0) + countsMs, at) - now);
 }
 
 /**
@@ -285,9 +280,9 @@ function highlightIn(snapshot: Snapshot, countsMs: number): number | null {
  * （画面側の待ちだけに頼ると、更新前から開いたままの画面で正解が出る）
  */
 function awaitingHighlight(snapshot: Snapshot): boolean {
-  const { config, progress } = snapshot;
+  const { progress } = snapshot;
   if (orderPending(snapshot)) return true;
-  return progress.phase === "reveal" && config?.revealHighlight === "manual" && !progress.highlightedAt;
+  return progress.phase === "reveal" && !progress.highlightedAt;
 }
 
 function revealView(snapshot: Snapshot, comboSize: number | null): RevealView | null {
@@ -314,7 +309,7 @@ function tiebreakResult(snapshot: Snapshot, size: number): TiebreakResult | null
   const index = (progress.tiebreakResults ?? []).findIndex((item) => item.number === number);
   return {
     answer: config.tiebreakQuestions[number - 1]!.answer,
-    // 選択肢の人数は無いので、`revealDelaySeconds`の間（か司会の操作）だけを待つ
+    // 選択肢の人数は無いので、司会の操作だけを待つ
     highlightInMs: highlightIn(snapshot, 0),
     groups: (standings.tiebreaks[index] ?? []).map(({ rank, entries }) => ({
       rank,
@@ -646,7 +641,7 @@ export function buildState(
     soundOn: snapshot.soundOn,
     answeredCount,
     resumable: !!progress.paused,
-    revealHighlight: config?.revealHighlight ?? "auto",
+    revealHighlight: "manual",
     current: question
       ? { answer: question.answer, counts: choiceCounts(snapshot, question), ...comboFields(snapshot, question, null) }
       : null,

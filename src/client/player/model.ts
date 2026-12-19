@@ -84,6 +84,32 @@ export function answerView(
   };
 }
 
+/**
+ * 出題中の、回答が送れているかの印（#292）。
+ * - `unsent`: まだ何も送っていない
+ * - `changed`: 送った後に自分で選び直して、まだ送り直していない
+ * - `sending`: 返事を待っている
+ * - `sent`: 送れている
+ * - `null`: 印を出さない（締め切り後・観戦中など）
+ */
+export type AnswerMark = "unsent" | "changed" | "sending" | "sent" | null;
+
+/**
+ * `changed`は「自分で選び直して、記録と違う」とき。1チーム1回答では他の人の送信でも画面の選び方と
+ * 記録が食い違うため、違いだけでは決めない
+ */
+export function answerMark(
+  phase: PlayerState["phase"],
+  view: Pick<AnswerView, "delivery" | "canAnswer">,
+  remainingMs: number,
+  changed: boolean,
+): AnswerMark {
+  if (phase !== "question" || remainingMs <= 0 || view.delivery === "late") return null;
+  if (view.delivery === "none") return view.canAnswer ? "unsent" : null;
+  if (view.canAnswer && changed) return "changed";
+  return view.delivery;
+}
+
 export interface GuessView {
   value: number | null;
   delivery: Delivery;
