@@ -965,7 +965,7 @@ export class QuizEvent extends DurableObject<Env> {
 
       case "highlight": {
         if (progress.phase !== "reveal") return fail("正解発表の間だけ使えます");
-        // 順番選択は大会の設定によらず、押すたびに次の位置を出す（`shown`が古い操作は何もしない）。全部を出した時刻で強調する
+        // 順番選択は、押すたびに次の位置を出す（`shown`が古い操作は何もしない）。全部を出した時刻で強調する
         const question = progress.tiebreak || progress.number === null ? undefined : config?.questions[progress.number - 1];
         if (question && pickKind(question) === "order") {
           const count = question.choices.length;
@@ -975,8 +975,8 @@ export class QuizEvent extends DurableObject<Env> {
           this.saveProgress({ ...progress, orderShown: next, ...(next >= count ? { highlightedAt: Date.now() } : {}) });
           return { ok: true };
         }
-        // 自動で強調する大会と、押した後の押し直しは何もしない（時刻を後ろへずらさない）
-        if (config?.revealHighlight !== "manual" || progress.highlightedAt) return { ok: true };
+        // 押した後の押し直しは何もしない（時刻を後ろへずらさない）
+        if (progress.highlightedAt) return { ok: true };
         this.saveProgress({ ...progress, highlightedAt: Date.now() });
         return { ok: true };
       }
@@ -1244,10 +1244,7 @@ export class QuizEvent extends DurableObject<Env> {
     }
     // 強調する前に待機・ランキングへ移っていても、正解はまだ出していない
     const revealing = progress.phase === "reveal" || progress.paused?.phase === "reveal";
-    const shownAll =
-      pickKind(config.questions[(progress.paused?.number ?? progress.number ?? 0) - 1] ?? { type: undefined }) !== "order" ||
-      !!progress.highlightedAt;
-    if (revealing && ((config.revealHighlight === "manual" && !progress.highlightedAt) || !shownAll)) return null;
+    if (revealing && !progress.highlightedAt) return null;
     const cuts = progress.cuts ?? [];
     const from = (cuts.at(-1)?.after ?? 0) + 1;
     const to = Math.max(0, ...progress.revealed);

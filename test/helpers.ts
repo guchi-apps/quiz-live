@@ -20,6 +20,7 @@ const adminHeaders = { Authorization: `Bearer ${ADMIN_KEY}` };
 export const config = (overrides: Record<string, unknown> = {}) => ({
   title: "テスト大会",
   graceSeconds: 10,
+  tiebreak: { type: "numeric", upToRank: 3 },
   questions: [
     { q: "1問目", choices: ["あ", "い", "う", "え"], answer: 3, note: "ヒミツの解説" },
     { q: "2問目", choices: ["〇", "×"], answer: 1, seconds: 20 },

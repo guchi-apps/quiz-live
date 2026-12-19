@@ -1,5 +1,5 @@
 /** 大会の設定の入力ページの判定。テストできるようにDOMに触れない。 */
-import { DEFAULT_SECONDS, GRACE_SECONDS, SOUND_SECONDS, TIEBREAK_SECONDS, type EventConfig, type RevealHighlight, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
+import { DEFAULT_SECONDS, GRACE_SECONDS, SOUND_SECONDS, TIEBREAK_SECONDS, type EventConfig, type Question, type Team, type TiebreakQuestion, type TiebreakType } from "../../shared/config.js";
 import { newEventId } from "../../event-id.js";
 import type { KeyValueStore } from "../common/connection.js";
 import type { AiQuestion } from "../../shared/protocol.js";
@@ -33,8 +33,6 @@ export type Draft = Omit<
   | "defaultSeconds"
   | "graceSeconds"
   | "rankingSize"
-  | "revealDelaySeconds"
-  | "revealHighlight"
   | "tiebreak"
   | "questions"
   | "tiebreakQuestions"
@@ -42,8 +40,6 @@ export type Draft = Omit<
   defaultSeconds: string;
   graceSeconds: string;
   rankingSize: string;
-  revealDelaySeconds: string;
-  revealHighlight: RevealHighlight;
   /** 同点決勝を行う順位。"0"は行わない */
   tiebreakRank: string;
   /** 同点の順位の決め方（行うとき） */
@@ -200,9 +196,7 @@ export const emptyDraft = (): Draft => ({
   allowChange: false,
   showAnswerTime: false,
   rankingSize: "10",
-  revealDelaySeconds: "3",
-  revealHighlight: "auto",
-  tiebreakRank: "3",
+  tiebreakRank: "0",
   tiebreakBy: "numeric",
   questions: [newQuestion()],
   tiebreakQuestions: [],
@@ -238,8 +232,15 @@ function snapDefaultSeconds(draft: Draft): void {
   draft.defaultSeconds = String(DEFAULT_SECONDS);
 }
 
+/** 前の版の設定と下書きにある「正解の強調」の項目を外す（今は常に司会の操作。#295） */
+function dropHighlightSettings(value: object): void {
+  delete (value as { revealDelaySeconds?: unknown }).revealDelaySeconds;
+  delete (value as { revealHighlight?: unknown }).revealHighlight;
+}
+
 export function fromConfig(config: EventConfig): Draft {
   const { tiebreak, ...rest } = structuredClone(config);
+  dropHighlightSettings(rest);
   const defaultSeconds = SOUND_SECONDS.find((seconds) => seconds === config.defaultSeconds) ?? DEFAULT_SECONDS;
   return {
     ...rest,
@@ -250,9 +251,7 @@ export function fromConfig(config: EventConfig): Draft {
     defaultSeconds: String(defaultSeconds),
     graceSeconds: String(config.graceSeconds),
     rankingSize: String(config.rankingSize),
-    // 前の版で保存した設定には、この項目と同点決勝の`seconds`が無い
-    revealDelaySeconds: String(config.revealDelaySeconds ?? 3),
-    revealHighlight: config.revealHighlight ?? "auto",
+    // 前の版で保存した設定には、同点決勝の`seconds`が無い
     tiebreakRank: tiebreak.type === "none" ? "0" : String(tiebreak.upToRank),
     tiebreakBy: tiebreak.type === "time" ? "time" : "numeric",
     questions: rest.questions.map(({ cut, ...question }) => ({
@@ -288,9 +287,6 @@ export function toInput(draft: Draft): Record<string, unknown> {
     defaultSeconds: numeric(draft.defaultSeconds),
     graceSeconds: numeric(draft.graceSeconds),
     rankingSize: numeric(draft.rankingSize),
-    revealDelaySeconds: numeric(draft.revealDelaySeconds),
-    // 自動（既定）は送らない。前の版の設定と同じ形に保つ
-    revealHighlight: draft.revealHighlight === "manual" ? "manual" : undefined,
     // 出さない（既定）は送らない。前の版へ戻しても入力ページで保存し直せるように
     showAnswerTime: draft.showAnswerTime ? true : undefined,
     tiebreak: rank === 0 ? { type: "none" } : { type: tiebreakBy, upToRank: rank },
@@ -327,8 +323,6 @@ const LABELS: Record<string, string> = {
   defaultSeconds: "制限時間の初期値",
   graceSeconds: "締め切りの猶予時間",
   rankingSize: "ランキングの表示人数",
-  revealDelaySeconds: "正解を強調するまでの間",
-  revealHighlight: "正解の強調",
   teamScoring: "チームの戦い方",
   "tiebreak.upToRank": "同点決勝を行う順位",
   questions: "問題",
@@ -377,8 +371,6 @@ export const PROGRESS_PATHS = [
   "defaultSeconds",
   "graceSeconds",
   "allowChange",
-  "revealHighlight",
-  "revealDelaySeconds",
   "rankingSize",
   "showAnswerTime",
   "tiebreak",
@@ -386,12 +378,12 @@ export const PROGRESS_PATHS = [
   "tiebreak.upToRank",
 ];
 
-/** 画面の上からの順番（基本・進行の設定・チーム・問題・同点決勝） */
+/** 画面の上からの順番（基本・チーム・進行の設定・問題・同点決勝） */
 function position(path: string): number {
   const order: ((path: string) => boolean)[] = [
     (at) => /^(title|mode)$/.test(at),
-    (at) => PROGRESS_PATHS.includes(at),
     (at) => /^(teams|teamScoring)/.test(at),
+    (at) => PROGRESS_PATHS.includes(at),
     (at) => /^questions/.test(at),
     (at) => /^tiebreakQuestions/.test(at),
   ];
@@ -466,8 +458,8 @@ export function readDraft(storage: KeyValueStore | null, eventId: string): Store
       return null;
     }
     // 前の版で残した下書きには無い
-    draft.revealHighlight ??= "auto";
     draft.tiebreakBy ??= "numeric";
+    dropHighlightSettings(draft);
     snapDefaultSeconds(draft as Draft);
     // 前の版で残した`base`も、今の形にそろえて比べる
     return { ...value, base: savedText(JSON.parse(value.base) as EventConfig | null) };

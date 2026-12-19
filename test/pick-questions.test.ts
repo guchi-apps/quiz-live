@@ -46,7 +46,7 @@ describe("複数選択の問題", () => {
     expect(closed.reveal).toBeNull();
     expect(closed.question?.pick).toEqual({ kind: "multi", count: 2 });
 
-    await run("multi-reveal", { type: "reveal" });
+    await run("multi-reveal", { type: "reveal" }, { type: "highlight" });
     const screen = await state<ScreenState>("multi-reveal", "screen");
     expect(screen.reveal).toMatchObject({
       answer: 13,

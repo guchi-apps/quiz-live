@@ -452,7 +452,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .outline button.bad::before { content: "⚠ "; }
 
 /* セクションの見出し */
-.sec > h2, .progress summary h2, .preview-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
+.sec > h2, .preview-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
 .sec > h2 small { font-weight: normal; color: var(--t-sub); font-size: 0.8rem; }
 .sec > .foot { margin: 8px 4px 0; font-size: 0.8rem; color: var(--t-sub); }
 
@@ -475,7 +475,6 @@ header:has(+ .menu) { border-bottom: 0; }
 .editor .grp > .field > span, .editor .grp .lab { margin: 0; font-size: 1rem; color: var(--t-text); }
 .grp > .field > input:not(.switch) { width: 320px; }
 .grp > .sub-field { padding-left: 36px; }
-.sub-field.off { opacity: 0.45; }
 
 .editor input:not([type]), .editor input[type="text"], .editor textarea { background: var(--field-bg, var(--well)); border-color: var(--field-line, transparent); }
 .editor input:focus-visible, .editor textarea:focus-visible { outline: none; border-color: #4d7df0; box-shadow: 0 0 0 3px rgb(77 125 240 / 25%); }
@@ -519,22 +518,9 @@ header:has(+ .menu) { border-bottom: 0; }
 .help { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--t-border); background: none; color: var(--t-sub); font: bold 0.75rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; }
 .help[aria-expanded="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
 .help:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
-.explain { background: var(--well); border-left: 3px solid #4d7df0; border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: var(--t-text); }
+.explain { background: var(--well); border-radius: 6px; padding: 8px 12px; margin: 4px 0 8px; font-size: 0.85rem; color: var(--t-text); }
 .explain p { margin: 0 0 4px; }
 .explain p:last-child { margin: 0; }
-
-/* 進行の設定（閉じた状態が既定。閉じていても今の値を見せる） */
-.progress summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; list-style: none; cursor: pointer; }
-.progress summary::-webkit-details-marker { display: none; }
-.progress summary h2 { margin-bottom: 0; }
-.progress summary .toggle-text { font-size: 0.85rem; font-weight: bold; color: var(--t-link); }
-.progress summary .toggle-text::after { content: "開く ⌄"; }
-.progress details[open] summary .toggle-text::after { content: "閉じる ⌃"; }
-.progress summary .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 12px 14px; background: var(--row); border-radius: 14px; font-size: 0.8rem; color: var(--t-sub); }
-.progress details[open] summary .chips { display: none; }
-.progress summary .chips span { background: var(--well); border-radius: 999px; padding: 2px 10px; }
-.progress summary:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; border-radius: 6px; }
-.progress-body { margin-top: 10px; }
 
 /* チーム */
 .team-row { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }

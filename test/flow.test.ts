@@ -98,7 +98,7 @@ describe("進行の状態", () => {
     await assertHidden();
     expect((await state<AdminState>("secret", "admin")).current?.answer).toBe(3);
 
-    await run("secret", { type: "reveal" });
+    await run("secret", { type: "reveal" }, { type: "highlight" });
     for (const item of await publicStates()) {
       expect(item.reveal).toMatchObject({ answer: 3, note: "ヒミツの解説", counts: [0, 0, 0, 0] });
     }

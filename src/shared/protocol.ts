@@ -105,7 +105,7 @@ export interface RevealView {
   shown?: number;
   /**
    * 正解を強調して見せるまでの残り。画面はこれが0になるまで正解を目立たせない。
-   * `null`は司会の操作（`highlight`）待ち（設定の`revealHighlight`が`manual`）
+   * `null`は司会の操作（`highlight`）待ち
    */
   highlightInMs: number | null;
 }
@@ -147,7 +147,7 @@ export interface SoundZeroRequest {
   zeroMs: number;
 }
 
-/** 正解発表で、選択肢ごとの人数だけを見せる時間。このあと`revealDelaySeconds`の間を置く */
+/** 正解発表で、選択肢ごとの人数だけを見せる時間。司会が「正解を出す」を押しても、この時間が過ぎるまでは強調しない */
 export const REVEAL_COUNTS_MS = 1500;
 
 /**
@@ -408,8 +408,8 @@ export interface AdminState extends BaseState {
   answeredCount: number;
   /** ランキング・待機の前に映していた問題（締め切り・正解発表）へ`resume`で戻せる */
   resumable: boolean;
-  /** 設定の「正解の強調」。締め切り後のボタンの説明を出し分ける */
-  revealHighlight: "auto" | "manual";
+  /** 常に`manual`。更新前から開いたままの司会画面が「正解を出す」の案内を出せるように送る */
+  revealHighlight: "manual";
   /**
    * 今の問題の正解と、選択肢ごとの回答数。複数選択・順番選択では、正解の人数と
    * 組み合わせ（並び）ごとの人数（全部・多い順）も
@@ -606,7 +606,7 @@ export type AdminCommand =
   | { type: "close" }
   | { type: "reveal" }
   /**
-   * 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中）。
+   * 正解を強調する（正解発表中）。
    * 順番選択の問題では大会の設定によらず、押すたびに次の位置を出す（最後の2つは同時）。
    * `shown`は順番選択だけ。送った画面が見ていた「出した位置の数」で、サーバーの数と違えば何もしない
    * （2台の司会や押し直しで、1回の意図が2段階進まないように）

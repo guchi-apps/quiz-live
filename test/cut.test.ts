@@ -61,7 +61,7 @@ describe("足切りの進行", () => {
       serial += 1;
       expect((await answer(eventId, id, `answer-${serial}-${eventId}`, question!.round, choice)).status).toBe("accepted");
     }
-    await run(eventId, { type: "close" }, { type: "reveal" });
+    await run(eventId, { type: "close" }, { type: "reveal" }, { type: "highlight" });
   }
 
   it("セクションの得点を司会に配り、発表すると脱落者は答えられない", async () => {
@@ -154,7 +154,7 @@ describe("足切りの進行", () => {
     const { a, b, c } = await start(id);
     await run(id, { type: "open" }, { type: "close" });
     expect((await command(id, { type: "cut", after: 1, rule: { type: "points", value: 0 } })).status).toBe(409);
-    await run(id, { type: "reveal" });
+    await run(id, { type: "reveal" }, { type: "highlight" });
     await play(id, { [a]: 1, [b]: 1, [c]: 2 });
     expect((await command(id, { type: "cut", after: 2, rule: { type: "points", value: 5 } })).status).toBe(409);
     expect((await command(id, { type: "cut", after: 1, rule: { type: "points", value: 1 } })).status).toBe(409);
@@ -164,7 +164,7 @@ describe("足切りの進行", () => {
 
   it.each(["idle", "ranking"] as const)("正解を強調する前に%sへ移っても足切りできない", async (type) => {
     const id = `cut-manual-${type}`;
-    expect((await upload(id, config({ questions, tiebreak: "none", revealHighlight: "manual" }))).status).toBe(200);
+    expect((await upload(id, config({ questions, tiebreak: "none" }))).status).toBe(200);
     await stubOf(id).addParticipant({ nickname: "あさ", teamCode: null, recoveryHash: "a" });
     const cut = { type: "cut", after: 1, rule: { type: "points", value: 0 } } as const;
     await run(id, { type: "open" }, { type: "close" }, { type: "reveal" }, { type });
@@ -202,7 +202,7 @@ describe("足切りの進行", () => {
     ];
     expect((await upload(id, config({ mode: "team", teams }))).status).toBe(200);
     await stubOf(id).addParticipant({ nickname: "あさ", teamCode: "red", recoveryHash: "x" });
-    await run(id, { type: "open" }, { type: "close" }, { type: "reveal" });
+    await run(id, { type: "open" }, { type: "close" }, { type: "reveal" }, { type: "highlight" });
     expect((await state<AdminState>(id, "admin")).cutting).toBeNull();
     expect((await command(id, { type: "cut", after: 1, rule: { type: "points", value: 0 } })).status).toBe(409);
   });
