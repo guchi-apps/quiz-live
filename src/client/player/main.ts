@@ -5,7 +5,7 @@ import type {
   RecoverRequest,
   RegisterRequest,
 } from "../../shared/protocol.js";
-import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
+import { connect, type Connection, type KeyValueStore, type ConnectionStatus } from "../common/connection.js";
 import { imageUrl, preloadPictures } from "../common/picture.js";
 import { applyTheme, setupColorModeChoices } from "../common/theme.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
@@ -68,7 +68,7 @@ function start({ eventId, teamCode }: JoinUrl) {
   let receipt: Receipt | null = null;
   let recovering = false;
   let showingCode = false;
-  let connected = false;
+  let status: ConnectionStatus = "connecting";
   let missing = false;
   /** 制限時間が終わる時刻（`performance.now()`基準） */
   let limitAt = 0;
@@ -99,7 +99,7 @@ function start({ eventId, teamCode }: JoinUrl) {
         recovering,
         showingCode,
         holdingReveal: performance.now() < revealAt,
-        connected,
+        connection: status,
         missing,
         pending: connection?.pendingAnswer ?? null,
         receipt,
@@ -164,7 +164,7 @@ function start({ eventId, teamCode }: JoinUrl) {
   /** 切れたことに気付かないまま送り続けると、締め切りに間に合わないことがある */
   function watch(answerId: string) {
     setTimeout(() => {
-      if (connected && connection.pendingAnswer?.answerId === answerId) connection.wake();
+      if (status === "open" && connection.pendingAnswer?.answerId === answerId) connection.wake();
     }, ANSWER_CHECK_MS);
     render();
   }
@@ -237,15 +237,15 @@ function start({ eventId, teamCode }: JoinUrl) {
       role: "player",
       baseUrl: location.origin,
       participantId: () => identity?.participantId ?? null,
-      onStatus: (status) => {
-        connected = status === "open";
+      onStatus: (next) => {
+        status = next;
         // 接続を作っている最中（`connect`の中）から呼ばれる最初の通知では描かない
-        if (status !== "connecting") render();
+        if (next !== "connecting") render();
       },
       onState: (next) => onState(next as PlayerState),
       onNotFound: () => {
         missing = true;
-        connected = false;
+        status = "reconnecting";
         clearInterval(ticker);
         render();
       },

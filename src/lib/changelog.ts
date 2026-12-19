@@ -17,6 +17,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.22.1",
+    date: "2026-12-20",
+    changes: [
+      "参加者画面の接続状態を、文字ではなく丸の色で分かりやすく表示するようにしました（緑＝接続中、黄＝最初の接続中、赤＝再接続中）。あわせて、説明ページの回答送信後の表示を実際の画面に合わせました。",
+    ],
+  },
+  {
     version: "0.22.0",
     date: "2026-12-19",
     changes: [
