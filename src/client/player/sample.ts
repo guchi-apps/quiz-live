@@ -141,7 +141,7 @@ const model: Model = {
   teamCode: "red",
   recovering: false,
   showingCode: false,
-  connected: true,
+  connection: "open",
   pending: null,
   receipt: null,
   remainingMs: 7_000,
@@ -193,6 +193,8 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["recover", "復帰コードで戻る", { ...unregistered, recovering: true }],
   ["code", "復帰コードの確認", { showingCode: true }],
   ["idle", "待機", {}],
+  ["connecting", "待機（最初の接続中・黄の丸）", { connection: "connecting" }],
+  ["reconnecting", "待機（再接続中・赤の丸）", { connection: "reconnecting" }],
   [
     "intro",
     "操作説明（チーム戦・平均点）",
@@ -275,7 +277,7 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   [
     "sending",
     "回答後：送信待ち",
-    { state: asking, connected: false, pending: { answerId: "sample", round: 1, choice: 1 } },
+    { state: asking, connection: "reconnecting", pending: { answerId: "sample", round: 1, choice: 1 } },
   ],
   ["sent", "回答後：送信済み", { state: { ...asking, me: me(1) } }],
   ["closed", "時間が0", { state: { ...asking, phase: "closed", me: me(1) } }],

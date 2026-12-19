@@ -32,13 +32,14 @@ import {
   type Receipt,
   type ScreenInput,
 } from "./model.js";
+import type { ConnectionStatus } from "../common/connection.js";
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
 export interface Model extends Omit<ScreenInput, "hasIdentity"> {
   recoveryCode: string | null;
-  connected: boolean;
+  connection: ConnectionStatus;
   pending: AnswerInput | null;
   receipt: Receipt | null;
   remainingMs: number;
@@ -790,6 +791,13 @@ export function setupSettingsMenu() {
   });
 }
 
+/** 丸の色を見られない人のために読み上げる言葉 */
+const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
+  connecting: "接続中…",
+  open: "つながっています",
+  reconnecting: "再接続中…",
+};
+
 export function render(model: Model, actions: Actions) {
   const { state, recoveryCode } = model;
   const hasIdentity = recoveryCode !== null;
@@ -798,8 +806,8 @@ export function render(model: Model, actions: Actions) {
 
   // 大会が無ければつなぎ直さないので、接続の表示は出さない
   element("connection").hidden = model.missing === true;
-  element("connection").classList.toggle("offline", !model.connected);
-  element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
+  element("connection").dataset.status = model.connection;
+  element("connection-text").textContent = CONNECTION_LABELS[model.connection];
   const identified = hasIdentity && state?.ended !== true && model.missing !== true;
   element("event-name").textContent = state?.configured && !model.missing ? state.title : "";
   element("my-name").hidden = !identified;

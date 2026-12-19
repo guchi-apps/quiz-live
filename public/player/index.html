@@ -34,9 +34,10 @@
          高さは、下で止める残り時間の帯（#291）と合わせる */
       :root { --header-h: calc(53px + env(safe-area-inset-top)); }
       header { position: sticky; top: 0; z-index: 10; flex: none; display: flex; align-items: center; gap: 8px; height: var(--header-h); padding: calc(4px + env(safe-area-inset-top)) 8px 4px 12px; background: var(--panel); border-bottom: 1px solid var(--t-line); font-size: 0.875rem; }
-      #connection { flex: none; display: flex; align-items: center; gap: 4px; color: var(--sub); font-size: 0.6875rem; white-space: nowrap; }
-      #connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-      #connection.offline::before { background: var(--warn); }
+      /* 接続状態は丸の色だけで示す（#307）。緑=接続中、黄=最初の接続中、赤=再接続中 */
+      #connection { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); }
+      #connection[data-status="connecting"] { background: #b88a00; }
+      #connection[data-status="reconnecting"] { background: var(--ng); }
       #event-name, #my-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #event-name { flex: 1; min-width: 0; text-align: left; font-size: 0.9375rem; }
       #my-name { min-width: 0; max-width: 7em; font-size: 0.8125rem; }
@@ -279,7 +280,7 @@
   </head>
   <body>
     <header>
-      <span id="connection" class="offline" role="status"><span id="connection-text">接続中…</span></span>
+      <span id="connection" data-status="connecting" role="status"><span id="connection-text" class="sr">接続中…</span></span>
       <span id="event-name"></span>
       <span id="my-name" hidden></span>
       <button id="settings" type="button" aria-label="設定" aria-expanded="false" aria-controls="settings-menu">
