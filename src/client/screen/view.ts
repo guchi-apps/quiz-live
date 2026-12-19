@@ -544,12 +544,18 @@ export function createScreen(
         else main.append(section);
         drawCombos(reveal, false);
       }
-      if (reveal.note) {
-        note.firstElementChild!.textContent = `解説　${reveal.note}`;
-        // 出題の後に解説が足された場合だけ、ここで枠を足す
-        if (!note.isConnected) main.append(note);
-      }
+      writeNote(reveal);
       // 人数と解説の分だけ、選択肢と問題文の枠が小さくなる
+      fitText(main);
+    };
+    /** 解説の文章を書く。順番選択では全部出した後に届くので、更新のたびに呼ぶ */
+    const writeNote = (reveal: NonNullable<ScreenState["reveal"]>) => {
+      if (!reveal.note) return;
+      const text = `解説　${reveal.note}`;
+      if (note.firstElementChild!.textContent === text && note.isConnected) return;
+      note.firstElementChild!.textContent = text;
+      // 出題の後に解説が足された場合だけ、ここで枠を足す
+      if (!note.isConnected) main.append(note);
       fitText(main);
     };
     const drawCombos = (reveal: NonNullable<ScreenState["reveal"]>, highlighted: boolean) => {
@@ -621,6 +627,7 @@ export function createScreen(
         exact = next.reveal.exact ?? 0;
         last = next.reveal;
         showCounts(next.reveal);
+        writeNote(next.reveal);
         if (rule?.kind === "order") showOrder(next.reveal);
         highlight(next.reveal.highlightInMs);
       }
