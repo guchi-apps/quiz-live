@@ -17,14 +17,17 @@ import { formatSeconds, formatTotalSeconds, TIMER_LOW_SECONDS } from "../common/
 import { textColorOn } from "../common/color.js";
 import { decodePicks, formatCode } from "../../shared/picks.js";
 import {
+  answerMark,
   answerView,
   guessView,
   orderRevealing,
+  parseGuess,
   picksOf,
   pickView,
   screenOf,
   verdict,
   watchingReveal,
+  type AnswerMark,
   type AnswerView,
   type Receipt,
   type ScreenInput,
@@ -43,6 +46,10 @@ export interface Model extends Omit<ScreenInput, "hasIdentity"> {
   imageUrl: (imageId: string) => string;
   /** 複数選択・順番選択で、今選んでいる番号（まだ送っていない分を含む） */
   draft: number[];
+  /** 今の出題で、`draft`を自分で操作して、まだ送っていない */
+  draftEdited: boolean;
+  /** 今の同点決勝で、予想の入力欄を自分で書き換えて、まだ送っていない */
+  guessEdited: boolean;
 }
 
 /** 画面の操作 */
@@ -114,6 +121,11 @@ const STATUS_TEXT = {
   sending: "送信待ち… このままお待ちください",
   sent: "送信済み ✓",
 };
+
+/** 送れていない間だけ、画面全体を枠で囲む（#292） */
+function setFrame(mark: AnswerMark) {
+  element("unsent-frame").hidden = mark === null || mark === "sent";
+}
 
 function answerStatusText(
   view: AnswerView,
@@ -206,12 +218,24 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
       else if (!selected) actions.choose(index + 1);
     };
   });
-  renderPicking(question, view, picks, symbols, actions);
+  const changed =
+    !!rule && model.draftEdited && pickView(rule, picks, question.choices.length).code !== view.choice;
+  const mark = answerMark(state.phase, view, model.remainingMs, changed);
+  setFrame(mark);
+  renderPicking(question, view, picks, symbols, mark, actions);
 
   const status = element("answer-status");
   status.className = view.delivery;
+  const team = state.me?.teamAnswer ?? null;
+  let text = answerStatusText(view, closed, team, symbols, question);
+  if (mark === "unsent" && !rule) text = "まだ回答していません。1つ押してください";
+  else if (mark === "sent" && !team) text = "✓ 回答を送信しました";
+  // 選び直した後は「送信済み」を出さない（送信のボタンの上に、未送信を出している）
+  else if (mark === "changed") text = "";
   // 観戦中のことは、問題の上に出している
-  status.textContent = watching ? "" : answerStatusText(view, closed, state.me?.teamAnswer ?? null, symbols, question);
+  status.textContent = watching ? "" : text;
+  // 文言が無いとき（複数選択・順番選択の未送信）は、色の付いた空の枠を出さない
+  status.dataset.mark = status.textContent ? (mark ?? "") : "";
 }
 
 /** 複数選択・順番選択の、答え方の案内・選んだ順・送信のボタン */
@@ -220,6 +244,7 @@ function renderPicking(
   view: AnswerView,
   picks: number[],
   symbols: string[],
+  mark: AnswerMark,
   actions: Actions,
 ) {
   const rule = question.pick;
@@ -261,10 +286,15 @@ function renderPicking(
   reset.hidden = rule.kind !== "order";
   reset.disabled = picks.length === 0;
   reset.onclick = actions.reset;
+  const unsent = mark === "unsent" || mark === "changed";
+  const warning = element("pick-unsent");
+  warning.hidden = !unsent;
+  warning.textContent = `${mark === "changed" ? "変更は" : ""}まだ送信されていません${complete ? " ▼ 下を押してください" : ""}`;
   // 送った回答と同じ選び方なら、送り直さない
   const unchanged = view.delivery !== "none" && view.choice === code;
   const submit = element<HTMLButtonElement>("pick-submit");
   submit.disabled = !complete || unchanged;
+  submit.classList.toggle("urge", unsent && !submit.disabled);
   submit.textContent = unchanged
     ? "送信済み"
     : complete
@@ -595,11 +625,25 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
   const by = view.delivery === "sent" ? (me.tiebreak?.by ?? null) : null;
   element("tb-by").textContent = by && !by.mine ? `${by.nickname}さんが送りました` : "";
 
+  const changed = model.guessEdited && parseGuess(input.value) !== view.value;
+  const mark = eligible && !result ? answerMark(state.phase, view, model.remainingMs, changed) : null;
+  setFrame(mark);
+  const unsent = mark === "unsent" || mark === "changed";
+  element("guess-submit").classList.toggle("urge", unsent && parseGuess(input.value) !== null);
+
   const status = element("tb-status");
+  status.dataset.mark = mark ?? "";
   status.hidden = !eligible || !!result;
   status.className = view.delivery;
+  const how = team
+    ? "チームで相談して、誰か1人が送ってください。予想はチームで1つです"
+    : "数値を入力してください。正解に近い人が上の順位です";
   status.textContent =
-    view.delivery === "late"
+    mark === "changed"
+      ? "変更はまだ送信されていません"
+      : mark === "sent"
+        ? "✓ 回答を送信しました"
+        : view.delivery === "late"
       ? view.value === null
         ? "時間内に届きませんでした"
         : "変更は間に合いませんでした"
@@ -607,9 +651,9 @@ function renderTiebreak(state: PlayerState, tiebreak: TiebreakView, model: Model
         ? STATUS_TEXT[view.delivery]
         : closed
           ? "未回答"
-          : team
-            ? "チームで相談して、誰か1人が送ってください。予想はチームで1つです"
-            : "数値を入力してください。正解に近い人が上の順位です";
+          : mark === "unsent"
+            ? `まだ回答していません。${how}`
+            : how;
 
   const spectating = element("tb-spectator");
   spectating.hidden = eligible || !!result;
@@ -782,6 +826,8 @@ export function render(model: Model, actions: Actions) {
   element("code").textContent = recoveryCode ?? "";
   element("code-name").textContent = me ? `ニックネーム「${me.nickname}」と一緒に使います。` : "";
 
+  // 回答中の画面だけが、下で出し直す
+  setFrame(null);
   if (!state) return;
   if (screen.name === "idle") {
     setTeam(element("team"), me?.team ?? undefined);

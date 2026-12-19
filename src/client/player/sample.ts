@@ -147,6 +147,8 @@ const model: Model = {
   remainingMs: 7_000,
   imageUrl: sampleImageUrl,
   draft: [],
+  draftEdited: false,
+  guessEdited: false,
 };
 
 const unregistered: Partial<Model> = {
@@ -255,6 +257,16 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ],
   ["order", "出題中（順番選択）", { state: { ...asking, question: order }, draft: [2, 4] }],
   ["order-sent", "出題中（順番選択・送信済み）", { state: { ...asking, question: order, me: me(2413) } }],
+  [
+    "order-changed",
+    "出題中（順番選択・送った後に選び直し）",
+    { state: { ...asking, question: { ...order, allowChange: true }, me: me(2413) }, draft: [2, 4, 3, 1], draftEdited: true },
+  ],
+  [
+    "multi-sending",
+    "出題中（複数選択・送信待ち）",
+    { state: { ...asking, question: multi }, draft: [1, 3], pending: { answerId: "sample", round: 1, choice: 13 } },
+  ],
   ["multi-reveal", "正解発表（複数選択・正解）", { state: pickRevealed(multi, 13, 13) }],
   ["multi-reveal-partial", "正解発表（複数選択・一部だけ当たり）", { state: pickRevealed(multi, 13, 12) }],
   ["order-step", "正解発表（順番選択・1つずつ発表中）", { state: pickRevealed(order, 2431, 2413, 1) }],
@@ -301,6 +313,11 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ],
   ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
   ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
+  [
+    "tiebreak-change",
+    "同点決勝：送信済み（書き換えられる）",
+    { state: { ...guessing(330), tiebreak: { ...tiebreak, allowChange: true } } },
+  ],
   [
     "tiebreak-teammate",
     "同点決勝：チームの別の人が送信済み",
@@ -424,7 +441,7 @@ async function start() {
     }, 1500);
   };
   const redraw = (draft: number[]) => {
-    current = { ...current, draft };
+    current = { ...current, draft, draftEdited: true };
     render(current, actions);
   };
   const actions: Actions = {
@@ -438,6 +455,7 @@ async function start() {
       const pick = current.state?.question?.pick;
       if (!pick) return;
       const sorted = pick.kind === "order" ? current.draft : [...current.draft].sort((a, b) => a - b);
+      current = { ...current, draftEdited: false };
       choose(Number(sorted.join("")));
     },
   };
@@ -447,10 +465,15 @@ async function start() {
     picker.value = sample[0];
     history.replaceState(null, "", `#${sample[0]}`);
     element("answers").dataset.key = "";
+    element("guess").dataset.round = "";
     current = { ...model, ...sample[2] };
     render(current, actions);
   }
 
+  element("guess").addEventListener("input", () => {
+    current = { ...current, guessEdited: true };
+    render(current, actions);
+  });
   picker.addEventListener("change", () => show(picker.value));
   show(location.hash.slice(1));
 }
