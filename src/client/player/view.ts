@@ -181,6 +181,8 @@ function renderQuestion(state: PlayerState, question: QuestionView, model: Model
         return button;
       }),
     );
+    // 選択肢の欄がスクロールする画面（#281）では、前の問題の位置を引き継がない
+    answers.scrollTop = 0;
   }
   const rule = question.pick;
   // 複数選択・順番選択は、押せる間は選んでいる途中の番号、押せなくなったら記録された回答を出す
