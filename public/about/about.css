@@ -97,6 +97,7 @@ body { margin: 0; background: var(--t-bg); }
 .field { padding:5cqw; border-radius:5cqw; background:#fff; color:#14182e; text-align:left; }
 .go { padding:5cqw; border-radius:5cqw; background:#fff; color:#10142b; }
 .ph .ok { color:#3ddc84; }
+.ph .ok:not(.huge) { font-size:6.8cqw; }
 .ph .huge { font-size:20cqw; color:#ffd23f; font-weight:900; margin:0; }
 .ph .card { padding:5cqw; border-radius:6cqw; background:var(--t-panel); }
 .ph .steps li { margin-bottom:3cqw; padding:4cqw; border-radius:5cqw; background:var(--t-panel); text-align:left; font-size:7cqw; }
