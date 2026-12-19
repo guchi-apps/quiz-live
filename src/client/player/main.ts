@@ -7,7 +7,7 @@ import type {
 } from "../../shared/protocol.js";
 import { connect, type Connection, type KeyValueStore } from "../common/connection.js";
 import { imageUrl, preloadPictures } from "../common/picture.js";
-import { applyTheme, setupColorMode } from "../common/theme.js";
+import { applyTheme, setupColorModeChoices } from "../common/theme.js";
 import { identityStore, parseJoinPath, type JoinUrl } from "./identity.js";
 import {
   answerView,
@@ -19,7 +19,7 @@ import {
   togglePick,
   type Receipt,
 } from "./model.js";
-import { element, render as renderView, renderTimer } from "./view.js";
+import { element, render as renderView, renderTimer, setupSettingsMenu } from "./view.js";
 
 /** 回答の返事がこれだけ来なければ、接続が生きているかを確かめる */
 const ANSWER_CHECK_MS = 3500;
@@ -374,7 +374,8 @@ function start({ eventId, teamCode }: JoinUrl) {
   render();
 }
 
-setupColorMode(element<HTMLButtonElement>("color-mode"), localStore());
+setupColorModeChoices(element("color-mode"), localStore());
+setupSettingsMenu();
 
 const url = parseJoinPath(location.pathname);
 if (url) start(url);

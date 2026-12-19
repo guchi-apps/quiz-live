@@ -687,6 +687,25 @@ function renderIntro(state: PlayerState) {
   next.textContent = text.next?.replace(/ /g, "") ?? "";
 }
 
+/** 右上の設定（復帰コード・画面の表示）の開閉。外側を押すかEscで閉じる */
+export function setupSettingsMenu() {
+  const button = element<HTMLButtonElement>("settings");
+  const menu = element("settings-menu");
+  const backdrop = element("settings-backdrop");
+  const setOpen = (open: boolean) => {
+    menu.hidden = backdrop.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => setOpen(menu.hidden));
+  backdrop.addEventListener("click", () => setOpen(false));
+  element("badge").addEventListener("click", () => setOpen(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || menu.hidden) return;
+    setOpen(false);
+    button.focus();
+  });
+}
+
 export function render(model: Model, actions: Actions) {
   const { state, recoveryCode } = model;
   const hasIdentity = recoveryCode !== null;
@@ -697,8 +716,11 @@ export function render(model: Model, actions: Actions) {
   element("connection").hidden = model.missing === true;
   element("connection").classList.toggle("offline", !model.connected);
   element("connection-text").textContent = model.connected ? "つながっています" : "再接続中…";
-  element("who").hidden = !hasIdentity || state?.ended === true || model.missing === true;
+  const identified = hasIdentity && state?.ended !== true && model.missing !== true;
+  element("event-name").textContent = state?.configured && !model.missing ? state.title : "";
+  element("my-name").hidden = !identified;
   element("my-name").textContent = me?.nickname ?? "";
+  element("badge").hidden = !identified;
 
   for (const view of document.querySelectorAll<HTMLElement>("[data-screen]")) {
     view.hidden = view.dataset.screen !== screen.name;

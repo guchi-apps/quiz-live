@@ -4,10 +4,10 @@
  */
 import { THEMES, type PlayerState, type QuestionView, type ThemeId, type TiebreakView } from "../../shared/protocol.js";
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
-import { applyTheme, setupColorMode } from "../common/theme.js";
+import { applyTheme, setupColorModeChoices } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import { togglePick } from "./model.js";
-import { element, render, type Actions, type Model } from "./view.js";
+import { element, render, type Actions, type Model, setupSettingsMenu } from "./view.js";
 
 const question: QuestionView = {
   round: 1,
@@ -391,7 +391,8 @@ async function start() {
   themes.addEventListener("change", () => applyTheme(themes.value as ThemeId, null));
   applyTheme(THEMES[0], null);
   document.body.replaceChildren(picker, themes, ...page.body.children);
-  setupColorMode(element<HTMLButtonElement>("color-mode"), null);
+  setupColorModeChoices(element("color-mode"), null);
+  setupSettingsMenu();
 
   let current: Model = model;
   // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる
