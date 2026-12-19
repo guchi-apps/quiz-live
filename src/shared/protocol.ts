@@ -85,8 +85,8 @@ export interface RevealView {
   answer: number;
   note: string | null;
   /**
-   * 選択肢ごとの人数。複数選択はその選択肢を選んだ人数、順番選択はその選択肢を正しい位置に置いた人数
-   * （`src/shared/picks.ts`の`choiceCounts`）
+   * 選択肢ごとの人数。複数選択はその選択肢を選んだ人数、順番選択は1番目からその選択肢の位置まで順番通りに
+   * 合っている人数（`src/shared/picks.ts`の`choiceCounts`）
    */
   counts: number[];
   /** 複数選択・順番選択だけ。正解（完全一致）の人数 */
@@ -488,17 +488,17 @@ export const GUESS_LIMIT = 1_000_000_000;
  */
 export const CLIENT_GENERATION = 1;
 
-/**
- * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
- * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
- * これとは別に、生存確認の文字列`ping`には`pong`が返る。
- */
 /** 効果音を鳴らしている画面の数 */
 export interface SoundOn {
   screen: number;
   admin: number;
 }
 
+/**
+ * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
+ * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
+ * これとは別に、生存確認の文字列`ping`には`pong`が返る。
+ */
 export type ClientMessage =
   /** `client`は画面の世代（`CLIENT_GENERATION`）。無ければ古いファイルのままの画面とみなす */
   | { type: "hello"; participantId: string | null; client?: number }

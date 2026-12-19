@@ -107,9 +107,11 @@ button.chip { cursor: pointer; }
 main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "left live" "left rank"; grid-template-rows: auto 1fr; }
 .card { background: var(--row); border-radius: 14px; padding: 14px 16px; min-width: 0; }
 .sec { min-width: 0; scroll-margin-top: 8px; }
-/* まとまりの中の行（設定、結果・管理、ログイン）。区切り線は左を少し空けて引く */
+/* まとまりの中の行（設定、結果・管理、ログイン）。区切り線は左を少し空けて引く。
+   左の余白を行の色で塗りつぶす作りにすると、ホバーで色を変えた行の左端が欠ける（#294）ので、線は背景で引く。
+   行のホバーは `background` ではなく `background-color` で塗る（線が消えるため） */
 .grp > :not([hidden]) ~ :is(.item, .line, .item-box):not([hidden]),
-.grp > :not([hidden]) ~ :not([hidden]) > .item { box-shadow: inset 16px 0 var(--row), inset 0 1px var(--line); }
+.grp > :not([hidden]) ~ :not([hidden]) > .item { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-position: 16px 0; background-size: 100% 1px; }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 11px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; touch-action: manipulation; }
 .item::after { content: "›"; content: "›" / ""; margin-left: auto; color: var(--t-border); font-size: 1.2rem; }
 .item.out::after { content: "↗"; content: "↗" / ""; }
@@ -338,7 +340,7 @@ header:has(+ .menu) { border-bottom: 0; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
-  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 人数。ライト／ダークの切り替えは出さない */
+  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 効果音 → 人数。ライト／ダークの切り替えは出さない */
   #app-view > header { position: sticky; top: 0; z-index: 2; }
   #app-view > header > b { flex: 1 1 0; }
   #app-view > header > .spacer, #color-mode { display: none; }
@@ -357,7 +359,7 @@ header:has(+ .menu) { border-bottom: 0; }
   #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
   #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 12px; }
-  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 「音を出す」 → 問題の一覧 → 順位 */
+  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 問題の一覧 → 順位 */
   .left, .stage, .live { display: contents; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
   .preview.sec .preview-head h2 { font-size: 0.8rem; }
@@ -402,11 +404,19 @@ header:has(+ .menu) { border-bottom: 0; }
 
 /* ---- 大会の設定の入力ページ（/admin/config） ---- */
 /* 見出しはまとまりの外に置き、中は「左に項目名・右に入力」の行を区切り線で並べる（設定アプリの形） */
-.editor-page { padding-bottom: var(--bottom); --top: 108px; --bottom: 110px; }
+.editor-page { padding-bottom: var(--bottom); --crumbs: 0px; --top: calc(108px + var(--crumbs)); --bottom: 110px; }
+.editor-page:has(#crumbs:not([hidden])) { --crumbs: 44px; }
 /* 保存できない知らせが出ている間は、最後の欄が隠れないように下を広く空ける */
 .editor-page:has(#blocked:not([hidden])) { --bottom: 210px; }
 /* 上に固定する部分の高さ。目次や誤りの欄が隠れないように使う */
-.editor-page:has(.live-alert:not([hidden])) { --top: 152px; }
+.editor-page:has(.live-alert:not([hidden])) { --top: calc(152px + var(--crumbs)); }
+/* パンくず。高さは上の --crumbs と合わせる */
+.crumbs { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; background: var(--t-panel); border-bottom: 1px solid var(--t-line); font-size: 0.9rem; white-space: nowrap; }
+.crumbs a { flex: none; padding: 5px 12px 5px 10px; border-radius: 9px; background: var(--t-bg); font-weight: bold; text-decoration: none; }
+.crumbs a:hover { background: var(--t-raised); }
+.crumbs a:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+.crumbs span { color: var(--t-border); }
+.crumbs b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar { position: sticky; top: 0; z-index: 1; }
 /* スマホのメニューは、下の保存の欄より手前に出す */
 .topbar:has(.menu.open) { z-index: 3; }
@@ -453,7 +463,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .gcap { margin: 0; padding: 10px 16px 2px; font-size: 0.72rem; font-weight: bold; letter-spacing: 0.08em; color: var(--t-ink); }
 /* 行の区切り線は、左を少し空けて引く */
 .grp > :is(.field, .team-row, .qcard, .add-row) + :is(.field, .team-row, .qcard, .add-row),
-.grp > .field-error + :is(.field, .team-row, .qcard, .add-row) { box-shadow: inset 16px 0 var(--row), inset 0 1px var(--line); }
+.grp > .field-error + :is(.field, .team-row, .qcard, .add-row) { background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-position: 16px 0; background-size: 100% 1px; }
 .grp > .field-error { margin: -4px 16px 0; padding-bottom: 10px; }
 
 /* 1行の項目。項目名と説明は左、入力は右 */
@@ -512,6 +522,127 @@ header:has(+ .menu) { border-bottom: 0; }
 .explain p { margin: 0 0 4px; }
 .explain p:last-child { margin: 0; }
 
+/* チーム */
+.team-row { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }
+.team-row input[type="color"] { flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+.team-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.team-row input[type="color"]::-webkit-color-swatch { border: 2px solid var(--t-border); border-radius: 50%; }
+.team-row input[type="color"]::-moz-color-swatch { border: 2px solid var(--t-border); border-radius: 50%; }
+.team-row input[type="color"]:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 2px; }
+.team-name { flex: 1; min-width: 0; }
+/* 名前を消す×は欄の右端に重ねる。押せる範囲は44pxで、丸は小さく見せる */
+.team-name { position: relative; display: flex; }
+.team-name input { padding-right: 44px; }
+.team-name .clear { position: absolute; top: 0; bottom: 0; right: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--t-text); cursor: pointer; touch-action: manipulation; }
+.team-name .clear span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--t-border); font-size: 15px; line-height: 1; }
+.team-name input:placeholder-shown + .clear { display: none; }
+.team-row.bad input:not([type="color"]) { border: 2px solid var(--t-ng); }
+.add-row { display: block; width: 100%; border: 0; background: none; color: var(--t-link); font: inherit; font-weight: bold; text-align: left; padding: 14px 16px; cursor: pointer; }
+.add-row:hover:not(:disabled) { background-color: var(--t-raised); }
+.add-row:disabled { opacity: 0.4; cursor: default; }
+.add-row:focus-visible { outline: 2px solid var(--t-ink); outline-offset: -2px; }
+
+/* チームの戦い方 */
+.options { display: grid; }
+.option { position: relative; display: block; cursor: pointer; }
+.option + .option { box-shadow: inset 52px 0 var(--row), inset 0 1px var(--line); }
+.option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.option > span { display: block; padding: 11px 16px 11px 52px; position: relative; }
+.option > span::before { content: ""; position: absolute; left: 16px; top: 14px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--t-border); box-sizing: border-box; }
+.option input:checked + span::before { border: 6px solid #2b5ce6; background: #fff; }
+.option input:focus-visible + span { outline: 2px solid var(--t-ink); outline-offset: -2px; }
+.option b { display: block; font-weight: 500; }
+.option small { color: var(--t-sub); font-size: 0.8rem; }
+
+/* 問題の一覧。閉じた問題は1行、開いた問題だけ下に編集欄を広げる */
+.qcard { min-width: 0; }
+.qhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; min-height: 58px; }
+.qno { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--t-raised); font-weight: 800; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.qcard.bad .qno { background: color-mix(in srgb, var(--t-ng) 25%, transparent); color: var(--t-ng); }
+.qcard.bad .qtitle { color: var(--t-ng); }
+.qmain { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.qtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { display: flex; flex-wrap: wrap; gap: 5px; }
+.meta span { font-size: 0.72rem; color: var(--t-sub); background: var(--well); border-radius: 6px; padding: 1px 7px; }
+.meta .ok { color: var(--t-ok); }
+.meta .no { color: var(--t-warn); }
+/* 答え方の印（#248） */
+.meta .multi { background: #3b2d7a; color: #d9ceff; }
+.meta .order { background: #0d4f55; color: #9ff5ef; }
+.qhead .mini { background: transparent; border-color: transparent; color: var(--t-sub); font-size: 0.85rem; }
+.qhead .mini:hover:not(:disabled) { background: var(--t-raised); }
+.qhead .mini.edit { border-color: var(--t-border); color: var(--t-link); padding: 6px 12px; }
+.qhead .mini.del { border-color: transparent; }
+/* 編集欄の地は入力欄の既定の色と同じなので、入力欄の方をカードの色と細い枠にする */
+.qbody { padding: 16px 16px 4px; border-top: 1px solid var(--line); background: var(--t-bg); --field-bg: var(--row); --field-line: var(--t-border); }
+.editor .mini { flex: none; min-width: 36px; min-height: 36px; }
+.editor .mini.del { background: transparent; border-color: #e5484d; color: var(--t-ng); }
+.editor .add { margin-top: 4px; background: transparent; border: 1.5px dashed var(--t-border); color: var(--t-link); border-radius: 12px; }
+.editor .add:hover:not(:disabled) { background: var(--t-bg); }
+.qlist + .pair, .qlist + .add, .qlist + .field-error + .pair, .qlist + .field-error + .add { margin-top: 10px; }
+
+/* 問題・同点決勝の問題の編集。広い画面は中央、スマホは全画面。中身だけがスクロールする */
+.q-dialog { padding: 0; width: min(680px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; }
+.q-dialog[open] { display: flex; flex-direction: column; }
+.q-dialog input { margin-bottom: 0; }
+.qd-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--line); }
+.qd-head .qno { margin: 0; }
+.qd-head h2 { flex: 1; min-width: 0; margin: 0; }
+.editor .qd-head .mini { min-width: 44px; min-height: 44px; font-size: 1.3rem; background: transparent; border-color: transparent; color: var(--t-sub); }
+.q-dialog .qbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 0; }
+.qd-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.qd-foot small { flex: 1 1 160px; color: var(--t-sub); font-size: 0.78rem; text-align: right; }
+.qd-foot .btn { width: auto; margin-left: auto; padding: 11px 26px; }
+.editor-page:has(.q-dialog[open]) { overflow: hidden; }
+
+/* 問題のCSVの書き出し・読み込み */
+.csvbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; }
+.csv-text { flex: 1 1 240px; }
+.csv-text small { display: block; color: var(--t-sub); font-size: 0.8rem; }
+.csv-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 0 1 auto; }
+.csv-buttons .btn { padding: 10px 14px; white-space: nowrap; }
+@media (max-width: 700px) { .csv-buttons { flex: 1 1 100%; } }
+
+/* 選択肢のタイル。正解の選択肢は緑の枠 */
+.editor .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice-row { display: grid; grid-template-columns: 28px 72px minmax(0, 1fr); align-items: center; gap: 8px 10px; background: var(--well); border: 1.5px solid transparent; border-radius: 12px; padding: 10px; }
+/* 画像の列が無いので、入力欄が残りの幅を使う（全ての画面幅） */
+.choice-row.no-image { grid-template-columns: 28px minmax(0, 1fr); }
+.choice-row:has(.correct-toggle input:checked) { border-color: #2fae6d; background: color-mix(in srgb, var(--t-ok) 12%, transparent); }
+.choice-row .mark { flex: none; }
+.choice-row.bad { border-color: var(--t-ng); }
+.choice-row.bad .choice-input > input { border: 2px solid var(--t-ng); }
+.slot { flex: none; width: 72px; }
+.slot .empty { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border: 1.5px dashed var(--t-border); border-radius: 7px; font-size: 0.75rem; color: var(--t-link); }
+.choice-input { min-width: 0; }
+.choice-acts { grid-column: 2 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.correct-toggle span { display: block; min-width: 64px; text-align: center; border: 1px solid var(--t-border); border-radius: 8px; padding: 7px 8px; font-size: 0.85rem; color: var(--t-sub); }
+.correct-toggle input:checked + span { border-color: #2fae6d; color: var(--t-ok); background: color-mix(in srgb, var(--t-ok) 18%, transparent); font-weight: bold; }
+/* 順番選択の正解。押した順に「N番目」を付ける */
+.order-toggle { min-width: 72px; }
+.order-toggle.on:disabled { opacity: 1; border-color: #0f766e; color: #fff; background: #0f766e; font-weight: bold; cursor: default; }
+.choice-row:has(.order-toggle.on) { border-color: #18a7a7; }
+.order-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; color: var(--t-sub); font-size: 0.85rem; }
+.correct-toggle input:checked + span::before { content: "✓ "; }
+.image-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.image-actions:empty { display: none; }
+/* ファイル選択は見えなくして、ラベルを押して開く（キーボードでも選べるように要素は残す） */
+.editor label.file { position: relative; cursor: pointer; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
+.file.mini { display: inline-grid; align-content: center; }
+.file:focus-within { outline: 2px solid var(--t-ink); outline-offset: 1px; }
+.editor .choices + .mini { margin-top: 8px; }
+
+.banner { border-radius: 12px; padding: 10px 14px; border: 1px solid #f5b82e; background: color-mix(in srgb, var(--t-warn) 15%, transparent); overflow-wrap: anywhere; }
+.banner.failed { border-color: var(--t-ng); background: color-mix(in srgb, var(--t-ng) 16%, transparent); }
+.banner ul { margin: 4px 0 0; padding-left: 20px; }
+.banner .pair { margin-top: 10px; }
+.banner a { color: var(--t-text); }
+.text-link { border: 0; background: none; padding: 0; font: inherit; color: var(--t-text); text-decoration: underline; cursor: pointer; }
+
+/* 保存の欄は、画面の下に浮いた1本にする */
+.dock { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); pointer-events: none; }
+.dock > * { pointer-events: auto; }
 .dock .toast { position: static; align-self: center; margin: 0 0 10px; }
 .save-bar { align-self: center; width: min(760px, 100%); display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; background: var(--t-panel); border: 1px solid var(--t-border); border-radius: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 50%); }
 .save-bar span { flex: 1; min-width: 0; font-size: 0.86rem; color: var(--t-sub); }
@@ -526,8 +657,9 @@ header:has(+ .menu) { border-bottom: 0; }
   .outline { display: none; }
 }
 @media (max-width: 700px) {
-  .editor-page { --top: 64px; --bottom: 100px; }
-  .editor-page:has(.live-alert:not([hidden])) { --top: 108px; }
+  .editor-page { --top: calc(64px + var(--crumbs)); --bottom: 100px; }
+  .editor-page:has(.live-alert:not([hidden])) { --top: calc(108px + var(--crumbs)); }
+  .crumbs { padding: 0 12px; }
   .editor { padding: 14px 12px 10px; }
   #form { gap: 24px; }
   .page-title { font-size: 1.35rem; }

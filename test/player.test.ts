@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { choiceSymbols, pickGuide } from "../src/client/common/choices";
 import {
+  answerMark,
   answerView,
   guessView,
   outdated,
@@ -135,6 +136,30 @@ describe("回答の表示", () => {
     const receipt: Receipt = { round: 5, status: "accepted", choice: 1 };
     expect(receiptFromState(playerState({}, 4), receipt)).toMatchObject({ choice: 4 });
     expect(receiptFromState(playerState(), receipt)).toBe(receipt);
+  });
+});
+
+describe("未送信の印", () => {
+  const none = { delivery: "none", canAnswer: true } as const;
+  const sent = { delivery: "sent", canAnswer: true } as const;
+
+  it("送れていない間は未送信、送れたら送信済み", () => {
+    expect(answerMark("question", none, 9000, false)).toBe("unsent");
+    expect(answerMark("question", { delivery: "sending", canAnswer: false }, 9000, false)).toBe("sending");
+    expect(answerMark("question", { delivery: "sent", canAnswer: false }, 9000, false)).toBe("sent");
+  });
+
+  it("送った後に自分で選び直したら、送り直すまで未送信にする", () => {
+    expect(answerMark("question", sent, 9000, true)).toBe("changed");
+    expect(answerMark("question", sent, 9000, false)).toBe("sent");
+    expect(answerMark("question", { delivery: "sending", canAnswer: true }, 9000, true)).toBe("changed");
+  });
+
+  it("締め切り後・間に合わない回答・観戦中は出さない", () => {
+    expect(answerMark("closed", none, 9000, false)).toBeNull();
+    expect(answerMark("question", none, 0, false)).toBeNull();
+    expect(answerMark("question", { delivery: "late", canAnswer: false }, 9000, false)).toBeNull();
+    expect(answerMark("question", { delivery: "none", canAnswer: false }, 9000, false)).toBeNull();
   });
 });
 

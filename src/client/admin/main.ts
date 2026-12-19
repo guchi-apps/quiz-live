@@ -320,12 +320,14 @@ async function deleteEvent() {
 // ---- 効果音 ----
 
 const sound = createEventSound();
+/** 効果音の読み込み中。途中で状態が届いて描き直しても、切り替えを押せないままにする */
+let soundLoading = false;
 
 /**
  * 見出しの効果音のチップと小窓（#284）。この端末のオン・オフと、ほかの端末（スクリーン・ほかの司会用画面）で
  * 鳴っているかを出す
  */
-function renderSoundButton(loading = false, message?: string) {
+function renderSoundButton(message?: string) {
   const status = soundStatus(sound.enabled, state?.soundOn);
   const button = element<HTMLButtonElement>("sound-button");
   button.classList.toggle("on", status.on);
@@ -333,9 +335,9 @@ function renderSoundButton(loading = false, message?: string) {
   button.querySelector(".sound-label")!.textContent = status.label;
 
   const toggle = element<HTMLButtonElement>("sound-toggle");
-  toggle.disabled = loading;
+  toggle.disabled = soundLoading;
   toggle.setAttribute("aria-checked", String(sound.enabled));
-  if (loading) element("sound-message").textContent = "読み込み中…";
+  if (soundLoading) element("sound-message").textContent = "読み込み中…";
   else if (message !== undefined) element("sound-message").textContent = message;
   element("sound-overlap").hidden = !status.overlap;
   element("sound-list").replaceChildren(
@@ -351,15 +353,18 @@ async function toggleSound() {
   if (sound.enabled) {
     sound.disable();
     connection?.setSound(false);
-    return renderSoundButton(false, "");
+    return renderSoundButton("");
   }
-  renderSoundButton(true);
+  soundLoading = true;
+  renderSoundButton();
   const target = eventId;
   const result = await sound.enable(target, store.keyFor(target));
+  // 別の大会へ移った後の結果は捨てる（読み込み中の印は`open`が戻す）
   if (target !== eventId) return;
-  if (result !== "ok") return renderSoundButton(false, ENABLE_ERRORS[result]);
+  soundLoading = false;
+  if (result !== "ok") return renderSoundButton(ENABLE_ERRORS[result]);
   connection?.setSound(true);
-  renderSoundButton(false, sound.skipped.length > 0 ? skippedMessage(sound.skipped) : "");
+  renderSoundButton(sound.skipped.length > 0 ? skippedMessage(sound.skipped) : "");
 }
 
 function openSoundPanel(opened: boolean) {
@@ -1131,7 +1136,8 @@ function open(id: string) {
   sound.update(null);
   eventId = id;
   state = null;
-  renderSoundButton(false, "");
+  soundLoading = false;
+  renderSoundButton("");
   shownList = "";
   shownRanking = "";
   shownTie = "";

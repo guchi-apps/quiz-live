@@ -4,10 +4,10 @@
  */
 import { THEMES, type PlayerState, type QuestionView, type ThemeId, type TiebreakView } from "../../shared/protocol.js";
 import { SAMPLE_IMAGE_IDS, sampleImageUrl } from "../common/sample-pictures.js";
-import { applyTheme, setupColorMode } from "../common/theme.js";
+import { applyTheme, setupColorModeChoices } from "../common/theme.js";
 import { THEME_LABELS } from "../common/theme-model.js";
 import { togglePick } from "./model.js";
-import { element, render, type Actions, type Model } from "./view.js";
+import { element, render, type Actions, type Model, setupSettingsMenu } from "./view.js";
 
 const question: QuestionView = {
   round: 1,
@@ -147,6 +147,8 @@ const model: Model = {
   remainingMs: 7_000,
   imageUrl: sampleImageUrl,
   draft: [],
+  draftEdited: false,
+  guessEdited: false,
 };
 
 const unregistered: Partial<Model> = {
@@ -255,7 +257,18 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ],
   ["order", "出題中（順番選択）", { state: { ...asking, question: order }, draft: [2, 4] }],
   ["order-sent", "出題中（順番選択・送信済み）", { state: { ...asking, question: order, me: me(2413) } }],
+  [
+    "order-changed",
+    "出題中（順番選択・送った後に選び直し）",
+    { state: { ...asking, question: { ...order, allowChange: true }, me: me(2413) }, draft: [2, 4, 3, 1], draftEdited: true },
+  ],
+  [
+    "multi-sending",
+    "出題中（複数選択・送信待ち）",
+    { state: { ...asking, question: multi }, draft: [1, 3], pending: { answerId: "sample", round: 1, choice: 13 } },
+  ],
   ["multi-reveal", "正解発表（複数選択・正解）", { state: pickRevealed(multi, 13, 13) }],
+  ["multi-reveal-partial", "正解発表（複数選択・一部だけ当たり）", { state: pickRevealed(multi, 13, 12) }],
   ["order-step", "正解発表（順番選択・1つずつ発表中）", { state: pickRevealed(order, 2431, 2413, 1) }],
   ["order-reveal", "正解発表（順番選択・不正解）", { state: pickRevealed(order, 2431, 2413) }],
   ["pictures-reveal", "正解発表（画像）", { state: { ...revealed(1), question: pictures } }],
@@ -278,12 +291,33 @@ const SAMPLES: [string, string, Partial<Model>][] = [
   ["wrong", "正解発表：不正解", { state: revealed(2) }],
   ["unanswered", "正解発表：未回答", { state: revealed(null) }],
   [
+    "marks-reveal",
+    "正解発表：〇×（不正解）",
+    {
+      state: {
+        ...revealed(2),
+        question: { ...question, text: "1日は86,400秒である。〇か×か", choices: ["〇", "×"], points: 1 },
+        reveal: { answer: 1, counts: [150, 32], note: null, highlightInMs: 0 },
+      },
+    },
+  ],
+  [
+    "shared-reveal",
+    "正解発表（1チーム1回答）",
+    { state: { ...revealed(2), sharedAnswer: true, reveal: { answer: 1, counts: [5, 2, 1, 0], note: null, highlightInMs: 0 } } },
+  ],
+  [
     "correct-time",
     "正解発表：正解（回答時間を表示）",
     { state: { ...revealed(1), showAnswerTime: true, me: { ...me(1), answerTime: 2340 } } },
   ],
   ["tiebreak", "同点決勝：入力", { state: guessing(null) }],
   ["tiebreak-sent", "同点決勝：送信済み", { state: guessing(330) }],
+  [
+    "tiebreak-change",
+    "同点決勝：送信済み（書き換えられる）",
+    { state: { ...guessing(330), tiebreak: { ...tiebreak, allowChange: true } } },
+  ],
   [
     "tiebreak-teammate",
     "同点決勝：チームの別の人が送信済み",
@@ -391,7 +425,8 @@ async function start() {
   themes.addEventListener("change", () => applyTheme(themes.value as ThemeId, null));
   applyTheme(THEMES[0], null);
   document.body.replaceChildren(picker, themes, ...page.body.children);
-  setupColorMode(element<HTMLButtonElement>("color-mode"), null);
+  setupColorModeChoices(element("color-mode"), null);
+  setupSettingsMenu();
 
   let current: Model = model;
   // ボタンを押すと「送信待ち…」→「送信済み ✓」の流れを試せる
@@ -406,7 +441,7 @@ async function start() {
     }, 1500);
   };
   const redraw = (draft: number[]) => {
-    current = { ...current, draft };
+    current = { ...current, draft, draftEdited: true };
     render(current, actions);
   };
   const actions: Actions = {
@@ -420,6 +455,7 @@ async function start() {
       const pick = current.state?.question?.pick;
       if (!pick) return;
       const sorted = pick.kind === "order" ? current.draft : [...current.draft].sort((a, b) => a - b);
+      current = { ...current, draftEdited: false };
       choose(Number(sorted.join("")));
     },
   };
@@ -429,10 +465,15 @@ async function start() {
     picker.value = sample[0];
     history.replaceState(null, "", `#${sample[0]}`);
     element("answers").dataset.key = "";
+    element("guess").dataset.round = "";
     current = { ...model, ...sample[2] };
     render(current, actions);
   }
 
+  element("guess").addEventListener("input", () => {
+    current = { ...current, guessEdited: true };
+    render(current, actions);
+  });
   picker.addEventListener("change", () => show(picker.value));
   show(location.hash.slice(1));
 }
