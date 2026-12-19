@@ -340,7 +340,7 @@ header:has(+ .menu) { border-bottom: 0; }
   .page { padding: 16px 12px; gap: 22px; }
   .wide-only { display: none; }
   header { padding: 8px 12px; }
-  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 人数。ライト／ダークの切り替えは出さない */
+  /* 司会用画面のヘッダーは上に固定する（#237）。並びは ☰ → 大会名 → 接続状態の丸 → 効果音 → 人数。ライト／ダークの切り替えは出さない */
   #app-view > header { position: sticky; top: 0; z-index: 2; }
   #app-view > header > b { flex: 1 1 0; }
   #app-view > header > .spacer, #color-mode { display: none; }
@@ -359,7 +359,7 @@ header:has(+ .menu) { border-bottom: 0; }
   #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
   #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
   main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 12px; }
-  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 「音を出す」 → 問題の一覧 → 順位 */
+  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 問題の一覧 → 順位 */
   .left, .stage, .live { display: contents; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
   .preview.sec .preview-head h2 { font-size: 0.8rem; }
