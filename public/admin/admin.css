@@ -77,6 +77,30 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; pad
 button.chip { cursor: pointer; }
 .chip.ok { border-color: #2fae6d; color: var(--t-ok); }
 .chip.warn { border-color: #f5b82e; color: var(--t-warn); }
+/* 効果音（#284）。見出しの小さなチップと、押すと開く小窓。どこかで鳴っていれば緑にする */
+.sound-wrap { position: relative; display: inline-flex; }
+.sound-chip { display: inline-flex; align-items: center; gap: 6px; }
+.sound-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: #2fae6d; }
+.sound-chip.on { border-color: #2fae6d; color: var(--t-ok); }
+.sound-chip.on .sound-dot { display: block; }
+.sound-panel { position: absolute; z-index: 4; top: calc(100% + 8px); left: 0; width: 300px; padding: 10px 14px 12px; background: var(--t-panel); color: var(--t-text); border: 1px solid var(--t-line); border-radius: 14px; box-shadow: 0 10px 30px rgb(16 20 43 / 18%); font-size: 0.88rem; white-space: normal; }
+.sound-panel[hidden] { display: none; }
+.sound-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sound-row:disabled { cursor: default; opacity: 0.6; }
+.sound-switch { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--t-border); }
+.sound-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.sound-row[aria-checked="true"] .sound-switch { background: #2fae6d; }
+.sound-row[aria-checked="true"] .sound-switch::after { left: 21px; }
+.sound-message:empty { display: none; }
+.sound-message, .sound-overlap { margin: 0 0 6px; font-size: 0.8rem; }
+.sound-message { color: var(--t-sub); }
+.sound-overlap { padding: 6px 9px; border-radius: 8px; background: #fff4d6; color: #6b4f00; }
+.sound-heading { margin: 4px 0 2px; padding-top: 8px; border-top: 1px solid var(--t-line); font-size: 0.78rem; color: var(--t-sub); }
+.sound-list { list-style: none; margin: 0; padding: 0; }
+.sound-list li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.sound-list li span:last-child { color: var(--t-sub); }
+.sound-list li.on span:last-child { color: var(--t-ok); font-weight: bold; }
+.sound-panel .hint { margin: 8px 0 0; font-size: 0.78rem; }
 .spacer { flex: 1; }
 
 /* 進行（#285）。左に映像と操作と問題の一覧、右に問題と順位。幅が広いと順位を3列目へ出す */
@@ -113,7 +137,6 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 #guesses-table { margin-top: 12px; }
 .stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .control { display: grid; gap: 24px; min-width: 0; align-content: start; }
-.sound .hint { margin-top: 8px; }
 .rank { grid-area: rank; }
 @media (min-width: 1300px) {
   main { grid-template-columns: minmax(0, 1fr) clamp(340px, 22vw, 400px) clamp(280px, 17vw, 320px); grid-template-areas: "left live rank"; grid-template-rows: auto; }
@@ -320,6 +343,12 @@ header:has(+ .menu) { border-bottom: 0; }
   #app-view > header > b { flex: 1 1 0; }
   #app-view > header > .spacer, #color-mode { display: none; }
   #app-view .sec { scroll-margin-top: 64px; }
+  /* 効果音はアイコンだけにする（文言は読み上げ用の aria-label に入れる） */
+  .sound-chip { flex: none; padding: 3px 9px; }
+  .sound-chip .sound-label { display: none; }
+  .sound-chip::after { content: "🔇"; }
+  .sound-chip.on::after { content: "🔊"; }
+  .sound-panel { position: fixed; top: 54px; left: 10px; right: 10px; width: auto; }
   /* 接続状態は丸だけにする。文字は読み上げ用に残し、色のほかに記号でも分ける */
   #status { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: #e5484d; color: #fff; }
   #status::before { content: "!"; content: "!" / ""; font-size: 12px; font-weight: 900; line-height: 1; }

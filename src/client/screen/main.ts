@@ -122,6 +122,7 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
       release(event);
       if (sound.enabled) {
         sound.disable();
+        connection.setSound(false);
         return show();
       }
       toggle.disabled = true;
@@ -129,6 +130,8 @@ if (eventId !== null && new URLSearchParams(location.search).get("preview") === 
       const result = await sound.enable(id, keys.keyFor(id));
       toggle.disabled = false;
       if (result !== "ok") return show(ENABLE_ERRORS[result]);
+      // 司会用画面に「スクリーンで音あり」と出す
+      connection.setSound(true);
       show(sound.skipped.length === 0 ? "" : skippedMessage(sound.skipped));
     });
 

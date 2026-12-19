@@ -58,6 +58,7 @@ import { joinUrl } from "../screen/logic.js";
 import { writeDraft } from "./editor-model.js";
 import { setupMenu } from "./nav.js";
 import { setupPlayers } from "./players.js";
+import { soundStatus } from "./sound-status-model.js";
 
 const PHASE_LABELS: Record<Phase, string> = {
   idle: "待機中",
@@ -320,24 +321,50 @@ async function deleteEvent() {
 
 const sound = createEventSound();
 
-function renderSoundButton(loading = false) {
+/**
+ * 見出しの効果音のチップと小窓（#284）。この端末のオン・オフと、ほかの端末（スクリーン・ほかの司会用画面）で
+ * 鳴っているかを出す
+ */
+function renderSoundButton(loading = false, message?: string) {
+  const status = soundStatus(sound.enabled, state?.soundOn);
   const button = element<HTMLButtonElement>("sound-button");
-  button.disabled = loading;
-  button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
+  button.classList.toggle("on", status.on);
+  button.setAttribute("aria-label", status.description);
+  button.querySelector(".sound-label")!.textContent = status.label;
+
+  const toggle = element<HTMLButtonElement>("sound-toggle");
+  toggle.disabled = loading;
+  toggle.setAttribute("aria-checked", String(sound.enabled));
+  if (loading) element("sound-message").textContent = "読み込み中…";
+  else if (message !== undefined) element("sound-message").textContent = message;
+  element("sound-overlap").hidden = !status.overlap;
+  element("sound-list").replaceChildren(
+    ...status.rows.map((row) => {
+      const item = node("li", row.on ? "on" : "");
+      item.append(node("span", "", row.name), node("span", "", row.value));
+      return item;
+    }),
+  );
 }
 
 async function toggleSound() {
   if (sound.enabled) {
     sound.disable();
-    return renderSoundButton();
+    connection?.setSound(false);
+    return renderSoundButton(false, "");
   }
   renderSoundButton(true);
   const target = eventId;
   const result = await sound.enable(target, store.keyFor(target));
   if (target !== eventId) return;
-  renderSoundButton();
-  if (result !== "ok") toast(ENABLE_ERRORS[result], true);
-  else if (sound.skipped.length > 0) toast(skippedMessage(sound.skipped), true);
+  if (result !== "ok") return renderSoundButton(false, ENABLE_ERRORS[result]);
+  connection?.setSound(true);
+  renderSoundButton(false, sound.skipped.length > 0 ? skippedMessage(sound.skipped) : "");
+}
+
+function openSoundPanel(opened: boolean) {
+  element("sound-panel").hidden = !opened;
+  element("sound-button").setAttribute("aria-expanded", String(opened));
 }
 
 // ---- 司会画面のURL ----
@@ -1102,9 +1129,9 @@ function open(id: string) {
   connection?.close();
   sound.disable();
   sound.update(null);
-  renderSoundButton();
   eventId = id;
   state = null;
+  renderSoundButton(false, "");
   shownList = "";
   shownRanking = "";
   shownTie = "";
@@ -1195,6 +1222,7 @@ function open(id: string) {
         store.setLastOpened(id);
       }
       sound.update(state);
+      renderSoundButton();
       if (state.accessPass) store.saveKeyFor(id, state.accessPass);
       if (
         previous &&
@@ -1494,7 +1522,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
-element("sound-button").addEventListener("click", () => void toggleSound());
+element("sound-button").addEventListener("click", () => openSoundPanel(element("sound-panel").hidden));
+element("sound-toggle").addEventListener("click", () => void toggleSound());
+// 小窓は外側を押すか、Escで閉じる
+document.addEventListener("pointerdown", (event) => {
+  if (!element("sound-panel").hidden && !element("sound-panel").closest(".sound-wrap")!.contains(event.target as Node)) {
+    openSoundPanel(false);
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || element("sound-panel").hidden) return;
+  openSoundPanel(false);
+  element("sound-button").focus();
+});
 for (const button of document.querySelectorAll(".copy-url")) {
   button.addEventListener("click", () => void copyAdminUrl(button));
 }

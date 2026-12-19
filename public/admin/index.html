@@ -49,6 +49,17 @@
         <button type="button" class="chip switch wide-only"></button>
         <span id="status" class="chip" role="status"></span>
         <span id="connections" class="chip wide-only"></span>
+        <span class="sound-wrap">
+          <button type="button" id="sound-button" class="chip sound-chip" aria-haspopup="true" aria-expanded="false" aria-controls="sound-panel"><span class="sound-dot" aria-hidden="true"></span><span class="sound-label"></span></button>
+          <div id="sound-panel" class="sound-panel" role="group" aria-label="効果音" hidden>
+            <button type="button" id="sound-toggle" class="sound-row" role="switch" aria-checked="false"><b>この端末で鳴らす</b><span class="sound-switch" aria-hidden="true"></span></button>
+            <p id="sound-message" class="sound-message" role="status"></p>
+            <p id="sound-overlap" class="sound-overlap" hidden>2台以上で鳴っています。音が重なるので、どれか1台にしてください。</p>
+            <p class="sound-heading">音が出ている端末</p>
+            <ul id="sound-list" class="sound-list"></ul>
+            <p class="hint">登録してある効果音が鳴ります。スクリーン画面は、画面をタップして右下に出る歯車から切り替えます。</p>
+          </div>
+        </span>
         <span id="participants" class="chip"></span>
         <span class="spacer"></span>
         <button type="button" id="color-mode" class="chip"></button>
@@ -106,10 +117,6 @@
           </div>
           <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
         </div>
-        </section>
-        <section class="card sound" aria-label="効果音">
-          <button type="button" id="sound-button" class="btn"></button>
-          <p class="hint">登録してある効果音が、この端末から鳴ります。スクリーン画面でも鳴らすときは、どちらか片方にしてください（音が重なります）。</p>
         </section>
         </div>
         </div>
