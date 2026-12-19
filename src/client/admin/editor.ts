@@ -1778,7 +1778,13 @@ function showTitles() {
 
 const PART_TITLES: Record<EditorPart, string> = { all: "大会の設定", questions: "問題", settings: "設定" };
 
+/** パンくずの今の場所。「問題」はメニューの独立した項目なので出さない */
+const CRUMB_TITLES: Record<EditorPart, string | null> = { all: "大会の設定", questions: null, settings: "大会名・進行の設定" };
+
 function showPart() {
+  const crumb = CRUMB_TITLES[part];
+  element("crumbs").hidden = crumb === null;
+  element("crumb-current").textContent = crumb;
   element("header-title").textContent = document.title = PART_TITLES[part];
   for (const item of document.querySelectorAll<HTMLAnchorElement>("#menu a[data-view]")) {
     // 全部を1枚で出している間は、入口の「設定」を今の画面にする
@@ -2073,6 +2079,7 @@ function showMenu() {
     editing = null;
     render();
   });
+  element<HTMLAnchorElement>("crumb-back").href = urls.settings!;
   element<HTMLAnchorElement>("screen-link").href = `/screen/?event=${eventId}`;
   for (const id of ["live-alert", "q-dialog-alert"]) element<HTMLAnchorElement>(id).href = adminUrl;
 }
