@@ -101,11 +101,16 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 /* 問題だけを先に出している間。選択肢の場所に、回答時間を出す */
 .standby { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-radius: 48px; border: 8px dashed rgb(255 255 255 / 55%); background: rgb(16 21 73 / 40%); font-size: 64px; text-align: center; }
 .standby b { font-size: 240px; line-height: 1.05; color: #ffe45c; font-variant-numeric: tabular-nums; text-shadow: 0 8px 0 rgb(0 0 40 / 40%); }
-.standby .guide { padding: 8px 44px; border-radius: 99px; background: rgb(0 0 40 / 45%); font-size: 52px; }
-.compact .standby .guide { padding: 4px 28px; font-size: 40px; }
-:root[data-theme="white"] .standby .guide { background: var(--t-raised); }
 .compact .standby { gap: 8px; font-size: 50px; }
 .compact .standby b { font-size: 160px; }
+
+/* 先出し中の、複数選択・順番選択の答え方の案内 */
+.pick-band { flex: none; padding: 16px 32px; border-radius: 36px; background: rgb(0 0 40 / 65%); text-align: center; word-break: auto-phrase; }
+.pick-band b { display: block; font-size: 68px; color: #ffe45c; }
+.pick-band p { font-size: 44px; }
+.compact .pick-band { padding: 8px 24px; }
+.compact .pick-band b { font-size: 48px; }
+.compact .pick-band p { font-size: 34px; }
 
 /* 長い問題文は左の上に横書きする */
 .q-wide { flex: none; height: 290px; padding: 16px 40px; border-radius: 32px; border: 8px solid #8f9be8; background: linear-gradient(#eef0ff, #d3d9f6); color: #14185e; font-size: 52px; line-height: 1.45; }
@@ -174,6 +179,17 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .q-main.combo .choice-text { font-size: 50px; }
 .q-main.combo .people { margin: 8px -6px 8px 0; }
 .q-main.combo .people b { font-size: 60px; }
+/* 画像の選択肢は行の高さを詰めない（詰めると画像が潰れる）。選択肢の数（3〜4）だけ横1列に並べて、残りの高さを使う（#273） */
+.q-main.combo .choices.pictures { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 16px; }
+.q-main.combo .pictures .people { width: auto; min-width: 190px; height: 92px; margin: 0; }
+.q-main.combo .pictures .choice:has(.choice-text) .people { bottom: 96px; }
+.q-main.combo .pictures .choice:has(.people) .choice-text { padding: 0 16px; }
+/* 長い問題文を横書きする場合は高さが足りないので、問題文の枠と画像に重ねる部品を小さくする */
+.q-main.compact.combo:has(.choices.pictures) .q-wide { height: 220px; }
+.q-main.compact.combo .pictures .people { height: 64px; min-width: 150px; }
+.q-main.compact.combo .pictures .people b { font-size: 48px; }
+.q-main.compact.combo .pictures .order-badge { width: 72px; height: 72px; font-size: 20px; }
+.q-main.compact.combo .pictures .order-badge b { font-size: 42px; }
 .people small { margin-right: auto; font-size: 24px; }
 .people.hold { visibility: hidden; }
 .combos { flex: none; height: 330px; padding: 14px 26px; border-radius: 30px; background: rgb(8 16 70 / 80%); animation: appear 0.4s both; }
@@ -200,6 +216,9 @@ body { background: var(--t-backdrop); color: var(--t-text); overflow: hidden; fo
 .order-badge { flex: none; display: grid; place-items: center; align-content: center; width: 96px; height: 96px; border-radius: 22px; background: linear-gradient(#fff6c8, #ffc83a); color: #7a0d10; border: 5px solid #fff; font-size: 26px; line-height: 1; text-shadow: none; box-shadow: 0 6px 18px rgb(0 0 40 / 45%); animation: appear 0.4s both; }
 .order-badge b { font-size: 58px; }
 .order-badge.unknown { background: rgb(255 255 255 / 18%); border: 5px dashed rgb(255 255 255 / 60%); color: #fff; box-shadow: none; }
+/* 画像の選択肢では、札を画像の右上に重ねる（白い画像の上でも読めるように、「?」の地は濃くする） */
+.pictures .order-badge { position: absolute; z-index: 1; right: 12px; top: 12px; }
+.pictures .order-badge.unknown { background: rgb(16 21 73 / 80%); }
 /* 順番選択は、出した位置から1つずつ光らせる（他を暗くしない） */
 .choice.right.lit { background: linear-gradient(#ff9fb1, #f4486a 50%, #ff8ea6); border-color: #ffd9e0; box-shadow: 0 0 50px 8px rgb(255 120 150 / 80%); }
 .choice.right.lit .choice-text { color: #ffe100; -webkit-text-stroke: 10px #8a1020; paint-order: stroke fill; text-shadow: none; }

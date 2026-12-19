@@ -111,7 +111,9 @@ describe("順番選択の問題", () => {
 
     // 人数だけ。正解はまだ出さない（自動で強調する大会でも）
     let screen = await state<ScreenState>("order-steps", "screen");
-    expect(screen.reveal).toMatchObject({ shown: 0, highlightInMs: null, exact: 1 });
+    expect(screen.reveal).toMatchObject({ answer: 0, shown: 0, highlightInMs: null, counts: [1, 2, 1, 2] });
+    // スクリーン役は認証なしでつなげるので、出していない位置の正解と正解の人数は送らない
+    expect(screen.reveal?.exact).toBeUndefined();
     let player = await state<PlayerState>("order-steps", "player", first);
     expect(player.reveal).toMatchObject({ shown: 0, highlightInMs: null });
     expect(player.reveal?.answer).toBe(0);
@@ -120,14 +122,18 @@ describe("順番選択の問題", () => {
     // 1番目
     await run("order-steps", { type: "highlight" });
     screen = await state<ScreenState>("order-steps", "screen");
-    expect(screen.reveal).toMatchObject({ shown: 1, highlightInMs: null });
+    expect(screen.reveal).toMatchObject({ answer: 2, shown: 1, highlightInMs: null });
     player = await state<PlayerState>("order-steps", "player", first);
     expect(player.reveal).toMatchObject({ answer: 2, shown: 1, highlightInMs: null });
     expect(player.reveal?.counts).toEqual([0, 2, 0, 0]);
 
     // 2番目
     expect(await label()).toBe("2番目を出す");
-    await run("order-steps", { type: "highlight" });
+    const second2 = mainAction(await state<AdminState>("order-steps", "admin"))!.command;
+    expect(second2).toEqual({ type: "highlight", shown: 1 });
+    await run("order-steps", second2);
+    // 同じ画面を見て送った2回目（2台の司会・押し直し）は、次の段階へ進めない
+    await run("order-steps", second2);
     expect(await label()).toBe("残り2つを出す");
     player = await state<PlayerState>("order-steps", "player", first);
     expect(player.reveal).toMatchObject({ answer: 24, shown: 2 });
@@ -135,7 +141,7 @@ describe("順番選択の問題", () => {
     // 残り2つ。ここで正解を強調し、採点を出す
     await run("order-steps", { type: "highlight" });
     screen = await state<ScreenState>("order-steps", "screen");
-    expect(screen.reveal).toMatchObject({ answer: 2431, shown: 4, counts: [1, 2, 1, 2] });
+    expect(screen.reveal).toMatchObject({ answer: 2431, shown: 4, counts: [1, 2, 1, 2], exact: 1 });
     // 人数を出してすぐに押したときは、人数の表示が終わるまで待ってから強調する（1択の問題と同じ）
     expect(screen.reveal?.highlightInMs).not.toBeNull();
     player = await state<PlayerState>("order-steps", "player", first);

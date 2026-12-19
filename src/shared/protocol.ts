@@ -478,12 +478,19 @@ export type AnswerInput = {
 export const GUESS_LIMIT = 1_000_000_000;
 
 /**
+ * 参加者画面の世代。古いファイルのままの画面を見分けて読み込み直させるために`hello`で送る。
+ * 古い画面が扱えない配信を足したら上げて、サーバーの判定も直す
+ */
+export const CLIENT_GENERATION = 1;
+
+/**
  * WebSocket（`/api/events/<大会ID>/ws?role=<Role>`）で画面が送るもの。
  * 参加者は`hello`、司会は`auth`を最初に送ると状態が届く。スクリーンは何も送らなくてよい。
  * これとは別に、生存確認の文字列`ping`には`pong`が返る。
  */
 export type ClientMessage =
-  | { type: "hello"; participantId: string | null }
+  /** `client`は画面の世代（`CLIENT_GENERATION`）。無ければ古いファイルのままの画面とみなす */
+  | { type: "hello"; participantId: string | null; client?: number }
   | { type: "auth"; key: string }
   | ({ type: "answer" } & AnswerInput & AnswerTiming);
 
@@ -587,9 +594,11 @@ export type AdminCommand =
   | { type: "reveal" }
   /**
    * 正解を強調する（`revealHighlight`が`manual`の大会の正解発表中）。
-   * 順番選択の問題では大会の設定によらず、押すたびに次の位置を出す（最後の2つは同時）
+   * 順番選択の問題では大会の設定によらず、押すたびに次の位置を出す（最後の2つは同時）。
+   * `shown`は順番選択だけ。送った画面が見ていた「出した位置の数」で、サーバーの数と違えば何もしない
+   * （2台の司会や押し直しで、1回の意図が2段階進まないように）
    */
-  | { type: "highlight" }
+  | { type: "highlight"; shown?: number }
   | { type: "ranking" }
   | { type: "idle" }
   /** 操作説明（遊び方）を映す。出題中以外で使え、状態は待機になる */

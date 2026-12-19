@@ -11,6 +11,7 @@
  * テストから差し替えられるように、ソケット・fetch・保存先は引数で受ける。
  */
 import {
+  CLIENT_GENERATION,
   CLOSE_NOT_FOUND,
   CLOSE_UNAUTHORIZED,
   type AnswerInput,
@@ -213,7 +214,7 @@ export function connect(options: ConnectionOptions): Connection {
 
   function sendGreeting() {
     if (role === "player") {
-      send({ type: "hello", participantId: options.participantId?.() ?? null });
+      send({ type: "hello", participantId: options.participantId?.() ?? null, client: CLIENT_GENERATION });
     } else if (role === "admin") {
       send({ type: "auth", key: options.adminKey?.() ?? "" });
     }

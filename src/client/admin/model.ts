@@ -132,7 +132,7 @@ export function mainAction(state: AdminState, picked: number | null = null): Mai
             .slice(step.from, step.to)
             .map((pick) => state.question!.choices[pick - 1] || `選択肢${pick}`);
           return {
-            command: { type: "highlight" },
+            command: { type: "highlight", shown: step.from },
             label: step.to - step.from >= 2 ? `残り${step.to - step.from}つを出す` : `${step.to}番目を出す`,
             sub: `${names.join("・")}をスクリーンに出します`,
           };

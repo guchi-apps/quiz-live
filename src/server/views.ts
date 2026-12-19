@@ -222,6 +222,26 @@ function orderInProgress(snapshot: Snapshot, reveal: RevealView | null): RevealV
   };
 }
 
+/**
+ * 順番選択の正解を出している間に、スクリーンへ送る正解発表。スクリーン役は認証なしでつなげるので、
+ * 正解は出した位置までにし、正解が分かる項目（正解の人数、上位の外から足した正解の組み合わせ）は載せない。
+ * 人数（`counts`）は画面が最初の1回で書き込むので、そのまま送る
+ */
+function orderScreenReveal(snapshot: Snapshot, reveal: RevealView | null): RevealView | null {
+  const question = currentQuestion(snapshot);
+  if (!reveal || !question || !orderPending(snapshot)) return reveal;
+  const { exact: _, combos: __, others: ___, ...rest } = reveal;
+  const all = comboCounts(snapshot.answers.values());
+  const hidden = all.slice(COMBO_SIZE);
+  return {
+    ...rest,
+    answer: encodePicks(decodePicks(question.answer).slice(0, reveal.shown ?? 0)),
+    note: null,
+    combos: all.slice(0, COMBO_SIZE),
+    others: { kinds: hidden.length, count: hidden.reduce((sum, { count }) => sum + count, 0) },
+  };
+}
+
 /** 順番選択の問題で、全部の位置を出し終えていない */
 const orderPending = ({ config, progress }: Snapshot): boolean => {
   const question = progress.number === null ? undefined : config?.questions[progress.number - 1];
@@ -597,6 +617,7 @@ export function buildState(
   if (role === "screen") {
     return {
       ...base,
+      reveal: orderScreenReveal(snapshot, base.reveal),
       role,
       teams: config?.teams ?? [],
       teamCounts: config?.mode === "team" && progress.phase === "idle" ? teamCounts(snapshot, config.teams) : [],
