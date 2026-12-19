@@ -566,7 +566,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .correct-toggle input:checked + span { border-color: #2fae6d; color: var(--t-ok); background: color-mix(in srgb, var(--t-ok) 18%, transparent); font-weight: bold; }
 /* 順番選択の正解。押した順に「N番目」を付ける */
 .order-toggle { min-width: 72px; }
-.order-toggle.on:disabled { opacity: 1; border-color: #18a7a7; color: #7ff3f0; background: rgb(24 167 167 / 18%); font-weight: bold; cursor: default; }
+.order-toggle.on:disabled { opacity: 1; border-color: #0f766e; color: #fff; background: #0f766e; font-weight: bold; cursor: default; }
 .choice-row:has(.order-toggle.on) { border-color: #18a7a7; }
 .order-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; color: var(--t-sub); font-size: 0.85rem; }
 .correct-toggle input:checked + span::before { content: "✓ "; }
