@@ -289,7 +289,41 @@ function renderPicking(
           : `もう一度押すと選択を外せます。${rule.count}つ選ぶと送信できます`;
 }
 
-const VERDICTS = { correct: "⭕ 正解", wrong: "❌ 不正解", unanswered: "未回答" };
+const VERDICTS = { correct: "正解", wrong: "不正解", unanswered: "未回答" };
+
+// 正解・不正解の印は、端末ごとに見た目が変わる絵文字ではなくSVGで描く（#293）。色は文字の色を引き継ぐ
+const VERDICT_MARKS = {
+  correct: '<circle cx="44" cy="44" r="16" fill="none" stroke="#fff" stroke-width="7"/>',
+  wrong: '<path d="M31 31L57 57M57 31L31 57" stroke="#fff" stroke-width="7" stroke-linecap="round"/>',
+  unanswered: '<path d="M30 44H58" stroke="#fff" stroke-width="7" stroke-linecap="round"/>',
+};
+
+function verdictIcon(result: keyof typeof VERDICT_MARKS): HTMLElement {
+  const icon = node("span", "icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = `<svg viewBox="0 0 88 88"><circle cx="44" cy="44" r="44" fill="currentColor" opacity=".16"/><circle cx="44" cy="44" r="34" fill="currentColor"/>${VERDICT_MARKS[result]}</svg>`;
+  return icon;
+}
+
+/** 正解発表の1行。枠は自分の回答、左上の丸は正解の選択肢（#293） */
+function answerRow(state: PlayerState, right: boolean, mine: boolean, ...children: HTMLElement[]) {
+  const row = node("li", [right ? "right" : "", mine ? "mine" : ""].join(" ").trim(), ...children);
+  if (right) {
+    const stamp = node("span", "stamp");
+    stamp.setAttribute("role", "img");
+    stamp.setAttribute("aria-label", "正解");
+    row.prepend(stamp);
+  }
+  if (mine) row.append(node("span", "sr", state.sharedAnswer ? "チームの回答" : "あなたの回答"));
+  return row;
+}
+
+/** 枠と丸の意味。順番を答える問題は行に印を付けないので出さない */
+function renderLegend(state: PlayerState, shown: boolean, answered: boolean) {
+  element("legend").hidden = !shown;
+  element("legend-mine").hidden = !answered;
+  element("legend-mine-label").textContent = state.sharedAnswer ? "チームの回答" : "あなたの回答";
+}
 
 function renderReveal(state: PlayerState, question: QuestionView, model: Model) {
   const { answer, counts, note } = state.reveal!;
@@ -302,7 +336,10 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
   const watching = watchingReveal(state.me);
   const pending = orderRevealing(state);
   heading.className = watching ? "unanswered" : pending ? "pending" : result;
-  heading.textContent = watching ? "👀 観戦中" : pending ? "正解発表中…" : VERDICTS[result];
+  if (watching) heading.textContent = "👀 観戦中";
+  else if (pending) heading.textContent = "正解発表中…";
+  else heading.replaceChildren(verdictIcon(result), VERDICTS[result]);
+  renderLegend(state, question.pick?.kind !== "order", mine !== null);
   if (question.pick) {
     renderPickReveal(state, question, model, symbols, label, pending);
     return;
@@ -336,19 +373,16 @@ function renderReveal(state: PlayerState, question: QuestionView, model: Model) 
       const bar = node("i");
       bar.style.width = `${(count / total) * 100}%`;
       const right = index + 1 === answer;
-      return node(
-        "li",
-        right ? "right" : "",
+      return answerRow(
+        state,
+        right,
+        mine === index + 1,
         node(
           "div",
           "head",
           node("em", `c${index + 1}`, symbols[index]!),
           ...(image ? [thumbnail(image, index)] : []),
-          node(
-            "span",
-            "label",
-            `${label(index)}${right ? " ⭕" : ""}${mine === index + 1 ? (state.sharedAnswer ? "（チーム）" : "（あなた）") : ""}`,
-          ),
+          node("span", "label", label(index)),
           node("b", "", `${count}${state.sharedAnswer ? "チーム" : "人"}`),
         ),
         node("div", "meter", bar),
@@ -402,16 +436,19 @@ function renderPickReveal(
       head.append(node("span", "label", "？"));
       return node("li", "", head);
     }
-    const mark = kind === "multi" && chosen.includes(index + 1) ? (state.sharedAnswer ? "（チーム）" : "（あなた）") : "";
     head.append(
       node("em", `c${index + 1}`, symbols[index]!),
       ...(question.images?.[index] ? [picture(model.imageUrl(question.images[index]!), `${symbols[index]}の画像`)] : []),
-      node("span", "label", `${label(index)}${kind === "multi" && right ? " ⭕" : ""}${mark}`),
+      node("span", "label", label(index)),
       node("b", "", `${counts[index] ?? 0}${unit}`),
     );
     const bar = node("i");
     bar.style.width = `${((counts[index] ?? 0) / total) * 100}%`;
-    return node("li", right ? "right" : "", head, node("div", "meter", bar));
+    // 順番選択は並びそのものが正解なので、枠も丸も付けない
+    const meter = node("div", "meter", bar);
+    return kind === "multi"
+      ? answerRow(state, right, chosen.includes(index + 1), head, meter)
+      : node("li", "", head, meter);
   };
   element("counts").replaceChildren(
     ...(kind === "order"
