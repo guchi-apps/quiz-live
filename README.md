@@ -159,12 +159,14 @@ APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 | `main` へのpush | `deploy.yml` がテスト後に本番へ配り、公開URLが今回のコミットを返すことを確かめる |
 
 - 新方式で本番反映に失敗したときは、公開画面で「前の版へ戻す」を選べる（`deploy.yml` を戻す先のタグで
-  起動する）。Durable Objectsの `migrations` が現在の `main` と違う版へは戻せず、実行が失敗する
+  起動する）。Durable Objectsの `migrations` が現在の `main` と違う版と、複数選択・順番選択の無い版（v0.18以前）へは
+  戻せず、実行が失敗する
 - GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`／`PREVIEW_ADMIN_KEY`。
   対応表は `.github/secrets-manifest.tsv`、値の正は1Password
 - `ADMIN_KEY` はデプロイのたびにWorkerのSecretとして登録される
 - `OPS_API_TOKEN` は使用量API（`GET /api/ai-usage`。AIで問題を作った回数とトークン数）のBearer。
-  status-hubの「アプリ別のAI利用」が読む。値の正はstatus-hub側で、未登録ならこのAPIは401になる
+  status-hubの「アプリ別のAI利用」が読む形で返す（status-hub側の連携先への追加は guchi-apps/status-hub#852）。
+  値の正はstatus-hub側で、未登録ならこのAPIは401になる
 - リポジトリはパブリックなので、接続先などの構成情報もvariableではなくsecretに置く
 - プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
 - プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。

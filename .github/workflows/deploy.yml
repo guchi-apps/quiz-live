@@ -160,6 +160,12 @@ jobs:
             process.exit(1);
           }
           JS
+          # 複数選択・順番選択を使った大会は、この答え方の無い版では読めない（docs/spec.md）。
+          # 使った大会があるかはここから分からないため、無い版へは一律に戻さない
+          if git cat-file -e "${GITHUB_SHA}:src/shared/picks.ts" && [ ! -f src/shared/picks.ts ]; then
+            echo "::error::複数選択・順番選択の無い版（v0.18以前）へは戻せません"
+            exit 1
+          fi
 
       # コードとWorkerのSecret（ADMIN_KEY・ANTHROPIC_API_KEY・OPS_API_TOKEN）を1回のデプロイでまとめて反映する。
       # ANTHROPIC_API_KEY・OPS_API_TOKENは値があるときだけ送る（空文字を登録しない）。

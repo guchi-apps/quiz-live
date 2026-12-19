@@ -58,7 +58,7 @@ function parseCutRule(value: unknown): CutRule | null {
 }
 
 export function parseCommand(value: unknown): AdminCommand | null {
-  const { type, number, theme, after, rule, section } = (value ?? {}) as Record<string, unknown>;
+  const { type, number, theme, after, rule, section, shown } = (value ?? {}) as Record<string, unknown>;
   switch (type) {
     case "cut": {
       const parsed = parseCutRule(rule);
@@ -68,6 +68,9 @@ export function parseCommand(value: unknown): AdminCommand | null {
       return Number.isInteger(section) ? { type, section: section as number } : null;
     case "start":
       return Number.isInteger(number) ? { type, number: number as number } : null;
+    case "highlight":
+      if (shown === undefined) return { type };
+      return Number.isInteger(shown) ? { type, shown: shown as number } : null;
     case "showCut":
     case "ready":
     case "open":
@@ -76,7 +79,6 @@ export function parseCommand(value: unknown): AdminCommand | null {
       return Number.isInteger(number) ? { type, number: number as number } : null;
     case "close":
     case "reveal":
-    case "highlight":
     case "ranking":
     case "idle":
     case "intro":
