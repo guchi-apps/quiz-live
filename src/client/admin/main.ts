@@ -320,12 +320,10 @@ async function deleteEvent() {
 
 const sound = createEventSound();
 
-// ボタンは2つある（PC・iPadは上の帯、スマホは問題の下）
 function renderSoundButton(loading = false) {
-  for (const button of document.querySelectorAll<HTMLButtonElement>(".sound-toggle")) {
-    button.disabled = loading;
-    button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
-  }
+  const button = element<HTMLButtonElement>("sound-button");
+  button.disabled = loading;
+  button.textContent = loading ? "読み込み中…" : sound.enabled ? "🔊 音あり（押すと止める）" : "🔇 音を出す";
 }
 
 async function toggleSound() {
@@ -1496,7 +1494,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-e
   button.addEventListener("click", () => void download(button.dataset.export as ExportKind));
 }
 element("delete").addEventListener("click", () => void deleteEvent());
-for (const button of document.querySelectorAll(".sound-toggle")) button.addEventListener("click", () => void toggleSound());
+element("sound-button").addEventListener("click", () => void toggleSound());
 for (const button of document.querySelectorAll(".copy-url")) {
   button.addEventListener("click", () => void copyAdminUrl(button));
 }

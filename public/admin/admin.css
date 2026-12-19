@@ -342,7 +342,7 @@ header:has(+ .menu) { border-bottom: 0; }
   #question-card .choices li { margin: 4px 0; }
   #question-card .choices .mark { width: 27px; height: 27px; }
   #question-card .bar { padding: 3px 8px; }
-  .sound.narrow-only { display: block; order: 1; }
+  .sound { order: 1; }
   .list { order: 2; margin-top: 4px; }
   .rank { order: 3; margin-top: 4px; }
   .control, .ops-sec { display: contents; }
