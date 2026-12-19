@@ -659,7 +659,11 @@ export function createScreen(
         last = next.reveal;
         showCounts(next.reveal);
         writeNote(next.reveal);
-        if (rule?.kind === "order") showOrder(next.reveal);
+        if (rule?.kind === "order") {
+          // 途中は出した位置の人数だけが届くので、位置が出るたびに書き直す
+          counted.forEach((value, index) => (value.textContent = String(next.reveal!.counts[index] ?? 0)));
+          showOrder(next.reveal);
+        }
         highlight(next.reveal.highlightInMs);
       }
     };
