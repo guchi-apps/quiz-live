@@ -1076,7 +1076,7 @@ function rejectKey() {
  * `src`の差し替えは「戻る」の履歴を増やすので、iframeごと入れ替える。
  */
 function showPreview() {
-  const open = !!connection && element<HTMLDetailsElement>("preview").open;
+  const open = !!connection && !element("preview").classList.contains("closed");
   const frames = [
     ["preview-frame", "1", "スクリーンのプレビュー"],
     ["next-frame", "next", "次の画面のプレビュー"],
@@ -1456,7 +1456,11 @@ document.addEventListener("keydown", (event) => {
   if ((event.target as Element).closest("input, textarea, select, #menu")) return;
   if (browse(step)) event.preventDefault();
 });
-element("preview").addEventListener("toggle", showPreview);
+element("preview-toggle").addEventListener("click", () => {
+  const closed = element("preview").classList.toggle("closed");
+  element("preview-toggle").setAttribute("aria-expanded", String(!closed));
+  showPreview();
+});
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-cut-type]")) {
   button.addEventListener("click", () =>
     setCutForm((form) => withCutType(form, button.dataset.cutType as CutRule["type"])),

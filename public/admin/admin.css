@@ -103,7 +103,8 @@ button.chip { cursor: pointer; }
 .sound-panel .hint { margin: 8px 0 0; font-size: 0.78rem; }
 .spacer { flex: 1; }
 
-main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "live ops" "list rank" "list ."; grid-template-rows: auto auto 1fr; }
+/* 進行（#285）。左に映像と操作と問題の一覧、右に問題と順位。幅が広いと順位を3列目へ出す */
+main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-template-columns: minmax(0, 1fr) clamp(300px, 31vw, 360px); grid-template-areas: "left live" "left rank"; grid-template-rows: auto 1fr; }
 .card { background: var(--row); border-radius: 14px; padding: 14px 16px; min-width: 0; }
 .sec { min-width: 0; scroll-margin-top: 8px; }
 /* まとまりの中の行（設定、結果・管理、ログイン）。区切り線は左を少し空けて引く */
@@ -121,7 +122,8 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 .item-box { padding: 11px 16px; }
 .url-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .url-row > div { flex: 1 1 240px; min-width: 0; }
-.live { grid-area: live; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.left { grid-area: left; display: flex; flex-direction: column; gap: 24px; min-width: 0; container-type: inline-size; }
+.live { grid-area: live; display: flex; flex-direction: column; gap: 24px; min-width: 0; container-type: inline-size; }
 .tie.urgent { order: -1; border: 2px solid var(--t-accent); }
 .tie-title { margin: 0; font-size: 1.1rem; font-weight: 800; }
 .urgent .tie-title { color: var(--t-ink); font-size: 1.3rem; }
@@ -133,20 +135,36 @@ main { display: grid; gap: 24px 20px; padding: 22px; align-items: start; grid-te
 #tie-note:empty { display: none; }
 .mini.gold:not(:disabled) { background: var(--t-accent); border-color: var(--t-accent); color: var(--t-on-accent); font-weight: 800; }
 #guesses-table { margin-top: 12px; }
-.control { grid-area: ops; display: grid; gap: 24px; min-width: 0; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.control { display: grid; gap: 24px; min-width: 0; align-content: start; }
 .rank { grid-area: rank; }
-.list { grid-area: list; }
 @media (min-width: 1300px) {
-  main { grid-template-columns: minmax(0, 1fr) 360px 320px; grid-template-areas: "live ops rank" "list ops rank"; grid-template-rows: auto 1fr; }
+  main { grid-template-columns: minmax(0, 1fr) clamp(340px, 22vw, 400px) clamp(280px, 17vw, 320px); grid-template-areas: "left live rank"; grid-template-rows: auto; }
+}
+/* 左の列に幅があるときは、いまの画面の右に操作を置き、次の画面をその下（映像の下端側）へ置く */
+@container (min-width: 600px) {
+  .stage { grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); grid-template-rows: 34px auto 1fr; gap: 0 14px; }
+  .stage .preview, .stage .frames { display: contents; }
+  .stage .preview-head { grid-area: 1 / 1; align-self: start; }
+  .stage .now { grid-area: 2 / 1 / 4 / 2; align-self: start; }
+  .stage .control { grid-area: 1 / 2 / 3 / 3; }
+  .stage .next { grid-area: 3 / 2; align-self: end; margin-top: 12px; }
+  /* 操作の列は狭いので、4択は文字の長さで幅を分けて折り返さない */
+  .stage .seg { grid-template-columns: repeat(4, auto); font-size: 0.8rem; }
+  .stage .seg button { padding: 11px 2px; white-space: nowrap; }
+  .stage .preview.closed .frames { display: none; }
+  .stage:has(.preview.closed) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 12px; }
+  .stage:has(.preview.closed) .control { grid-area: 2 / 1; }
 }
 
-.preview summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; list-style: none; cursor: pointer; }
-.preview summary::-webkit-details-marker { display: none; }
-.preview.sec summary h2 { margin-bottom: 0; }
-.preview summary .toggle-text { font-size: 0.85rem; font-weight: bold; color: var(--t-link); white-space: nowrap; }
-.preview summary .toggle-text::after { content: "開く ⌄"; }
-.preview[open] summary .toggle-text::after { content: "閉じる ⌃"; }
-.preview summary:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; border-radius: 6px; }
+.preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.preview.sec .preview-head h2 { margin-bottom: 0; }
+.preview-head .toggle-text { border: 0; background: none; padding: 0; font: inherit; font-size: 0.85rem; font-weight: bold; color: var(--t-link); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.preview-head .toggle-text::after { content: "閉じる ⌃"; }
+.preview.closed .toggle-text::after { content: "開く ⌄"; }
+.preview-head .toggle-text:focus-visible { outline: 2px solid var(--t-ink); outline-offset: 4px; border-radius: 6px; }
+.preview.closed .frames { display: none; }
+.preview.closed .preview-head { margin-bottom: 0; }
 /* いまの画面の右に、次の画面を小さく並べる */
 .frames { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .frames figure { margin: 0; min-width: 0; }
@@ -233,6 +251,15 @@ dialog .next-options .btn[aria-pressed="true"] { background: var(--t-text); colo
 .combos .cmb { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 0.8rem; color: var(--t-sub); }
 .combos .cmb .mark { width: 22px; height: 22px; font-size: 0.75rem; }
 .combos .cmb b { margin-left: 6px; color: var(--t-ok); }
+/* PC・iPadの問題の列（#285）は狭いので、数字と人数の列を詰める */
+@container (max-width: 420px) {
+  .live .stat { padding: 8px; }
+  .live .stat strong { font-size: 1.5rem; white-space: nowrap; }
+  .live .choices li { grid-template-columns: 30px minmax(0, 1fr) 40px; }
+  .live .choices.pictures li { grid-template-columns: 30px 48px minmax(0, 1fr) 40px; }
+  .live .choices.ordered li { grid-template-columns: 30px 52px minmax(0, 1fr) 40px; }
+  .live .choices.ordered.pictures li { grid-template-columns: 30px 52px 48px minmax(0, 1fr) 40px; }
+}
 /* 画像の枠は横4：縦3。切り取らずに全体を出す */
 .picture { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 6px; overflow: hidden; }
 .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -329,12 +356,13 @@ header:has(+ .menu) { border-bottom: 0; }
   #status[data-state="open"]::before { content: "✓"; content: "✓" / ""; }
   #status[data-state="connecting"] { background: #ffb020; color: #2a1b00; }
   #status[data-state="connecting"]::before { content: "…"; content: "…" / ""; }
-  main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 16px; }
-  .live { gap: 12px; }
+  main { display: flex; flex-direction: column; align-items: stretch; padding: 10px 12px; gap: 12px; }
+  /* 列の入れ物を外して1列に並べる。映像 → 問題 → 「音を出す」 → 問題の一覧 → 順位 */
+  .left, .stage, .live { display: contents; }
   /* 映像・問題・操作を、スクロールせずに1画面に収める */
-  .preview.sec summary h2 { font-size: 0.8rem; }
-  .preview summary { margin-bottom: 4px; }
-  .preview summary .ic { display: none; }
+  .preview.sec .preview-head h2 { font-size: 0.8rem; }
+  .preview-head { margin-bottom: 4px; }
+  .preview-head .ic { display: none; }
   #question-card { padding: 10px 12px; }
   #question-card .pager { grid-template-columns: 48px minmax(0, 1fr) 48px; margin-bottom: 8px; }
   #question-card .arrow { min-height: 42px; }
@@ -343,8 +371,9 @@ header:has(+ .menu) { border-bottom: 0; }
   #question-card .choices li { margin: 4px 0; }
   #question-card .choices .mark { width: 27px; height: 27px; }
   #question-card .bar { padding: 3px 8px; }
-  /* 問題の一覧は順位より先に出す */
-  .rank { order: 1; }
+  .sound { order: 1; }
+  .list { order: 2; margin-top: 4px; }
+  .rank { order: 3; margin-top: 4px; }
   .control, .ops-sec { display: contents; }
   /* 後ろの `.sec > h2` に負けないように、クラスを重ねて指定する */
   .ops-sec.sec > h2, .sec > h2.wide-only { display: none; }
@@ -413,7 +442,7 @@ header:has(+ .menu) { border-bottom: 0; }
 .outline button.bad::before { content: "⚠ "; }
 
 /* セクションの見出し */
-.sec > h2, .progress summary h2, .preview summary h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
+.sec > h2, .progress summary h2, .preview-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 4px; font-size: 0.95rem; font-weight: 700; color: var(--t-text); }
 .sec > h2 small { font-weight: normal; color: var(--t-sub); font-size: 0.8rem; }
 .sec > .foot { margin: 8px 4px 0; font-size: 0.8rem; color: var(--t-sub); }
 

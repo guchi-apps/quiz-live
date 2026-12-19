@@ -82,11 +82,12 @@
       <a id="live-alert" class="live-alert" href="#live" hidden><span></span><b>進行へ戻る</b></a>
 
       <main>
-        <div class="live">
-        <details id="preview" class="sec preview" open>
-          <summary><h2><span class="ic ic-plain" aria-hidden="true">▣</span>スクリーンの映像</h2><span class="toggle-text" aria-hidden="true"></span></summary>
-          <div class="frames">
-            <figure>
+        <div class="left">
+        <div class="stage">
+        <section id="preview" class="sec preview">
+          <div class="preview-head"><h2><span class="ic ic-plain" aria-hidden="true">▣</span>スクリーンの映像</h2><button type="button" id="preview-toggle" class="toggle-text" aria-expanded="true" aria-controls="preview-frames"></button></div>
+          <div id="preview-frames" class="frames">
+            <figure class="now">
               <figcaption><i aria-hidden="true"></i>いまの画面</figcaption>
               <div id="preview-frame" class="frame"></div>
             </figure>
@@ -96,8 +97,44 @@
               <button type="button" id="next-open" class="next-open" aria-haspopup="dialog" aria-label="次の画面に映すものを選ぶ"></button>
             </figure>
           </div>
-        </details>
+        </section>
 
+        <div class="control">
+        <section class="sec ops-sec" aria-label="進行の操作">
+        <h2><span class="ic ic-questions" aria-hidden="true">★</span>進行の操作</h2>
+        <div class="card ops">
+          <div class="main-row">
+            <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
+            <button type="button" id="next-more" class="next-more" aria-haspopup="dialog" aria-label="映すものを選ぶ">▾</button>
+          </div>
+          <button type="button" id="skip-action" class="btn skip" hidden></button>
+          <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
+          <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
+            <button type="button" data-command="resume" aria-pressed="false">進行中</button>
+            <button type="button" data-command="intro" aria-pressed="false">説明</button>
+            <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
+            <button type="button" data-command="idle" aria-pressed="false">待機</button>
+          </div>
+          <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
+        </div>
+        </section>
+        </div>
+        </div>
+
+        <section class="sec list" id="questions-card">
+          <h2><span class="ic ic-progress" aria-hidden="true">≡</span>問題の一覧</h2>
+          <div class="card">
+          <table class="questions">
+            <thead>
+              <tr><th>#</th><th>問題</th><th>正解</th><th class="wide-only">点</th><th>回答</th><th>発表</th><th></th></tr>
+            </thead>
+            <tbody id="questions"></tbody>
+          </table>
+          </div>
+        </section>
+        </div>
+
+        <div class="live">
         <section class="sec">
         <h2 class="wide-only"><span class="ic ic-basic" aria-hidden="true">▶</span>問題</h2>
         <div class="card" id="question-card">
@@ -198,28 +235,6 @@
         </section>
         </div>
 
-        <div class="control">
-        <section class="sec ops-sec" aria-label="進行の操作">
-        <h2><span class="ic ic-questions" aria-hidden="true">★</span>進行の操作</h2>
-        <div class="card ops">
-          <div class="main-row">
-            <button type="button" id="main-action" class="btn primary"><span></span><small></small></button>
-            <button type="button" id="next-more" class="next-more" aria-haspopup="dialog" aria-label="映すものを選ぶ">▾</button>
-          </div>
-          <button type="button" id="skip-action" class="btn skip" hidden></button>
-          <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
-          <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
-            <button type="button" data-command="resume" aria-pressed="false">進行中</button>
-            <button type="button" data-command="intro" aria-pressed="false">説明</button>
-            <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
-            <button type="button" data-command="idle" aria-pressed="false">待機</button>
-          </div>
-          <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
-        </div>
-        </section>
-
-        </div>
-
         <section class="sec rank">
         <h2><span class="ic ic-teams" aria-hidden="true">♛</span>順位</h2>
         <div class="card">
@@ -231,18 +246,6 @@
           <table><tbody id="individuals"></tbody></table>
           <p id="rank-empty" class="hint">順位はまだありません。</p>
         </div>
-        </section>
-
-        <section class="sec list" id="questions-card">
-          <h2><span class="ic ic-progress" aria-hidden="true">≡</span>問題の一覧</h2>
-          <div class="card">
-          <table class="questions">
-            <thead>
-              <tr><th>#</th><th>問題</th><th>正解</th><th class="wide-only">点</th><th>回答</th><th>発表</th><th></th></tr>
-            </thead>
-            <tbody id="questions"></tbody>
-          </table>
-          </div>
         </section>
       </main>
 
