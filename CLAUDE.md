@@ -135,7 +135,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 
 **`develop`宛のPRは、これらに当たるだけでは止めない**（`merge-policy`は既定の`relaxed`）。人の確認は
 `develop`→`main`のマージで行う。`develop`宛で止まるのは、自動レビューが直すべき問題を見つけた場合、
-Issueに`22.merge-confirm-required`・`23.preview-required`がある場合、`.shared-context/`が混入した場合など。
+対応Issueに`00.check-user`が付いている場合、`.shared-context/`が混入した場合など。
 `.github/workflows/**`を変えるPRは、自動レビューを実行できず確認待ちになることがある。
 
 ## PR本文テンプレート
