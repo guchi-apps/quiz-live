@@ -17,6 +17,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.22.3",
+    date: "2026-12-20",
+    changes: [
+      "順番選択・複数選択の回答画面で、選択肢どうしの間隔を広げ、選んだ枠線が隣と重ならず見やすくなりました。",
+    ],
+  },
+  {
     version: "0.22.1",
     date: "2026-12-20",
     changes: [
