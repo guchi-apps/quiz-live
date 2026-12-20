@@ -56,6 +56,8 @@ npm run build:ci
 - 画面（`src/client/`）は `tsc` で `public/build/` へそのまま出力する。**`src/client/`・`src/shared/` の
   相対importには拡張子 `.js` を付ける**（付けないとブラウザで読み込めない）。出力は
   `wrangler.jsonc` の `build.command` が行う（`dev`・`deploy`・`preview`・`types` で走る）
+- 画面のCSSで `:has(#id)` を使うと、その規則全体がID1つ分の詳細度になる。`:has(#id) > *` は
+  子の `#id { … }` に勝つので、当てたくない子は `:not(#id)` で外す
 - `tsconfig.json` はDOM無しで `src/**` を型検査する。`src/client/` にDOMの型を使うファイルを足したら
   `tsconfig.json` の `exclude` にも書き、テストから使う判定はDOMを使わないファイルへ分ける
 

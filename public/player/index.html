@@ -171,20 +171,29 @@
       body:has([data-screen="question"]:not([hidden]) #answers.picking) { height: 100vh; height: 100dvh; min-height: 540px; }
       body:has([data-screen="question"]:not([hidden]) #answers.picking) :is(main, section) { min-height: 0; }
       body:has([data-screen="question"]:not([hidden]) #answers.picking) main { padding-bottom: 8px; }
-      [data-screen="question"]:has(#answers.picking) > * { flex: none; }
+      /* `#answers`を除かないと、下の`flex: 1`に詳細度で勝って選択肢の欄が広がらない（#317） */
+      [data-screen="question"]:has(#answers.picking) > :not(#answers) { flex: none; }
       [data-screen="question"]:has(#answers.picking) .track { height: 10px; }
       [data-screen="question"]:has(#answers.picking) .seconds b { font-size: 2.75rem; }
       [data-screen="question"]:has(#answers.picking) #text { margin: 6px 0; max-height: 20vh; font-size: 1.125rem; }
-      /* 欄の内側の余白は、選んだ選択肢の外枠（box-shadow 6px）が切れないようにするため */
-      #answers.picking { flex: 1; min-height: 120px; margin: 0 -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; gap: 8px; }
+      [data-screen="question"]:has(#answers.picking) #pick-seq { margin-bottom: 8px; }
+      /* 欄の内側の余白は、選んだ選択肢の外枠（box-shadow）が切れないようにするため。
+         間隔は、隣り合う外枠（4pxずつ）が重ならない広さにする（#317） */
+      #answers.picking { flex: 1; min-height: 120px; margin: 0 -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; gap: clamp(12px, 2.2dvh, 16px); }
+      #answers.picking .choice.selected { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--t-text); }
       #answers.picking:not(.pictures) { display: flex; flex-direction: column; }
-      #answers.picking:not(.pictures) .choice { flex: 1 0 auto; min-height: 52px; max-height: 88px; padding-block: 2px; }
+      #answers.picking:not(.pictures) .choice { flex: 1 0 auto; min-height: 52px; max-height: 80px; padding-block: 2px; }
+      /* 高さの上限で余った分は上下に分ける（`justify-content`と違い、収まらないときに上が切れない） */
+      #answers.picking:not(.pictures) .choice:first-child { margin-top: auto; }
+      #answers.picking:not(.pictures) .choice:last-child { margin-bottom: auto; }
+      /* 列の間隔（最大16px）を足しても2列に収まる幅 */
+      #answers.picking.pictures .choice { width: calc(50% - 8px); }
       #answers.picking:not(.pictures) .symbol { width: 36px; height: 36px; font-size: 1.25rem; }
-      #answers.picking + #pick-actions { margin-top: 0; padding-top: 4px; }
+      #answers.picking + #pick-actions { margin-top: 0; padding-top: 10px; }
       #answers.picking ~ #pick-actions button { padding-block: 12px; }
       #answers.picking ~ #pick-hint { font-size: 0.75rem; }
       /* 送信の前後で送信のボタンが動かないように、空でも1行ぶん空ける */
-      #answers.picking ~ #answer-status { min-height: 24px; margin-top: 0; padding-block: 0; font-size: 0.9375rem; }
+      #answers.picking ~ #answer-status { min-height: 24px; margin-top: 6px; padding-block: 0; font-size: 0.9375rem; }
 
       #standby-points { padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--t-on-accent); font-size: 0.875rem; }
       #standby-text { margin: 14px 0 18px; text-align: left; font-size: 1.1875rem; font-weight: bold; }
