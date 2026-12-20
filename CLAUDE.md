@@ -56,6 +56,8 @@ npm run build:ci
 - 画面（`src/client/`）は `tsc` で `public/build/` へそのまま出力する。**`src/client/`・`src/shared/` の
   相対importには拡張子 `.js` を付ける**（付けないとブラウザで読み込めない）。出力は
   `wrangler.jsonc` の `build.command` が行う（`dev`・`deploy`・`preview`・`types` で走る）
+- 画面のCSSで `:has(#id)` を使うと、その規則全体がID1つ分の詳細度になる。`:has(#id) > *` は
+  子の `#id { … }` に勝つので、当てたくない子は `:not(#id)` で外す
 - `tsconfig.json` はDOM無しで `src/**` を型検査する。`src/client/` にDOMの型を使うファイルを足したら
   `tsconfig.json` の `exclude` にも書き、テストから使う判定はDOMを使わないファイルへ分ける
 
@@ -135,7 +137,7 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 
 **`develop`宛のPRは、これらに当たるだけでは止めない**（`merge-policy`は既定の`relaxed`）。人の確認は
 `develop`→`main`のマージで行う。`develop`宛で止まるのは、自動レビューが直すべき問題を見つけた場合、
-Issueに`22.merge-confirm-required`・`23.preview-required`がある場合、`.shared-context/`が混入した場合など。
+対応Issueに`00.check-user`が付いている場合、`.shared-context/`が混入した場合など。
 `.github/workflows/**`を変えるPRは、自動レビューを実行できず確認待ちになることがある。
 
 ## PR本文テンプレート
