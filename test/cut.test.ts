@@ -134,8 +134,8 @@ describe("足切りの進行", () => {
     expect(csv).toMatchObject({ ok: true });
     const text = (csv as { csv: string }).csv;
     expect(text).toContain("脱落");
-    expect(text).toContain("第1セクション");
-    expect(text).toContain("第2セクション");
+    expect(text).toContain("第1回の足切り");
+    expect(text).toContain("第2回の足切り");
   });
 
   it("総得点が高くても、脱落した人は勝ち残った人の下になる", async () => {

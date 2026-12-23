@@ -188,7 +188,7 @@ async function changeSound(kind: SoundKind, init: RequestInit, done: string): Pr
     const response = await fetch(soundUrl(kind), { ...init, headers: { Authorization: `Bearer ${key}` } });
     if (response.status === 401) {
       store.clearKey();
-      return showLogin("キーが違います");
+      return showLogin("管理者キーが違います");
     }
     const result = soundChangeResult(response.status, await response.text());
     if (!result.ok) return toast(result.error);
@@ -196,7 +196,7 @@ async function changeSound(kind: SoundKind, init: RequestInit, done: string): Pr
     await loadSound();
   } catch (error) {
     // 次に調べるときの手掛かりに、例外の種類を添える
-    toast(`通信できませんでした（${errorName(error)}）。電波のよい場所で、もう一度お試しください`);
+    toast(`通信できませんでした。電波のよい場所で、もう一度お試しください`);
   }
 }
 
@@ -226,7 +226,7 @@ element<HTMLInputElement>("sound-file").addEventListener("change", (event) => {
     },
     (error: unknown) => {
       input.value = "";
-      toast(`ファイルを読み込めませんでした（${errorName(error)}）。端末に保存してから選び直してください`);
+      toast(`ファイルを読み込めませんでした。端末に保存してから選び直してください`);
     },
   );
 });
@@ -240,7 +240,7 @@ element("sound-delete").addEventListener("click", () => {
 const tag = (event: EventSummary, now: number) =>
   node("span", `tag event-${statusOf(event, now)}`, statusLabel(event, now));
 const openLink = (event: EventSummary) => {
-  const link = node("a", "mini", "開く");
+  const link = node("a", "mini", "司会用画面を開く");
   link.href = eventPageUrl(event.eventId);
   return link;
 };
@@ -294,7 +294,7 @@ function render() {
   empty.hidden = shown.length > 0;
   empty.textContent =
     events.length === 0
-      ? "まだ大会がありません。この機能より前に作った大会は、次に入力ページを開くか進行の操作をすると載ります。"
+      ? "まだ大会がありません。以前に作った大会は、次に大会の設定の画面を開くか進行の操作をすると載ります。"
       : "当てはまる大会はありません。";
 }
 
@@ -307,7 +307,7 @@ async function open(key: string): Promise<void> {
     const result = await load(key);
     if (result === "denied") {
       if (store.key() === key) store.clearKey();
-      showLogin("キーが違います");
+      showLogin("管理者キーが違います");
       return;
     }
     if (result === "failed") {

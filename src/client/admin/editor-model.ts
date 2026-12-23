@@ -327,6 +327,12 @@ const LABELS: Record<string, string> = {
   "tiebreak.upToRank": "同点決勝を行う順位",
   questions: "問題",
   tiebreakQuestions: "同点決勝の問題",
+  mode: "個人戦・チーム戦",
+  screenQr: "参加用のQRコードの表示",
+  allowChange: "回答の押し直し",
+  showAnswerTime: "回答時間の表示",
+  tiebreak: "同点の順位の決め方",
+  "tiebreak.type": "同点の順位の決め方",
 };
 
 const ITEM_LABELS: Record<string, string> = {
@@ -341,7 +347,9 @@ const ITEM_LABELS: Record<string, string> = {
   choices: "の選択肢",
   name: "の名前",
   color: "の色",
-  code: "のコード",
+  code: "の参加URL用の文字",
+  images: "の画像",
+  cut: "の後の足切り",
 };
 
 function label(path: string): string {
@@ -405,6 +413,11 @@ export function fieldErrors(errors: string[]): FieldError[] {
         // 同じ区分では問題の番号順（番号の中の順は、検査した順のまま）
         Number(/\[(\d+)\]/.exec(a.path)?.[1] ?? 0) - Number(/\[(\d+)\]/.exec(b.path)?.[1] ?? 0),
     );
+}
+
+/** ダイアログや通知に並べる形（`項目名：内容`） */
+export function describeErrors(errors: string[]): string[] {
+  return fieldErrors(errors).map(({ path, label, message }) => (path ? `${label}：${message}` : message));
 }
 
 // ---- 画面の分け方 ----

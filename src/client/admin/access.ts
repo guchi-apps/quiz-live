@@ -95,7 +95,7 @@ function dayButton(day: DaySummary, open: boolean) {
 
 const eventName = (eventId: string) =>
   eventId === ""
-    ? "大会を作るキー・管理キーの画面"
+    ? "大会を作るキー・管理者キーの画面"
     : (log.titles[eventId] ?? "（大会名はありません）");
 
 function eventRow(entry: EventAccess, now: number) {
@@ -220,7 +220,7 @@ async function open(key: string): Promise<void> {
     });
     if (response.status === 401) {
       if (store.key() === key) store.clearKey();
-      showLogin("キーが違います");
+      showLogin("管理者キーが違います");
       return;
     }
     if (!response.ok) return failed();

@@ -23,7 +23,7 @@ const MAX_Q = 500;
 const MAX_CHOICE = 100;
 const MAX_NOTE = 500;
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-opus-5-6";
 const MARKS = ["〇", "×"];
 
 const DIFFICULTIES: Record<AiDifficulty, string> = {
@@ -184,7 +184,7 @@ export async function generateAiQuestions(
   } catch (error) {
     console.error("AIで問題を作れませんでした", error);
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-      return { ok: false, error: "AIのキーが使えません。サーバーの設定を確かめてください" };
+      return { ok: false, error: "AIの設定に問題があるため使えません" };
     }
     if (error instanceof Anthropic.RateLimitError) {
       return { ok: false, error: "AIが混み合っています。少し待ってから、もう一度お試しください" };
@@ -202,6 +202,11 @@ export async function generateAiQuestions(
   }
   if (response.stop_reason === "max_tokens") {
     return { ok: false, error: "AIの応答が長すぎて途中で切れました。問題数を減らしてお試しください" };
+  }
+  // 出力がスキーマに合わなかった応答は、JSONとして読めても使わない。
+  // 使っているSDKの型にはまだ無い停止理由なので、文字列として比べる
+  if ((response.stop_reason as string) === "schema_enforcement_failed") {
+    return { ok: false, error: "AIの応答が決まった形になりませんでした。もう一度お試しください" };
   }
   const text = response.content.find((block) => block.type === "text");
   let output: unknown;

@@ -831,7 +831,7 @@ export class QuizEvent extends DurableObject<Env> {
         // 番号なしの`open`を送るのは、先出しより前の版から開いたままの司会画面。その画面は「出した最大の番号の次」を
         // 表示しているので、番号が食い違うときは始めない（表示と違う問題で受付が始まると戻せない）
         if (command.type === "open" && command.number === undefined && number !== Math.max(0, ...progress.asked) + 1) {
-          if (number !== null) return fail("表示と違う問題が始まるため、出題しませんでした。司会画面を読み込み直してください");
+          if (number !== null) return fail("表示と違う問題が始まるため、出題しませんでした。司会用画面を読み込み直してください");
         }
         const question = number === null ? undefined : config.questions[number - 1];
         if (number === null || !question) {
@@ -839,7 +839,7 @@ export class QuizEvent extends DurableObject<Env> {
         }
         // 出し直すとセクションの得点が変わり、発表した脱落と合わなくなる
         if (cutAfter >= number) {
-          return fail("足切りを発表したセクションの問題です。先に「脱落を取り消す」を押してください");
+          return fail("足切りを発表した範囲の問題です。先に「脱落を取り消す」を押してください");
         }
 
         if (command.type === "ready") {
@@ -893,7 +893,7 @@ export class QuizEvent extends DurableObject<Env> {
 
         const number = command.number ?? Math.max(0, ...(progress.tiebreakAsked ?? [])) + 1;
         const question = config.tiebreakQuestions[number - 1];
-        if (!question) return fail("出せる数値予想問題がありません");
+        if (!question) return fail("出せる同点決勝の問題がありません");
 
         // 出し直しは、その問題と後に反映した結果を外した順位で対象を決める。
         // 後の問題は、この問題で残った人に出したもので、順番が変わると同点を分けられない
@@ -1034,7 +1034,7 @@ export class QuizEvent extends DurableObject<Env> {
         const candidate = this.cutCandidate(config, progress);
         // 古い画面からの押し直しで、別の区切りを落とさない
         if (!candidate || candidate.to !== command.after) {
-          return fail("この区切りでは足切りできません。画面の状態を確かめてください");
+          return fail("この位置では足切りできません。画面の状態を確かめてください");
         }
         const scores = this.sectionScoresOf(config, progress, candidate.from, candidate.to);
         const { minScore, survivors } = cutCounts(Object.values(scores), command.rule);

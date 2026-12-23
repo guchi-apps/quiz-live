@@ -106,7 +106,7 @@ describe("同点決勝の進行", () => {
     expect((await guess("tb-flow", c, 333, round, "late")).body.status).toBe("closed");
     expect((await state("tb-flow", "screen")).phase).toBe("closed");
     // 同点決勝は選択肢ごとの人数が無いので「正解発表」のまま
-    expect(mainAction(await admin("tb-flow"))?.label).toBe("正解発表");
+    expect(mainAction(await admin("tb-flow"))?.label).toBe("結果の画面へ進む");
 
     await run("tb-flow", { type: "reveal" }, { type: "highlight" });
     const result = (await state<ScreenState>("tb-flow", "screen")).tiebreak!.result!;
@@ -235,7 +235,7 @@ describe("同点決勝の進行", () => {
       headers: { Authorization: `Bearer ${ADMIN_KEY}` },
     });
     const lines = (await response.text()).split("\r\n");
-    expect(lines[0]).toMatch(/,数値予想問題1（正解: 333 m）,数値予想問題2（正解: 10）$/);
+    expect(lines[0]).toMatch(/,同点決勝の問題1（正解: 333 m）,同点決勝の問題2（正解: 10）$/);
     expect(lines[1]).toMatch(/^はなこ,.*,-1\.5,$/);
     expect(lines[2]).toMatch(/^たろう,.*,,$/);
   });

@@ -74,7 +74,7 @@ describe("結果の書き出し", () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     // 回答時間はテストの実行時間で変わるので、形だけを確かめる
     expect(new TextDecoder().decode(bytes).replace(/\d+\.\d\d/g, "T")).toBe(
-      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,第1問 回答時間（秒）,第2問 回答時間（秒）,数値予想問題1（正解: 333）\r\n" +
+      "ニックネーム,チーム,第1問（正解: う）,第2問（正解: 〇）,第1問 回答時間（秒）,第2問 回答時間（秒）,同点決勝の問題1（正解: 333）\r\n" +
         "たろう,,う,,T,,\r\n",
     );
     expect((await admin("/api/events/adm-csv/export?kind=x")).status).toBe(400);
@@ -162,7 +162,7 @@ describe("司会用画面の判定", () => {
     const label = async () => mainAction(await adminState("adm-flow"))?.label ?? null;
 
     // 1問目の前は遊び方を映し、映したら出題
-    expect(await label()).toBe("操作説明を映す");
+    expect(await label()).toBe("遊び方を映す");
     await run("adm-flow", { type: "intro" });
     expect(await label()).toBe("第1問を出す（問題だけ）");
     await run("adm-flow", { type: "ready" });

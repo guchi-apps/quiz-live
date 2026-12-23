@@ -32,7 +32,7 @@
             </label>
           </div>
           <p id="login-error" class="error" role="alert"></p>
-          <button type="submit" class="btn">開く</button>
+          <button type="submit" class="btn">大会を開く</button>
         </div>
         <div class="sec">
           <h2><span class="ic ic-teams" aria-hidden="true">＋</span>新しい大会を作る</h2>
@@ -111,11 +111,11 @@
           <p id="screen-choice-label" class="seg-label">スクリーンの表示</p>
           <div class="seg screen-choice" role="group" aria-labelledby="screen-choice-label">
             <button type="button" data-command="resume" aria-pressed="false">進行中</button>
-            <button type="button" data-command="intro" aria-pressed="false">説明</button>
+            <button type="button" data-command="intro" aria-pressed="false">遊び方</button>
             <button type="button" data-command="ranking" aria-pressed="false">ランキング</button>
             <button type="button" data-command="idle" aria-pressed="false">待機</button>
           </div>
-          <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（操作説明を飛ばすときも）。</p>
+          <p class="hint wide-only">別の問題は、問題の一覧の「次に出す」で選びます（遊び方を飛ばすときも）。</p>
         </div>
         </section>
         </div>
@@ -153,7 +153,7 @@
           <a id="ended-link" class="btn" href="#settings" hidden>設定へ進む</a>
           <div id="setup" hidden>
             <div class="url-box url-share">
-              <small>司会画面のURL</small>
+              <small>司会用画面のURL</small>
               <p class="admin-url"></p>
               <button type="button" class="btn copy-url">URLをコピー</button>
               <small>別の端末や司会を手伝う人は、このURLを開いてアクセスキーを入れます。参加者には配らないでください。</small>
@@ -162,9 +162,9 @@
               <p class="qtext">1. アクセスキーを決めてください</p>
               <div class="key-row">
                 <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" placeholder="半角4〜64文字" aria-label="アクセスキー" autocapitalize="none" autocomplete="off" />
-                <button type="submit" class="btn blue">決める</button>
+                <button type="submit" class="btn blue">キーを決める</button>
               </div>
-              <p class="hint">司会画面のURLを開いたときに入力します。</p>
+              <p class="hint">司会用画面のURLを開いたときに入力します。</p>
             </form>
             <p id="access-done" class="hint">アクセスキーは決めました ✓</p>
             <p id="load-label" class="qtext"></p>
@@ -298,7 +298,7 @@
         <section class="sec" aria-labelledby="theme-title">
           <h2 id="theme-title"><span class="ic ic-teams" aria-hidden="true">◐</span>カラーテーマ</h2>
           <div class="grp theme-grp">
-            <p class="theme-lead">スクリーン・参加者のスマホ・司会画面の色を変えます。押すとすぐ全員の画面に反映されます（進行中でも変えられます）。</p>
+            <p class="theme-lead">スクリーン・参加者のスマホ・司会用画面の色を変えます。押すとすぐ全員の画面に反映されます（進行中でも変えられます）。</p>
             <div id="themes" class="themes"></div>
           </div>
           <p class="foot">選択肢の色（1青・2赤・3緑・4黄）はどのテーマでも同じです。ライト／ダークは、参加者・司会がそれぞれの端末で上の ◐ から選べます。</p>
@@ -307,7 +307,7 @@
           <h2><span class="ic ic-progress" aria-hidden="true">⚿</span>司会</h2>
           <div class="grp">
             <div class="item-box url-row url-share">
-              <div>司会画面のURL<p class="admin-url"></p></div>
+              <div>司会用画面のURL<p class="admin-url"></p></div>
               <button type="button" class="mini copy-url">URLをコピー</button>
             </div>
             <div id="key-card" hidden><button type="button" id="change-key" class="item"></button></div>
@@ -343,14 +343,14 @@
     <dialog id="key-dialog">
       <form method="dialog">
         <h2 id="key-title"></h2>
-        <p>古いキーで開いている司会画面は、最初の画面へ戻ります。</p>
+        <p>古いキーで開いている司会用画面は、最初の画面へ戻ります。</p>
         <label>
           アクセスキー（半角4〜64文字）
           <input name="accessKey" required minlength="4" maxlength="64" pattern="[!-~]+" autocapitalize="none" autocomplete="off" />
         </label>
         <div class="pair">
           <button type="button" id="key-cancel" class="btn">やめる</button>
-          <button type="submit" value="ok" class="btn red">決める</button>
+          <button type="submit" value="ok" id="key-ok" class="btn red">キーを決める</button>
         </div>
       </form>
     </dialog>
@@ -376,7 +376,7 @@
         <h2 id="next-title">次の画面に映すもの</h2>
         <div class="next-options">
           <button type="button" class="btn" data-next="resume">進行中<small></small></button>
-          <button type="button" class="btn" data-next="intro">説明<small></small></button>
+          <button type="button" class="btn" data-next="intro">遊び方<small></small></button>
           <button type="button" class="btn" data-next="ranking">ランキング<small></small></button>
           <button type="button" class="btn" data-next="idle">待機<small></small></button>
         </div>
