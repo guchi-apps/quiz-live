@@ -498,7 +498,7 @@ export function isAvailable(type: AdminCommand["type"], state: AdminState): bool
   }
 }
 
-/** スクリーンの表示の4択。出題・締め切り・正解発表は「進行中」、操作説明は待機中の「説明」 */
+/** スクリーンの表示の4択。出題・締め切り・正解発表は「進行中」、操作説明は待機中の「遊び方」 */
 export type ScreenChoice = "resume" | "intro" | "ranking" | "idle";
 
 /** スクリーンの表示の4択で、今選ばれているもの。どれでもなければ`null` */
@@ -525,7 +525,7 @@ export function plannedAction(state: AdminState, planned: ScreenChoice | null): 
   const stopping = choice === "idle" && state.phase === "question";
   const [label, sub] = {
     resume: ["進行中の画面に戻す", "直前の画面に戻ります"],
-    intro: ["説明を映す", "スクリーンと参加者のスマホに遊び方が出ます"],
+    intro: ["遊び方を映す", "スクリーンと参加者のスマホに遊び方が出ます"],
     ranking: ["ランキングを映す", "押すとスクリーンが切り替わります"],
     idle: [stopping ? "出題を中止して待機にする" : "待機画面にする", "押すとスクリーンが切り替わります"],
   }[choice] as [string, string];
