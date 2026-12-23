@@ -55,7 +55,7 @@ import {
   type ScreenChoice,
 } from "./model.js";
 import { joinUrl } from "../screen/logic.js";
-import { writeDraft } from "./editor-model.js";
+import { describeErrors, writeDraft } from "./editor-model.js";
 import { setupMenu } from "./nav.js";
 import { setupPlayers } from "./players.js";
 import { soundStatus } from "./sound-status-model.js";
@@ -263,7 +263,7 @@ async function loadConfig(file: File) {
     else {
       await ask({
         title: "設定を読み込めませんでした",
-        body: [result.error, ...(result.details ?? [])].join("\n"),
+        body: [result.error, ...describeErrors(result.details ?? [])].join("\n"),
         ok: "閉じる",
       });
     }
@@ -526,7 +526,7 @@ function renderLive(current: AdminState) {
   tag.className = peeked ? "tag" : `tag ${current.phase}`;
   // 第何問かは、上の切り替えに出る
   element("number").textContent = tiebreak
-    ? `数値予想問題${tiebreak.number}`
+    ? `同点決勝の問題${tiebreak.number}`
     : question
       ? `${question.points}点`
       : upcoming
@@ -671,9 +671,9 @@ function renderCut(current: AdminState) {
   element("cut-done").hidden = !done || editing;
   const range = (from: number, to: number) => (from === to ? `第${from}問` : `第${from}〜${to}問`);
   element("cut-title").textContent = editing
-    ? `足切り（第${candidate!.section}セクション・${range(candidate!.from, candidate!.to)}・満点${candidate!.max}点）`
+    ? `足切り（第${candidate!.section}回・${range(candidate!.from, candidate!.to)}・満点${candidate!.max}点）`
     : done
-      ? `足切り（第${done.section}セクション・${range(done.from, done.to)}）`
+      ? `足切り（第${done.section}回・${range(done.from, done.to)}）`
       : "足切り";
 
   const locked = sending || Date.now() < lockedUntil;
@@ -1211,7 +1211,7 @@ function open(id: string) {
     onStatus: (status) => {
       const chip = element("status");
       chip.dataset.state = status;
-      chip.textContent = status === "open" ? "● 接続中" : "再接続中…";
+      chip.textContent = status === "open" ? "● つながっています" : "再接続中…";
       chip.className = `chip ${status === "open" ? "ok" : "warn"}`;
     },
     onState: (next) => {
@@ -1425,7 +1425,9 @@ element<HTMLFormElement>("access-form").addEventListener("submit", async (event)
 const keyDialog = element<HTMLDialogElement>("key-dialog");
 element("change-key").addEventListener("click", () => {
   keyDialog.querySelector("form")!.reset();
-  element("key-title").textContent = element("change-key").textContent;
+  const title = element("change-key").textContent;
+  element("key-title").textContent = title;
+  element("key-ok").textContent = title === "アクセスキーを変える" ? "キーを変える" : "キーを決める";
   keyDialog.returnValue = "";
   keyDialog.showModal();
 });

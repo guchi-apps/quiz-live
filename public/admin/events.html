@@ -20,13 +20,13 @@
         <div class="sec">
           <div class="grp">
             <label class="line">
-              アクセスキー
+              管理者キー
               <input name="admin" type="password" required autocomplete="off" />
             </label>
           </div>
           <p id="login-error" class="error" role="alert"></p>
-          <button type="submit" class="btn blue">開く</button>
-          <p class="hint">この画面は管理者のキーでだけ開けます。司会用画面で管理者のキーを入れたことがあれば、入力せずに一覧を出します。</p>
+          <button type="submit" class="btn blue">一覧を開く</button>
+          <p class="hint">この画面は管理者キーでだけ開けます。司会用画面で管理者キーを入れたことがあれば、入力せずに一覧を出します。</p>
         </div>
       </form>
     </section>
@@ -34,7 +34,7 @@
     <div id="list-view" class="events-page" hidden>
       <header>
         <b>大会の一覧</b>
-        <span class="chip ok wide-only">管理キーで表示中</span>
+        <span class="chip ok wide-only">管理者キーで表示中</span>
         <span class="spacer"></span>
         <button type="button" id="reload" class="mini">最新にする</button>
         <a class="mini" href="/admin/access">アクセスの記録</a>
@@ -80,14 +80,14 @@
                 </div>
                 <div class="sound-save">
                   <button type="button" id="sound-save" class="btn blue">この開始時刻で保存</button>
-                  <button type="button" id="sound-reset" class="btn">元に戻す</button>
+                  <button type="button" id="sound-reset" class="btn">開始時刻を元に戻す</button>
                 </div>
                 <p class="hint">保存したら、司会用画面の見出しの効果音（🔇 / 🔊）で「この端末で鳴らす」を入れ直すか、スクリーンの効果音（右下の歯車）を入れ直すと本番に反映されます。Bluetoothなど音の出る機器によって聞こえ方が変わるので、本番で使う機器で合わせてください。</p>
               </div>
             </div>
             <div class="sound-actions">
               <button type="button" id="sound-choose" class="btn"></button>
-              <button type="button" id="sound-delete" class="btn" hidden>削除</button>
+              <button type="button" id="sound-delete" class="btn" hidden>効果音を削除</button>
             </div>
             <input type="file" id="sound-file" accept=".mp3,audio/mpeg" hidden />
           </div>
@@ -102,7 +102,7 @@
             <button type="button" class="event-count" data-filter="prep"><small>設定待ち・準備済み</small><strong></strong></button>
             <button type="button" class="event-count" data-filter="ended"><small>終了<span class="wide-only">（実施済み・データ削除済み）</span></small><strong></strong></button>
           </div>
-          <p class="foot wide-only">箱を押すと、その状態の大会だけを下に出します。最後の操作から24時間たった大会は、進行中ではなく実施済みに数えます。</p>
+          <p class="foot wide-only">件数を押すと、その状態の大会だけを下に出します。最後の操作から24時間たった大会は、進行中ではなく実施済みに数えます。</p>
         </section>
 
         <section class="sec">
@@ -120,7 +120,7 @@
           <ul id="event-items" class="events-list narrow-only"></ul>
           <p id="events-empty" class="hint" hidden></p>
           </div>
-          <p class="foot">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時や最後の操作が「不明」の大会は、この一覧ができる前に作った大会です。</p>
+          <p class="foot">参加者数は最後に操作した時点の数です。データを削除した大会も、大会名・問題数・参加者数は一覧に残します。作成日時や最後の操作が「不明」の大会は、以前に作った大会です。</p>
         </section>
       </div>
     </div>

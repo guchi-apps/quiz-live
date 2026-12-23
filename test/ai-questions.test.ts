@@ -161,7 +161,7 @@ describe("Claude APIの呼び出し", () => {
     const denied = await generateAiQuestions("k", input, {
       fetch: stub(401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),
     });
-    expect(denied).toMatchObject({ ok: false, error: expect.stringContaining("AIのキーが使えません") });
+    expect(denied).toMatchObject({ ok: false, error: expect.stringContaining("AIの設定に問題があるため使えません") });
 
     const empty = await generateAiQuestions("k", input, {
       fetch: stub(200, message({ content: [{ type: "text", text: '{"questions":[]}' }] })),

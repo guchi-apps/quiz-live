@@ -34,6 +34,7 @@ import {
   clearImages,
   draftOf,
   draftStatus,
+  describeErrors,
   fieldErrors,
   hasImages,
   MAX_QUESTIONS,
@@ -481,7 +482,7 @@ function teamSection() {
     `${draft.teams.length}チーム`,
     list,
     teamScoringField(),
-    node("p", "foot", "参加URL用のチームコードは自動で決まり、名前や色を直しても変わりません。"),
+    node("p", "foot", "チームの参加URLは自動で決まり、名前や色を直しても変わりません。"),
   );
 }
 
@@ -928,8 +929,8 @@ function renderDialog() {
   }
   const index = question ? draft.questions.indexOf(question) : draft.tiebreakQuestions.indexOf(tiebreak!);
   element("q-dialog-no").textContent = String(index + 1);
-  element("q-dialog-title").textContent = !question ? `同点決勝${index + 1}を編集` : editingCut ? `第${index + 1}問の後の区切り` : `第${index + 1}問を編集`;
-  element("q-dialog-delete").textContent = editingCut ? "区切りを外す" : "この問題を削除";
+  element("q-dialog-title").textContent = !question ? `同点決勝${index + 1}を編集` : editingCut ? `第${index + 1}問の後の足切り` : `第${index + 1}問を編集`;
+  element("q-dialog-delete").textContent = editingCut ? "足切りを外す" : "この問題を削除";
   const scroll = body.scrollTop;
   body.replaceChildren(...(!question ? tiebreakFields(tiebreak!, index) : editingCut ? cutFields(question, index) : questionFields(question, index)));
   if (!dialog.open) dialog.showModal();
@@ -984,11 +985,11 @@ function cutRow(question: DraftQuestion, index: number) {
   const id = `q-${index}-cut`;
   const cut = question.cut;
   if (!cut) {
-    const add = button("＋ ここでセクションを区切る", "cut-add", () => {
+    const add = button("＋ ここに足切りを入れる", "cut-add", () => {
       question.cut = { type: "live", value: "" };
       restructured(`${id}-open`);
     }, `${id}-add`);
-    add.setAttribute("aria-label", `第${index + 1}問の後でセクションを区切る`);
+    add.setAttribute("aria-label", `第${index + 1}問の後に足切りを入れる`);
     return add;
   }
 
@@ -999,7 +1000,7 @@ function cutRow(question: DraftQuestion, index: number) {
   }, `${id}-open`);
   const more = node("i", "", "›");
   more.setAttribute("aria-hidden", "true");
-  open.append(node("b", "", `✂ 第${sectionNumber(index)}セクションはここまで`), node("span", "", cutSummary(cut)), more);
+  open.append(node("b", "", `✂ 第${sectionNumber(index)}回の足切り`), node("span", "", cutSummary(cut)), more);
   open.setAttribute("aria-haspopup", "dialog");
   open.dataset.path = `questions[${index + 1}].cut`;
   return open;
@@ -1015,14 +1016,14 @@ function cutFields(question: DraftQuestion, index: number) {
   });
   type.dataset.path = path;
   return [
-    node("p", "cut-title", `✂ ここまでが第${sectionNumber(index)}セクション（足切り）`),
+    node("p", "cut-title", `✂ 第${sectionNumber(index)}回の足切り`),
     type,
     ...(cut.type === "live"
       ? []
       : [
           field(
             `${path}.value`,
-            cut.type === "points" ? "通過に必要な、このセクションの得点" : "脱落する割合（1〜99%）",
+            cut.type === "points" ? "通過に必要な得点（前の足切りより後の分）" : "脱落する割合（1〜99%）",
             numberInput(`${id}-value`, cut.value, (value) => (cut.value = value)),
           ),
         ]),
@@ -1031,7 +1032,7 @@ function cutFields(question: DraftQuestion, index: number) {
       "hint",
       cut.type === "live"
         ? "正解発表の後に、司会が得点を見て条件を決めます。"
-        : "司会の画面に、この条件を入れた状態で出ます。当日に変えられます。",
+        : "司会用画面に、この条件を入れた状態で出ます。当日に変えられます。",
     ),
   ];
 }
@@ -1310,7 +1311,7 @@ function aiBox() {
   box.append(node("div", "aihead", node("b", "", "✨ AIで問題を作る"), node("span", "chip ai", "管理者のみ"), close));
 
   if (!ai.configured) {
-    box.append(node("p", "hint", "サーバーにAIのキー（ANTHROPIC_API_KEY）が登録されていないため、使えません。"));
+    box.append(node("p", "hint", "AIの設定がされていないため、使えません。"));
     return box;
   }
 
@@ -1355,7 +1356,7 @@ function aiBox() {
     box.append(
       node("div", "cands", ...ai.candidates.map(candidateCard)),
       node("p", "ai-warn", "AIの正解は間違えることがあります。追加した問題は、正解を確かめてから保存してください。"),
-      node("div", "pair", button("作り直す", "btn", () => void generate()), add),
+      node("div", "pair", button("候補を作り直す", "btn", () => void generate()), add),
     );
   }
   return box;
@@ -1392,9 +1393,9 @@ async function generate() {
   };
   try {
     const response = await aiApi({ method: "POST", body: JSON.stringify(body) }, 150_000);
-    if (!response) throw new Refused("管理キーで入り直してください");
+    if (!response) throw new Refused("管理者キーで入り直してください");
     const result = (await response.json()) as AiQuestionsResult;
-    if (!result.ok) throw new Refused(response.status === 401 ? "管理キーで入り直してください" : result.error);
+    if (!result.ok) throw new Refused(response.status === 401 ? "管理者キーで入り直してください" : result.error);
     ai.candidates = result.questions;
     ai.checked = new Set(result.questions.map((_, index) => index));
     const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
@@ -1463,7 +1464,7 @@ function tiebreakSection() {
     }),
   );
   list.dataset.path = "tiebreakQuestions";
-  const add = button("＋ 数値の問題を追加", "btn add", () => {
+  const add = button("＋ 同点決勝の問題を追加", "btn add", () => {
     const question = newTiebreakQuestion();
     draft.tiebreakQuestions.push(question);
     editing = question;
@@ -1571,8 +1572,8 @@ const noTiebreakNow = () => draft.tiebreakRank.normalize("NFKC").trim() === "0";
 function tiebreakHint(team: boolean): string {
   if (draft.tiebreakBy === "time") {
     return team
-      ? "同じ点数のチームは、正解した問題の回答時間が短いほど上の順位になります（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）。個人の順位の同点は分けません。数値予想の問題は出しません。"
-      : "同じ点数の人は、正解した問題の回答時間の合計が短いほど上の順位になります。数値予想の問題は出しません。";
+      ? "同じ点数のチームは、正解した問題の回答時間が短いほど上の順位になります（平均はメンバーの平均・合計はメンバーの総和・1チーム1回答はチームの回答の合計）。個人の順位の同点は分けません。同点決勝の問題は出しません。"
+      : "同じ点数の人は、正解した問題の回答時間の合計が短いほど上の順位になります。同点決勝の問題は出しません。";
   }
   return team
     ? "同じ点数のチームだけに出題し、チームで1つの予想（チームの誰が送ってもよい）で順位を決めます。個人の順位の同点は分けません。"
@@ -1914,7 +1915,7 @@ async function save() {
     const response = await api("config", { method: "PUT", body });
     const reply = (await response.json()) as ApiResult;
     if (!reply.ok) {
-      toast([reply.error, ...(reply.details ?? [])].join("\n"), true);
+      toast([reply.error, ...describeErrors(reply.details ?? [])].join("\n"), true);
       return;
     }
     saved = result.config;

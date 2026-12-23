@@ -400,7 +400,7 @@ export function createScreen(
       h(
         "div",
         "center cut",
-        h("h1", "cut-title", `✂ 第${view.section}セクション 終了`),
+        h("h1", "cut-title", `✂ 第${view.section}回の足切り`),
         h("p", "cut-rule", cutCondition(view)),
         h("div", "cut-cols", box("cut-box", "勝ち残り", view.survivors), box("cut-box out", "脱落", view.eliminated)),
         h("p", "cut-foot", "次の問題からは ", h("b", "", `${view.survivors}人`), " で続けます"),
@@ -711,7 +711,7 @@ export function createScreen(
           h(
             "div",
             "standby",
-            h("p", "", "回答時間"),
+            h("p", "", "制限時間"),
             h("b", "", `${view.seconds}秒`),
           ),
         ),
@@ -755,7 +755,7 @@ export function createScreen(
         h("span", "name", team.name),
         h("span", "score", `${formatScore(team.score)}点`),
       );
-      row.style.borderColor = team.color;
+      row.style.setProperty("--team", team.color);
       return row;
     });
 
@@ -884,7 +884,7 @@ export function createScreen(
               h("span", "score", entry.value === null ? "—" : `${format(entry.value)}${unit}`),
               h("span", "diff", diff === null ? "未回答" : `差 ${format(diff)}`),
             );
-            if (entry.color) row.style.borderColor = entry.color;
+            if (entry.color) row.style.setProperty("--team", entry.color);
             row.style.animationDelay = `${index * 0.8}s`;
             return row;
           }),

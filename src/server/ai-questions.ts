@@ -184,7 +184,7 @@ export async function generateAiQuestions(
   } catch (error) {
     console.error("AIで問題を作れませんでした", error);
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-      return { ok: false, error: "AIのキーが使えません。サーバーの設定を確かめてください" };
+      return { ok: false, error: "AIの設定に問題があるため使えません" };
     }
     if (error instanceof Anthropic.RateLimitError) {
       return { ok: false, error: "AIが混み合っています。少し待ってから、もう一度お試しください" };
