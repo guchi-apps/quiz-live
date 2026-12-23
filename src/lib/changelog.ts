@@ -17,6 +17,15 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.22.4",
+    date: "2026-12-24",
+    changes: [
+      "画面に出る言葉を1つの用語にそろえ、管理画面・参加者画面・スクリーンの表記の揺れをなくしました。",
+      "スクリーン表示などで左側に出ていた色の線をなくし、すっきりした見た目にしました。",
+      "AIによる問題作成で使うモデルを新しいものに切り替えました。",
+    ],
+  },
+  {
     version: "0.22.3",
     date: "2026-12-20",
     changes: [
