@@ -77,7 +77,7 @@ Cloudflare Workers の無料プランで動かす。以降のIssueはこの文�
 | リアルタイムの配信 | WebSocket。待機中は課金されない方式（Hibernation API）を使う |
 | URL | `quiz-live.<アカウントのサブドメイン>.workers.dev` |
 | 管理キー | Workers の Secret `ADMIN_KEY` |
-| AIで問題を作る | Claude API（Claude Opus 5.5）。キーは Workers の Secret `ANTHROPIC_API_KEY` |
+| AIで問題を作る | Claude API（Claude Opus 5.6）。キーは Workers の Secret `ANTHROPIC_API_KEY` |
 | AIの使用量 | `GET /api/ai-usage`（`Authorization: Bearer <OPS_API_TOKEN>`）。機能×モデルごとの直近24時間・7日間の回数とトークン数。呼び出しごとに台帳の Durable Object へ記録し、7日を過ぎた分は消す。別のモデルへ切り替わった呼び出しはモデルごとに1回と数える |
 
 ## 無料枠を守るための方針
@@ -844,6 +844,8 @@ Cloudflare Workers の無料プランで動かす。以降のIssueはこの文�
   下書きにある問題文も送り、重ならないようにする
 - Claudeには構造化出力（`output_config.format`）で形を縛り、数や長さは設定の検査と同じ上限で確かめて、
   合わない問題は捨てる。拒否（`refusal`）は別のモデルで続ける（`fallbacks: "default"`）
+- スキーマに合う出力を作れなかった応答（`stop_reason: "schema_enforcement_failed"`）は、結果を使わず失敗にする
+- Claude Opus 5.6は30日間のデータ保持が必要。キーの組織がゼロデータ保持だと呼び出しが断られる
 - 候補は保存しない。チェックした問題を下書きの末尾へ足し（新しい大会に最初からある空の第1問は置き換える）、
   人が正解を確かめてから「保存する」で登録する。足した問題の見出しには「AI」の印を出す。印は下書きにだけ持ち、
   保存する設定には含めない（`toInput()` で落とす）

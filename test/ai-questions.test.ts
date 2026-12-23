@@ -16,6 +16,8 @@ const send = (eventId: string, key: string, init: { method?: string; body?: unkn
 
 const input: AiQuestionsRequest = { theme: "宇宙", count: 3, difficulty: "normal", style: "mixed", avoid: [] };
 
+const good = { q: "太陽系で一番大きな惑星は？", choices: ["土星", "木星", "火星", "金星"], answer: 2, note: "木星です" };
+
 describe("AIで問題を作るAPI", () => {
   it("管理キーだけが使える。アクセスキーと通行証は401", async () => {
     await create("ai-auth");
@@ -68,8 +70,6 @@ describe("AIへの要求の検査", () => {
 });
 
 describe("AIの出力の検査", () => {
-  const good = { q: "太陽系で一番大きな惑星は？", choices: ["土星", "木星", "火星", "金星"], answer: 2, note: "木星です" };
-
   it("設定の保存で断られる問題は捨てる", () => {
     const output = {
       questions: [
@@ -108,7 +108,7 @@ describe("Claude APIの呼び出し", () => {
     id: "msg_test",
     type: "message",
     role: "assistant",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     content: [],
     stop_reason: "end_turn",
     stop_sequence: null,
@@ -131,8 +131,8 @@ describe("Claude APIの呼び出し", () => {
     );
     expect(result).toEqual({ ok: true, questions });
     expect(seen[0]).toMatchObject({
-      model: "claude-opus-5-5",
-      output_config: { format: { type: "json_schema" } },
+      model: "claude-opus-5-6",
+      output_config: { effort: "medium", format: { type: "json_schema" } },
     });
     expect(JSON.stringify(seen[0])).toContain("既存の問題");
   });
@@ -145,6 +145,18 @@ describe("Claude APIの呼び出し", () => {
       fetch: stub(200, message({ stop_reason: "max_tokens", content: [{ type: "text", text: '{"questions":[' }] })),
     });
     expect(cut).toMatchObject({ ok: false, error: expect.stringContaining("途中で切れました") });
+
+    // 中身が正しいJSONでも、形を保証できないので使わない
+    const unenforced = await generateAiQuestions("k", input, {
+      fetch: stub(
+        200,
+        message({
+          stop_reason: "schema_enforcement_failed",
+          content: [{ type: "text", text: JSON.stringify({ questions: [good] }) }],
+        }),
+      ),
+    });
+    expect(unenforced).toMatchObject({ ok: false, error: expect.stringContaining("決まった形になりませんでした") });
 
     const denied = await generateAiQuestions("k", input, {
       fetch: stub(401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),
