@@ -324,6 +324,7 @@ const LABELS: Record<string, string> = {
   graceSeconds: "締め切りの猶予時間",
   rankingSize: "ランキングの表示人数",
   teamScoring: "チームの戦い方",
+  teamJoin: "チーム戦の参加方法",
   "tiebreak.upToRank": "同点決勝を行う順位",
   questions: "問題",
   tiebreakQuestions: "同点決勝の問題",

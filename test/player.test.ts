@@ -3,6 +3,7 @@ import { choiceSymbols, pickGuide } from "../src/client/common/choices";
 import {
   answerMark,
   answerView,
+  cutScoreLabel,
   guessView,
   outdated,
   parseGuess,
@@ -317,5 +318,12 @@ describe("答え方の案内", () => {
       title: "正解をすべて選ぶ問題です",
       how: `当てはまるボタンをすべて押して${send}`,
     });
+  });
+});
+
+describe("足切りの得点の見出し", () => {
+  it("2回目以降は、累計ではなく前の足切りの後の分だと分かる", () => {
+    expect(cutScoreLabel(1)).toBe("第1回の足切りまでの得点");
+    expect(cutScoreLabel(2)).toBe("第1回の足切りの後の得点");
   });
 });

@@ -130,6 +130,11 @@ describe("入力ページの下書き", () => {
     expect(errors.map(({ label }) => label)).toEqual(["大会名", "チーム", "締め切りの猶予時間", "第1問の問題文"]);
   });
 
+  it("チーム戦の参加方法の誤りは、内部名ではなく項目の名前で示す", () => {
+    const errors = fieldErrors(["teamJoin: url・selectのどれかにしてください"]);
+    expect(errors[0]?.label).toBe("チーム戦の参加方法");
+  });
+
   it("前の版の「正解の強調」の項目は、設定と下書きから外す", () => {
     const old = { revealHighlight: "manual", revealDelaySeconds: 10 };
     const draft = fromConfig({ ...parsed(config()), ...old } as EventConfig);
