@@ -43,7 +43,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
     // 足切りで脱落した人がいる大会だけ、列を足す
     const cut = standings.individuals.some((entry) => entry.eliminated);
     const eliminated = (section: number | undefined) =>
-      section === undefined ? null : section === 0 ? "足切りの後に参加" : `第${section}セクション`;
+      section === undefined ? null : section === 0 ? "足切りの後に参加" : `第${section}回の足切り`;
     return [
       ["順位", "ニックネーム", "チーム", "得点", "正解数", "回答時間（正解の合計・秒）", ...(cut ? ["脱落"] : [])],
       ...standings.individuals.map((entry) => [
@@ -72,7 +72,7 @@ function rows(kind: ExportKind, input: ExportInput): Cell[][] {
   const timeHeader = config.questions.map((_, index) => `第${index + 1}問 回答時間（秒）`);
 
   const tiebreakHeader = config.tiebreakQuestions.map(
-    ({ answer, unit }, index) => `数値予想問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
+    ({ answer, unit }, index) => `同点決勝の問題${index + 1}（正解: ${answer}${unit ? ` ${unit}` : ""}）`,
   );
 
   // 1チーム1回答は1チーム1行。回答・予想値に押した人を添える

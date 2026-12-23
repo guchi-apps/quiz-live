@@ -148,7 +148,7 @@ async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): 
   if (request.method === "GET") {
     if (!admin) {
       countDenied(request, env, ctx);
-      return failure(401, "管理キーが違います");
+      return failure(401, "管理者キーが違います");
     }
     const events = await registryOf(env).list();
     return json({ ok: true, events } satisfies EventListResult);
@@ -221,7 +221,7 @@ function looksLikeMp3(data: ArrayBuffer): boolean {
 async function handleSound(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!(await isAdminRequest(request, env))) {
     countDenied(request, env, ctx);
-    return failure(401, "管理キーが違います");
+    return failure(401, "管理者キーが違います");
   }
   const registry = registryOf(env);
   if (new URL(request.url).pathname === "/api/sounds") {
@@ -265,7 +265,7 @@ async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext
   if (request.method !== "GET") return failure(405, "method not allowed");
   if (!(await isAdminRequest(request, env))) {
     countDenied(request, env, ctx);
-    return failure(401, "管理キーが違います");
+    return failure(401, "管理者キーが違います");
   }
   return json({ ok: true, ...(await registryOf(env).accessLog()) } satisfies AccessLogResult);
 }
@@ -351,7 +351,7 @@ async function handleEvent(
       const result =
         input && (await event().answer(parseParticipantId(body?.participantId), input));
       if (result === "not_found") return notFound();
-      return result ? json(result) : failure(400, "回答の形が正しくありません");
+      return result ? json(result) : failure(400, "回答を受け付けられませんでした。画面を読み込み直してください");
     }
 
     case "GET config": {
@@ -368,7 +368,7 @@ async function handleEvent(
       const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const body = await readJson(request);
-      if (body === undefined) return failure(400, "JSONとして読めません");
+      if (body === undefined) return failure(400, "設定ファイルを読み取れません");
       const result = await event().uploadConfig(body);
       if (!result) return notFound();
       if (result.ok) await syncRegistry(env, eventId);
@@ -401,7 +401,7 @@ async function handleEvent(
       const auth = await authorize(request, env, ctx, eventId);
       if (auth instanceof Response) return auth;
       const command = parseCommand(await readJson(request));
-      if (!command) return failure(400, "操作の形が正しくありません");
+      if (!command) return failure(400, "操作できませんでした。画面を読み込み直してください");
       const result = await event().command(command);
       if (!result) return notFound();
       if (result.ok) await syncRegistry(env, eventId);
@@ -445,7 +445,7 @@ async function handleEvent(
     case "PUT access-key": {
       if (!(await isAdminRequest(request, env))) {
         countDenied(request, env, ctx);
-        return failure(401, "管理キーが違います");
+        return failure(401, "管理者キーが違います");
       }
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const key = body?.accessKey;
@@ -462,14 +462,14 @@ async function handleEvent(
     case "POST ai-questions": {
       if (!(await isAdminRequest(request, env))) {
         countDenied(request, env, ctx);
-        return failure(401, "管理キーが違います");
+        return failure(401, "管理者キーが違います");
       }
       if ((await event().summary()) === null) return notFound();
       const apiKey = (env as { ANTHROPIC_API_KEY?: string }).ANTHROPIC_API_KEY;
       if (request.method === "GET") {
         return json({ ok: true, configured: Boolean(apiKey) } satisfies AiStatusResult);
       }
-      if (!apiKey) return failure(503, "AIのキーが未設定です");
+      if (!apiKey) return failure(503, "AIの設定がされていないため使えません");
       const input = parseAiRequest(await readJson(request));
       if (!input) return failure(400, "テーマ（100文字まで）と問題数（1〜10問）を指定してください");
       const result = await generateAiQuestions(apiKey, input, {
@@ -481,7 +481,7 @@ async function handleEvent(
     case "POST participants": {
       const body = (await readJson(request)) as Record<string, unknown> | null | undefined;
       const requestId = parseRequestId(body?.requestId);
-      if (!requestId) return failure(400, "登録の形が正しくありません");
+      if (!requestId) return failure(400, "登録できませんでした。画面を読み込み直してください");
       const nickname = normalizeNickname(body?.nickname);
       if (!nickname) return failure(400, "ニックネームは1〜16文字で入力してください");
       const teamCode = typeof body?.teamCode === "string" ? body.teamCode : null;

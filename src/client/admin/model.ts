@@ -157,7 +157,7 @@ export function mainAction(state: AdminState, picked: number | null = null): Mai
       if (!state.intro && !state.standby && picked === null && ready && !state.questions.some((question) => question.asked)) {
         return {
           command: { type: "intro" },
-          label: "操作説明を映す",
+          label: "遊び方を映す",
           sub: "スクリーンと参加者のスマホに遊び方が出ます",
         };
       }
@@ -391,7 +391,7 @@ export const cutRuleText = (cut: Pick<CutView, "minScore">) => `${cut.minScore}�
 function revealAction(state: AdminState): MainAction {
   const command: AdminCommand = { type: "reveal" };
   if (state.tiebreak) {
-    return { command, label: "正解発表", sub: "結果の画面に進みます（正解はまだ出ません）" };
+    return { command, label: "結果の画面へ進む", sub: "正解はまだ出ません" };
   }
   return {
     command,
@@ -449,7 +449,7 @@ export function tiePanel(state: AdminState): TiePanel | null {
     title: `${urgent ? "同点決勝が必要です" : "いまの同点"}${state.mode === "team" ? "（チーム）" : ""}`,
     note:
       state.tiebreakQuestions.length === 0
-        ? "設定に数値予想問題（tiebreakQuestions）がありません。同じ順位のままになります。"
+        ? "同点決勝の問題が登録されていません。同じ順位のままになります。"
         : awaitingReveal(state)
           ? "締め切った問題の正解を発表すると、出題できます。"
           : urgent
@@ -572,7 +572,7 @@ export function confirmationFor(
         command.number === undefined ? null : state.tiebreakQuestions[command.number - 1];
       if (!question?.asked) return null;
       return {
-        title: `数値予想問題${question.number}を出し直す`,
+        title: `同点決勝の問題${question.number}を出し直す`,
         body: `この問題の予想と順位への反映を消して、もう一度出題します。${
           question.revealed &&
           state.tiebreakQuestions.some((item) => item.resultOrder > question.resultOrder)
@@ -595,7 +595,7 @@ export function confirmationFor(
       return state.lastCut
         ? {
             title: "脱落を取り消す",
-            body: `第${state.lastCut.section}セクションで脱落した${state.lastCut.eliminated}人が、また答えられるようになります。`,
+            body: `第${state.lastCut.section}回の足切りで脱落した${state.lastCut.eliminated}人が、また答えられるようになります。`,
             ok: "取り消す",
           }
         : null;

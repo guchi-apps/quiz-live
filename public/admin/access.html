@@ -20,13 +20,13 @@
         <div class="sec">
           <div class="grp">
             <label class="line">
-              アクセスキー
+              管理者キー
               <input name="admin" type="password" required autocomplete="off" />
             </label>
           </div>
           <p id="login-error" class="error" role="alert"></p>
-          <button type="submit" class="btn blue">開く</button>
-          <p class="hint">この画面は管理者のキーでだけ開けます。司会用画面で管理者のキーを入れたことがあれば、入力せずに記録を出します。</p>
+          <button type="submit" class="btn blue">記録を開く</button>
+          <p class="hint">この画面は管理者キーでだけ開けます。司会用画面で管理者キーを入れたことがあれば、入力せずに記録を出します。</p>
         </div>
       </form>
     </section>
@@ -34,7 +34,7 @@
     <div id="log-view" class="events-page access-page" hidden>
       <header>
         <b>アクセスの記録</b>
-        <span class="chip ok wide-only">管理キーで表示中</span>
+        <span class="chip ok wide-only">管理者キーで表示中</span>
         <span class="spacer"></span>
         <button type="button" id="reload" class="mini">最新にする</button>
         <a class="mini" href="/admin/events">大会の一覧</a>
@@ -51,7 +51,7 @@
         <div class="event-counts">
           <div class="event-count"><small>参加登録</small><strong data-total="join">0<span>人</span></strong><small id="total-recover"></small></div>
           <div class="event-count"><small>参加者の接続</small><strong data-total="player">0<span>回</span></strong></div>
-          <div class="event-count"><small>司会画面に入った</small><strong data-total="admin">0<span>回</span></strong></div>
+          <div class="event-count"><small>司会用画面に入った</small><strong data-total="admin">0<span>回</span></strong></div>
           <div class="event-count access-failed"><small>認証の失敗</small><strong data-total="auth_failed">0<span>回</span></strong></div>
         </div>
 
@@ -81,7 +81,7 @@
           <ul id="event-items" class="events-list narrow-only"></ul>
           <p id="events-empty" class="hint" hidden>この期間の記録はありません。</p>
           </div>
-          <p class="foot">接続はつなぎ直しを含む回数です。ページを開いただけの数は数えません。記録は件数と時刻だけで、この機能を公開した後の分が90日間残ります。</p>
+          <p class="foot">接続はつなぎ直しを含む回数です。ページを開いただけの数は数えません。記録は件数と時刻だけで、90日間残ります。</p>
         </section>
       </div>
     </div>
