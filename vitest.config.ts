@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
-      // テストだけで使う値。本番の管理キーはWorkerのSecretに置く
+      // テストだけで使う値。本番の管理者キーはWorkerのSecretに置く
       miniflare: { bindings: { ADMIN_KEY: "test-admin-key", OPS_API_TOKEN: "test-ops-token" } },
     }),
   ],

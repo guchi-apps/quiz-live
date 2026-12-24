@@ -86,7 +86,7 @@ export interface ConnectionOptions {
   onStatus?: (status: ConnectionStatus) => void;
   /** 送った回答の返事（送り直しの末に届いたものを含む） */
   onAnswer?: (result: AnswerResult) => void;
-  /** 管理キーが違う。以後は接続し直さない */
+  /** 管理者キーが違う。以後は接続し直さない */
   onUnauthorized?: () => void;
   /** 大会が作成されていない。以後は接続し直さない */
   onNotFound?: () => void;

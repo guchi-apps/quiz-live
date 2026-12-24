@@ -1,6 +1,6 @@
 import { randomCode } from "../event-id";
 
-/** 管理キー（WorkerのSecret `ADMIN_KEY`）の照合。未設定なら誰も通さない。 */
+/** 管理者キー（WorkerのSecret `ADMIN_KEY`）の照合。未設定なら誰も通さない。 */
 export const isAdminKey = (env: object, key: unknown) =>
   matchesSecret((env as { ADMIN_KEY?: string }).ADMIN_KEY, key);
 
@@ -23,7 +23,7 @@ export const ACCESS_KEY_LENGTH = 8;
 
 export const newAccessKey = () => randomCode(ACCESS_KEY_LENGTH);
 
-/** 管理キーで決め直すアクセスキー。ヘッダーで送るので、空白を除く半角の英数字・記号に限る */
+/** 管理者キーで決め直すアクセスキー。ヘッダーで送るので、空白を除く半角の英数字・記号に限る */
 export const isValidAccessKey = (key: unknown): key is string =>
   typeof key === "string" && /^[!-~]{4,64}$/.test(key);
 

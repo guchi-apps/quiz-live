@@ -57,7 +57,7 @@ describe("大会のWebSocket", () => {
     for (const connection of [player, screen, admin]) connection.close();
   });
 
-  it("司会は管理キーが合うまで何も受け取れない", async () => {
+  it("司会は管理者キーが合うまで何も受け取れない", async () => {
     await setup("event-auth");
     const admin = await socket("event-auth", "admin");
     admin.send({ type: "auth", key: "wrong" });

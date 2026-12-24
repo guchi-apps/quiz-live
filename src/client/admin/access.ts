@@ -1,4 +1,4 @@
-/** アクセスの記録の画面（`/admin/access`）。管理キーでだけ開ける。 */
+/** アクセスの記録の画面（`/admin/access`）。管理者キーでだけ開ける。 */
 import type { AccessLogResult } from "../../shared/protocol.js";
 import type { KeyValueStore } from "../common/connection.js";
 import {
@@ -38,7 +38,7 @@ function localStore(): KeyValueStore | null {
   }
 }
 
-/** 司会用画面と同じ場所に管理キーを保存する（どちらかで入れれば両方で使える） */
+/** 司会用画面と同じ場所に管理者キーを保存する（どちらかで入れれば両方で使える） */
 const store = adminStore(localStore());
 
 let log: AccessLogResult = { ok: true, counts: [], titles: {} };

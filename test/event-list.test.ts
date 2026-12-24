@@ -28,7 +28,7 @@ async function entry(eventId: string): Promise<EventSummary | undefined> {
 }
 
 describe("大会の一覧のAPI", () => {
-  it("管理キーでだけ読める。アクセスキーでは読めない", async () => {
+  it("管理者キーでだけ読める。アクセスキーでは読めない", async () => {
     await create("list-auth");
     const key = "helper-key-for-list";
     const set = await request("/api/events/list-auth/access-key", {

@@ -19,7 +19,7 @@ const zero = (value: unknown, key = ADMIN_KEY) =>
 const listen = (eventId: string, key: string | null) => call(`/api/events/${eventId}/sound`, key);
 
 describe("効果音のAPI", () => {
-  it("司会用画面を開ける人（管理キー・その大会のアクセスキー）だけが聴ける", async () => {
+  it("司会用画面を開ける人（管理者キー・その大会のアクセスキー）だけが聴ける", async () => {
     await create("snd-own");
     await create("snd-other");
     expect(
@@ -43,7 +43,7 @@ describe("効果音のAPI", () => {
     expect((await listen("snd-missing", ADMIN_KEY)).status).toBe(404);
   });
 
-  it("登録・位置の変更・削除は管理キーだけ", async () => {
+  it("登録・位置の変更・削除は管理者キーだけ", async () => {
     for (const method of ["GET", "PUT", "PATCH", "DELETE"]) {
       expect((await call("/api/sound", KEY, { method })).status).toBe(401);
       expect((await call("/api/sound", null, { method })).status).toBe(401);

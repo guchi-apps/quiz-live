@@ -1,4 +1,4 @@
-/** 大会の一覧画面（`/admin/events`）。管理キーでだけ開ける。 */
+/** 大会の一覧画面（`/admin/events`）。管理者キーでだけ開ける。 */
 import {
   MAX_SOUND_BYTES,
   SOUND_KINDS,
@@ -51,7 +51,7 @@ function localStore(): KeyValueStore | null {
   }
 }
 
-/** 司会用画面と同じ場所に管理キーを保存する（どちらかで入れれば両方で使える） */
+/** 司会用画面と同じ場所に管理者キーを保存する（どちらかで入れれば両方で使える） */
 const store = adminStore(localStore());
 
 const HEADINGS: Record<EventFilter, string> = {

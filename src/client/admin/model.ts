@@ -664,7 +664,7 @@ const LAST = "quiz-live:admin-last-event";
 const MAX_RECENT = 5;
 const accessKeyName = (eventId: string) => `quiz-live:access-key:${eventId}`;
 
-/** 管理キー・大会ごとのアクセスキーと、最近使った大会ID。保存できない端末ではこのページの間だけ覚える。 */
+/** 管理者キー・大会ごとのアクセスキーと、最近使った大会ID。保存できない端末ではこのページの間だけ覚える。 */
 export function adminStore(storage: KeyValueStore | null) {
   const memory = new Map<string, string>();
   const read = (key: string): string | null => {
@@ -696,13 +696,13 @@ export function adminStore(storage: KeyValueStore | null) {
   const key = () => read(KEY);
 
   return {
-    /** 管理キー */
+    /** 管理者キー */
     key,
     saveKey: (value: string) => write(KEY, value),
     clearKey: () => write(KEY, null),
-    /** その大会を開くのに使うキー。アクセスキーが無ければ管理キー */
+    /** その大会を開くのに使うキー。アクセスキーが無ければ管理者キー */
     keyFor: (eventId: string) => read(accessKeyName(eventId)) ?? key(),
-    /** 開けたキーを覚える。管理キーと同じなら、大会ごとには持たない */
+    /** 開けたキーを覚える。管理者キーと同じなら、大会ごとには持たない */
     saveKeyFor: (eventId: string, value: string) =>
       write(accessKeyName(eventId), value === key() ? null : value),
     /** `keyFor`のキーが通らなかったときに、そのキーだけを消す */

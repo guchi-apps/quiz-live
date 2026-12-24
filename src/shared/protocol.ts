@@ -390,7 +390,7 @@ export interface AdminState extends BaseState {
   role: "admin";
   /** この大会のアクセスキーが決まっているか */
   hasAccessKey: boolean;
-  /** 管理キーで開いていて、アクセスキーを決める・変えることができる */
+  /** 管理者キーで開いていて、アクセスキーを決める・変えることができる */
   canSetAccessKey: boolean;
   /**
    * アクセスキーで入った画面にだけ入る通行証。以後はキーの代わりに送る
@@ -512,7 +512,7 @@ export type ServerMessage =
   | { type: "answerResult"; result: AnswerResult }
   | { type: "error"; code: "unauthorized" | "not_found" | "bad_message" };
 
-/** 管理キーが違うときにサーバーがソケットを閉じるコード */
+/** 管理者キーが違うときにサーバーがソケットを閉じるコード */
 export const CLOSE_UNAUTHORIZED = 4401;
 
 /** 作成されていない大会につないだときにサーバーがソケットを閉じるコード */
@@ -521,7 +521,7 @@ export const CLOSE_NOT_FOUND = 4404;
 /**
  * `POST /api/events`の応答。大会IDとアクセスキーはサーバーが決める。
  * アクセスキーを返すのはこの時だけ（サーバーはハッシュしか持たない）。
- * `admin`は管理キーを送って通ったか（画面は管理キーで開く）
+ * `admin`は管理者キーを送って通ったか（画面は管理者キーで開く）
  */
 export type CreateEventResult =
   | { ok: true; eventId: string; accessKey: string; admin: boolean }
@@ -545,7 +545,7 @@ export interface EventSummaryData {
   ended: boolean;
 }
 
-/** `GET /api/events`（管理キーのみ）の1件 */
+/** `GET /api/events`（管理者キーのみ）の1件 */
 export interface EventSummary extends EventSummaryData {
   eventId: string;
   /** 最後に司会が操作した時刻。操作の前に台帳より前の大会を載せたときは分からないので`null` */
@@ -562,7 +562,7 @@ export type AccessKind = "join" | "recover" | "player" | "screen" | "admin" | "a
 export interface AccessCount {
   /** その1時間の始まり */
   hour: number;
-  /** 大会ID。大会を指さないキー（管理キー）の間違いは空文字 */
+  /** 大会ID。大会を指さないキー（管理者キー）の間違いは空文字 */
   eventId: string;
   kind: AccessKind;
   count: number;
@@ -570,7 +570,7 @@ export interface AccessCount {
   lastAt: number;
 }
 
-/** `GET /api/access`（管理キーのみ） */
+/** `GET /api/access`（管理者キーのみ） */
 export interface AccessLogResult {
   ok: true;
   counts: AccessCount[];
@@ -578,7 +578,7 @@ export interface AccessLogResult {
   titles: Record<string, string>;
 }
 
-/** `GET /api/events`（管理キーのみ）。作成の新しい順 */
+/** `GET /api/events`（管理者キーのみ）。作成の新しい順 */
 export interface EventListResult {
   ok: true;
   events: EventSummary[];
@@ -593,7 +593,7 @@ export interface ConfigResponse {
   blocked: string | null;
 }
 
-/** `POST /api/events/<大会ID>/commands`（管理キーが必要） */
+/** `POST /api/events/<大会ID>/commands`（管理者キーが必要） */
 export type AdminCommand =
   /** `number`を省くと次の問題 */
   | { type: "open"; number?: number }
@@ -654,10 +654,10 @@ export interface PlayerResult {
   time?: number;
 }
 
-/** `GET /api/events/<大会ID>/export?kind=…`（管理キーが必要）で書き出すCSV */
+/** `GET /api/events/<大会ID>/export?kind=…`（管理者キーが必要）で書き出すCSV */
 export type ExportKind = "ranking" | "teams" | "answers";
 
-/** `PUT /api/events/<大会ID>/access-key`（管理キーが必要） */
+/** `PUT /api/events/<大会ID>/access-key`（管理者キーが必要） */
 export interface AccessKeyRequest {
   /** 空白を除く半角の英数字・記号で4〜64文字 */
   accessKey: string;
@@ -697,7 +697,7 @@ export type AiDifficulty = "easy" | "normal" | "hard";
 /** AIで作る問題の形式。`choice4`は4択、`marks`は〇×、`mixed`は両方 */
 export type AiStyle = "choice4" | "marks" | "mixed";
 
-/** `POST /api/events/<大会ID>/ai-questions`（管理キーだけ） */
+/** `POST /api/events/<大会ID>/ai-questions`（管理者キーだけ） */
 export interface AiQuestionsRequest {
   /** 1〜100文字 */
   theme: string;
@@ -719,7 +719,7 @@ export interface AiQuestion {
 
 export type AiQuestionsResult = { ok: true; questions: AiQuestion[] } | { ok: false; error: string };
 
-/** `GET /api/events/<大会ID>/ai-questions`。管理キーなら200。`configured`はAIのキーが登録済みか */
+/** `GET /api/events/<大会ID>/ai-questions`。管理者キーなら200。`configured`はAIのキーが登録済みか */
 export interface AiStatusResult {
   ok: true;
   configured: boolean;

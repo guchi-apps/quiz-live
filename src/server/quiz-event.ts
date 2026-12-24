@@ -71,7 +71,7 @@ import {
 const COUNTS_INTERVAL_MS = 500;
 /** 待機中の参加者へ、参加者数の更新を送る間隔の下限 */
 const LOBBY_INTERVAL_MS = 3000;
-/** 管理キーの照合が済んでいない司会ソケットを、同時に持てる数 */
+/** 管理者キーの照合が済んでいない司会ソケットを、同時に持てる数 */
 const MAX_PENDING_ADMIN_SOCKETS = 5;
 /** アクセスキーの失敗を数える時間と、1つのIPがその間に失敗できる回数 */
 const ACCESS_FAILURE_WINDOW_MS = 60_000;
@@ -142,7 +142,7 @@ interface Attachment {
   preview?: boolean;
   /** 司会のみ。アクセスキーの失敗をIPごとに数える */
   ipHash?: string;
-  /** 司会のみ。管理キーではなくアクセスキーで入った */
+  /** 司会のみ。管理者キーではなくアクセスキーで入った */
   viaAccessKey?: boolean;
   /** 参加者のみ。`hello`に画面の世代が無い（古いファイルのまま動いている） */
   outdatedClient?: boolean;

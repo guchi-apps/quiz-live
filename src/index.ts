@@ -85,7 +85,7 @@ const count = (env: Env, ctx: ExecutionContext, eventId: string, kind: AccessKin
 const deniedCap = new DeniedCap();
 
 /**
- * キーを送って断られた分を数える。大会を指さないキー（管理キー）は
+ * キーを送って断られた分を数える。大会を指さないキー（管理者キー）は
  * `eventId`を省く。キーが無いものと、記録の上限を超えた分は数えない
  */
 function countDenied(request: Request, env: Env, ctx: ExecutionContext, eventId = "") {
@@ -137,8 +137,8 @@ async function imageResponse(env: Env, eventId: string, imageId: string): Promis
 }
 
 /**
- * `/api/events`。POSTは大会の作成で、キーは要らない（管理キーを送れば回数の制限を受けない）。
- * GETは大会の一覧で、管理キーだけ
+ * `/api/events`。POSTは大会の作成で、キーは要らない（管理者キーを送れば回数の制限を受けない）。
+ * GETは大会の一覧で、管理者キーだけ
  */
 async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== "POST" && request.method !== "GET") {
@@ -154,7 +154,7 @@ async function handleEvents(request: Request, env: Env, ctx: ExecutionContext): 
     return json({ ok: true, events } satisfies EventListResult);
   }
   if (!admin) {
-    // 通らないキー付きの作成はキー無しと同じに扱うが、管理キーを試されたことは記録に残す
+    // 通らないキー付きの作成はキー無しと同じに扱うが、管理者キーを試されたことは記録に残す
     countDenied(request, env, ctx);
     // 以前の画面はアクセスキーを決めて送り、その値で大会を開く。作ると開けない大会になる
     if (await sendsAccessKey(request)) {
@@ -217,7 +217,7 @@ function looksLikeMp3(data: ArrayBuffer): boolean {
   return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && ((b ?? 0) & 0xe0) === 0xe0);
 }
 
-/** `/api/sound`（登録・試聴・削除）と`/api/sounds`（登録してある種類）。管理キーだけ */
+/** `/api/sound`（登録・試聴・削除）と`/api/sounds`（登録してある種類）。管理者キーだけ */
 async function handleSound(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!(await isAdminRequest(request, env))) {
     countDenied(request, env, ctx);
@@ -260,7 +260,7 @@ async function handleSound(request: Request, env: Env, ctx: ExecutionContext): P
   }
 }
 
-/** `/api/access`。アクセスの記録。管理キーだけ */
+/** `/api/access`。アクセスの記録。管理者キーだけ */
 async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.method !== "GET") return failure(405, "method not allowed");
   if (!(await isAdminRequest(request, env))) {
@@ -270,7 +270,7 @@ async function handleAccessLog(request: Request, env: Env, ctx: ExecutionContext
   return json({ ok: true, ...(await registryOf(env).accessLog()) } satisfies AccessLogResult);
 }
 
-/** `/api/ai-usage`。status-hubがAIの使用量を読む。`OPS_API_TOKEN`だけで、管理キーでは通さない */
+/** `/api/ai-usage`。status-hubがAIの使用量を読む。`OPS_API_TOKEN`だけで、管理者キーでは通さない */
 async function handleAiUsage(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET") return failure(405, "method not allowed");
   if (!(await isOpsToken(env, bearer(request)))) return failure(401, "認証が必要です");
@@ -287,8 +287,8 @@ async function recordAiUsage(env: Env, entries: AiUsageEntry[]): Promise<void> {
 }
 
 /**
- * 大会の司会の操作は、管理キーか、その大会のアクセスキーで通す。
- * 管理キーを先に確かめるので、失敗回数の上限に掛かっていても管理キーは使える。
+ * 大会の司会の操作は、管理者キーか、その大会のアクセスキーで通す。
+ * 管理者キーを先に確かめるので、失敗回数の上限に掛かっていても管理者キーは使える。
  */
 async function authorize(
   request: Request,
@@ -375,7 +375,7 @@ async function handleEvent(
       return json(result, result.ok ? 200 : result.details ? 400 : 409);
     }
 
-    // 司会用画面を開ける人（管理キー・その大会のアクセスキー）だけが聴ける
+    // 司会用画面を開ける人（管理者キー・その大会のアクセスキー）だけが聴ける
     case "GET sound":
     case "GET sounds": {
       const auth = await authorize(request, env, ctx, eventId);
@@ -441,7 +441,7 @@ async function handleEvent(
       return json(result);
     }
 
-    // 決める・変えるのは作成者（管理キー）だけ。手伝う人が締め出せないようにする
+    // 決める・変えるのは作成者（管理者キー）だけ。手伝う人が締め出せないようにする
     case "PUT access-key": {
       if (!(await isAdminRequest(request, env))) {
         countDenied(request, env, ctx);
@@ -457,7 +457,7 @@ async function handleEvent(
       return json({ ok: true });
     }
 
-    // AIで問題を作る。費用がかかるので管理キーだけ（アクセスキー・通行証は通さない）
+    // AIで問題を作る。費用がかかるので管理者キーだけ（アクセスキー・通行証は通さない）
     case "GET ai-questions":
     case "POST ai-questions": {
       if (!(await isAdminRequest(request, env))) {

@@ -19,7 +19,7 @@ const input: AiQuestionsRequest = { theme: "宇宙", count: 3, difficulty: "norm
 const good = { q: "太陽系で一番大きな惑星は？", choices: ["土星", "木星", "火星", "金星"], answer: 2, note: "木星です" };
 
 describe("AIで問題を作るAPI", () => {
-  it("管理キーだけが使える。アクセスキーと通行証は401", async () => {
+  it("管理者キーだけが使える。アクセスキーと通行証は401", async () => {
     await create("ai-auth");
     await request("/api/events/ai-auth/access-key", {
       method: "PUT",
