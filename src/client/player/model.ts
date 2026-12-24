@@ -229,6 +229,11 @@ export const watchingReveal = (me: PlayerState["me"]): boolean => me?.eliminated
 
 export type Verdict = "correct" | "wrong" | "unanswered";
 
+export function cutScoreLabel(section: number): string {
+  // 出す得点は前の足切りより後の分だけなので、2回目以降は累計と読めない言い方にする
+  return section === 1 ? "第1回の足切りまでの得点" : `第${section - 1}回の足切りの後の得点`;
+}
+
 export function verdict(answer: number, choice: number | null): Verdict {
   if (choice === null) return "unanswered";
   return choice === answer ? "correct" : "wrong";

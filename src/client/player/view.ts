@@ -31,6 +31,7 @@ import {
   type AnswerView,
   type Receipt,
   type ScreenInput,
+  cutScoreLabel,
 } from "./model.js";
 import type { ConnectionStatus } from "../common/connection.js";
 
@@ -719,7 +720,7 @@ function renderCut(state: PlayerState) {
   heading.textContent = score === null ? "観戦中" : passed ? "通過！" : "ここで脱落";
   element("cut-card").hidden = score === null;
   if (score !== null) {
-    element("cut-label").textContent = `第${cut.section}回の足切りまでの得点`;
+    element("cut-label").textContent = cutScoreLabel(cut.section);
     element("cut-score").textContent = `${score}点`;
     element("cut-rule").textContent = `${cut.minScore}点以上で通過${passed ? "" : `（あと${cut.minScore - score}点）`}`;
   }

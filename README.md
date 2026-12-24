@@ -40,7 +40,7 @@ npm ci
 npm run dev
 ```
 
-- 管理キーは、`.dev.vars.example` を `.dev.vars` にコピーして値を入れる（大会の作成と司会の操作に要る）
+- 管理者キーは、`.dev.vars.example` を `.dev.vars` にコピーして値を入れる（大会の作成と司会の操作に要る）
 - 起動したら `http://localhost:8787/admin/` で「新しい大会を作る」を押す。大会IDが決まり、司会用画面が開く。
   作成していない大会IDは使えない
 - `http://localhost:8787/?event=<大会ID>` で「接続しました」と出れば疎通している
@@ -59,11 +59,11 @@ npm run dev
 （1つ目の応答の `eventId` を `<大会ID>` に入れる）。
 
 ```bash
-curl -X POST http://localhost:8787/api/events -H 'Authorization: Bearer <管理キー>'
+curl -X POST http://localhost:8787/api/events -H 'Authorization: Bearer <管理者キー>'
 curl -X PUT http://localhost:8787/api/events/<大会ID>/config \
-  -H 'Authorization: Bearer <管理キー>' --data-binary @events/sample.json
+  -H 'Authorization: Bearer <管理者キー>' --data-binary @events/sample.json
 curl -X POST http://localhost:8787/api/events/<大会ID>/commands \
-  -H 'Authorization: Bearer <管理キー>' --data '{"type":"open"}'
+  -H 'Authorization: Bearer <管理者キー>' --data '{"type":"open"}'
 ```
 
 ## 大会の運用
@@ -74,19 +74,19 @@ URLは公開URLに続けて書く。
    「司会用画面へ進む」を押し、「画面で設定を入力する」から開く入力ページで大会名と問題を入力して「保存する」
    （設定ファイルを読み込んでもよい）。
    後から直すときは、問題は「問題」、大会名や進行の設定は「設定」（スマホはメニュー☰から）。別の端末や司会を手伝う人は、大会IDと
-   アクセスキーを入力して開く（忘れたときは「アクセスキー」欄に管理キーを入れて開き、「設定」で決め直す）。キーを入力せずに開けるのは、一度開いた端末で大会IDの付いた
+   アクセスキーを入力して開く（忘れたときは「アクセスキー」欄に管理者キーを入れて開き、「設定」で決め直す）。キーを入力せずに開けるのは、一度開いた端末で大会IDの付いた
    URL（`/admin/?event=<大会ID>`）を開いたときだけ
    問題が多いときは、入力ページの「問題」の「CSVを書き出す」でExcelへ出して編集し、「CSVを読み込む」で戻せる
    （戻した後に「保存する」を押す）。1行目は残し、〇×の問題は選択肢1・2に〇と×、正解に番号か〇×を入れる
 2. 「設定」の「QRポスター」を開いて印刷し（A4縦・余白なし・背景の色を印刷）、会場に貼る
 3. 本番は黄色の大きなボタンを順に押す（出題 → 締め切り → 回答人数を確認 → …）
-4. 全問の発表後に「同点決勝が必要です」と出たら、その枠から数値予想問題を出し、締め切り → 正解発表
+4. 全問の発表後に「同点決勝が必要です」と出たら、その枠から同点決勝の問題を出し、締め切り → 正解発表
 5. **大会後に結果を書き出してから削除する。** 「結果・管理」で順位と回答のCSVを保存し（同点決勝の予想値は回答のCSVに入る）、
    「大会のデータを削除」を押す。削除しなければ、データはCloudflare上に残り続ける
 
 削除した後も、大会名・問題数・参加者数は開催の記録として大会の一覧に残る。また、Cloudflareのポイントインタイムリカバリの保持期間（30日）は内部に復元可能な状態が残る。
 
-別の端末や司会を手伝う人が司会画面を開くには、「設定」でコピーした司会画面のURLも使える
+別の端末や司会を手伝う人が司会用画面を開くには、「設定」でコピーした司会用画面のURLも使える
 （大会IDが入力済みになる。アクセスキーはURLに含まれないので別に伝える）。
 
 ## 検証
@@ -107,7 +107,7 @@ npm run build:ci    # wrangler deploy --dry-run
 
 ```bash
 npm run build:client
-QUIZ_ADMIN_KEY=<.dev.vars の管理キー> node scripts/load-test.mjs --url http://localhost:8787
+QUIZ_ADMIN_KEY=<.dev.vars の管理者キー> node scripts/load-test.mjs --url http://localhost:8787
 ```
 
 PRのプレビュー（URLはPRのコメントにある）:
@@ -169,8 +169,8 @@ APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
   値の正はstatus-hub側で、未登録ならこのAPIは401になる
 - リポジトリはパブリックなので、接続先などの構成情報もvariableではなくsecretに置く
 - プレビューは本番と別のDurable Objectsを持ち、PRを閉じると消える。フォークからのPRには作られない
-- プレビューの管理キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
+- プレビューの管理者キーは本番と別の値で、1Passwordの `op://apps/quiz-live/preview-admin-key`。
   URLは誰でも開けるため、本番の `ADMIN_KEY` は渡していない
 - プレビューで司会の操作をするときは、手元で動かすときの `curl` のURLをプレビューのURLに、
-  `<管理キー>` を `$(op read op://apps/quiz-live/preview-admin-key)` に置き換える
+  `<管理者キー>` を `$(op read op://apps/quiz-live/preview-admin-key)` に置き換える
   （ヘッダーの引用符は二重引用符にする）

@@ -194,13 +194,10 @@ async function changeSound(kind: SoundKind, init: RequestInit, done: string): Pr
     if (!result.ok) return toast(result.error);
     toast(done, false);
     await loadSound();
-  } catch (error) {
-    // 次に調べるときの手掛かりに、例外の種類を添える
-    toast(`通信できませんでした。電波のよい場所で、もう一度お試しください`);
+  } catch {
+    toast("通信できませんでした。電波のよい場所で、もう一度お試しください");
   }
 }
-
-const errorName = (error: unknown) => (error instanceof Error ? error.name : "不明");
 
 /** ファイルを選び始めたときの種類。選んでいる間に切り替えても、そちらへは登録しない */
 let choosingKind: SoundKind = soundKind;
