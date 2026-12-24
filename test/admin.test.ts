@@ -46,7 +46,7 @@ import {
 const admin = (path: string, method = "GET") =>
   request(path, { method, headers: { Authorization: `Bearer ${ADMIN_KEY}` } });
 
-describe("管理キー", () => {
+describe("管理者キー", () => {
   it("無いと書き出しも削除もできない", async () => {
     await setup("adm-auth");
     for (const [method, path] of [
@@ -318,7 +318,7 @@ describe("司会用画面の判定", () => {
     expect(correctRate({ current: null, tiebreak: null } as unknown as AdminState)).toBeNull();
   });
 
-  it("管理キーを保存し、使えない保存先でもその場では覚える", () => {
+  it("管理者キーを保存し、使えない保存先でもその場では覚える", () => {
     const broken = {
       getItem: () => {
         throw new Error("denied");

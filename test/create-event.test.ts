@@ -45,7 +45,7 @@ describe("大会の作成", () => {
     expect((await adminStateWith(other.eventId, result.accessKey, ip)).status).toBe(401);
   });
 
-  it("管理キーで作ったときも、アクセスキーを決める", async () => {
+  it("管理者キーで作ったときも、アクセスキーを決める", async () => {
     const ip = nextIp();
     const result = await created(await createFrom(ip, { Authorization: `Bearer ${ADMIN_KEY}` }));
     expect(result.admin).toBe(true);
@@ -66,11 +66,11 @@ describe("大会の作成", () => {
     expect(change.status).toBe(401);
   });
 
-  it("同じIPから作れるのは1時間に決まった件数まで。ほかのIPと管理キーは止めない", async () => {
+  it("同じIPから作れるのは1時間に決まった件数まで。ほかのIPと管理者キーは止めない", async () => {
     const ip = nextIp();
     for (let i = 0; i < MAX_CREATES_PER_HOUR; i++) await created(await createFrom(ip));
     expect((await createFrom(ip)).status).toBe(429);
-    // 間違った管理キーでは制限を外さない
+    // 間違った管理者キーでは制限を外さない
     expect((await createFrom(ip, { Authorization: "Bearer wrong" })).status).toBe(429);
     await created(await createFrom(nextIp()));
     await created(await createFrom(ip, { Authorization: `Bearer ${ADMIN_KEY}` }));
@@ -98,7 +98,7 @@ describe("大会の作成", () => {
     }
     // 断った分は、作成の回数に数えない
     await created(await createFrom(ip));
-    // 管理キーで入っている以前の画面は、管理キーで開けるので作る
+    // 管理者キーで入っている以前の画面は、管理者キーで開けるので作る
     await created(await post({ Authorization: `Bearer ${ADMIN_KEY}` }));
   });
 

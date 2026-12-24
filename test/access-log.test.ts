@@ -32,7 +32,7 @@ const join = (eventId: string, requestId: string) =>
   });
 
 describe("アクセスの記録", () => {
-  it("管理キーでだけ読める", async () => {
+  it("管理者キーでだけ読める", async () => {
     expect((await request("/api/access")).status).toBe(401);
     expect((await request("/api/access", auth("wrong-key"))).status).toBe(401);
     expect((await request("/api/access", { method: "POST", ...auth(ADMIN_KEY) })).status).toBe(405);
@@ -70,7 +70,7 @@ describe("アクセスの記録", () => {
     await waitForCounts("event-denied", { auth_failed: 2, admin: 0 });
   });
 
-  it("管理キーだけを通すAPIの間違いも数える", async () => {
+  it("管理者キーだけを通すAPIの間違いも数える", async () => {
     await setup("event-admin-only");
     const before = totalsOf((await accessLog()).counts.filter((row) => row.eventId === ""));
     const path = "/api/events/event-admin-only";
@@ -83,7 +83,7 @@ describe("アクセスの記録", () => {
     await waitForCounts("", { auth_failed: before.auth_failed + 3 });
   });
 
-  it("作成に送られた間違ったキーも数える。キー無しと管理キーの作成は数えない", async () => {
+  it("作成に送られた間違ったキーも数える。キー無しと管理者キーの作成は数えない", async () => {
     const before = totalsOf((await accessLog()).counts.filter((row) => row.eventId === ""));
     expect((await request("/api/events", { method: "POST" })).status).toBe(201);
     expect((await request("/api/events", { method: "POST", ...auth(ADMIN_KEY) })).status).toBe(201);

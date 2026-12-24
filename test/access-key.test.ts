@@ -42,7 +42,7 @@ describe("アクセスキー", () => {
       (await send("ak-use/commands", KEY, { method: "POST", body: { type: "open" } })).status,
     ).toBe(200);
     expect((await send("ak-use/export?kind=ranking", KEY)).status).toBe(200);
-    // 管理キーは引き続き使える
+    // 管理者キーは引き続き使える
     expect((await open("ak-use", ADMIN_KEY)).status).toBe(200);
   });
 
@@ -65,7 +65,7 @@ describe("アクセスキー", () => {
     expect((await open("ak-missing", KEY)).status).toBe(404);
   });
 
-  it("変えると、古いキーの接続は閉じ、管理キーの接続は残る", async () => {
+  it("変えると、古いキーの接続は閉じ、管理者キーの接続は残る", async () => {
     await upload("ak-change", config());
     await setKey("ak-change", KEY);
     const helper = await socket("ak-change", "admin");
@@ -86,7 +86,7 @@ describe("アクセスキー", () => {
     owner.close();
   });
 
-  it("同じIPから続けて間違えると止まる。管理キーと別のIPは通る", async () => {
+  it("同じIPから続けて間違えると止まる。管理者キーと別のIPは通る", async () => {
     await create("ak-limit");
     await setKey("ak-limit", KEY);
     for (let i = 0; i < 10; i++) {
@@ -171,7 +171,7 @@ describe("アクセスキー", () => {
     store.rejectKeyFor("a");
     expect(store.lastOpened()).toBeNull();
 
-    // 管理キーで開ける大会は戻れる。管理キーが通らなくなると戻らない
+    // 管理者キーで開ける大会は戻れる。管理者キーが通らなくなると戻らない
     store.saveKey("admin");
     store.setLastOpened("b");
     expect(store.lastOpened()).toBe("b");

@@ -1176,7 +1176,7 @@ function csvBar() {
   );
 }
 
-// ---- AIで問題を作る（管理キーだけ） ----
+// ---- AIで問題を作る（管理者キーだけ） ----
 
 const aiChip = () => {
   const chip = node("span", "chip ai", "AI");
@@ -1185,7 +1185,7 @@ const aiChip = () => {
 };
 
 const ai = {
-  /** 管理キーで入っているか（サーバーに確かめる） */
+  /** 管理者キーで入っているか（サーバーに確かめる） */
   available: false,
   /** AIのキーがサーバーに登録されているか */
   configured: false,
@@ -1203,7 +1203,7 @@ const ai = {
 };
 
 /**
- * AIのAPIへ送るキー。管理キーで入っていれば、それが大会ごとの欄に入っていることもある
+ * AIのAPIへ送るキー。管理者キーで入っていれば、それが大会ごとの欄に入っていることもある
  * （アクセスキーで入った場合は通行証が入る）。通るかはサーバーが決める。
  */
 function aiKey(): string | null {
@@ -1229,7 +1229,7 @@ async function aiApi(init: RequestInit = {}, timeoutMs = 15_000): Promise<Respon
   }
 }
 
-/** 管理キーで入っているときだけ、AIの欄を出す */
+/** 管理者キーで入っているときだけ、AIの欄を出す */
 async function checkAi() {
   try {
     const response = await aiApi();
@@ -1955,7 +1955,7 @@ function watchLive() {
       }
     },
     // 保存したキーは消さない。同じキーで開いている司会用画面のタブも消すので、
-    // 二重に消すと別に保存した管理キーまで失う
+    // 二重に消すと別に保存した管理者キーまで失う
     onUnauthorized: () => {
       element("live-alert").hidden = element("q-dialog-alert").hidden = true;
       showRejected();
