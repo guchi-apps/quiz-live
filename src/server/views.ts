@@ -568,7 +568,7 @@ export function buildState(
   snapshot: Snapshot,
   role: Role,
   participantId: string | null = null,
-  /** 司会がアクセスキーで入っている（管理キーではない） */
+  /** 司会がアクセスキーで入っている（管理者キーではない） */
   viaAccessKey = false,
 ): EventState {
   const { config, progress } = snapshot;

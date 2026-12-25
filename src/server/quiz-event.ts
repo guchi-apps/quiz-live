@@ -71,7 +71,7 @@ import {
 const COUNTS_INTERVAL_MS = 500;
 /** 待機中の参加者へ、参加者数の更新を送る間隔の下限 */
 const LOBBY_INTERVAL_MS = 3000;
-/** 管理キーの照合が済んでいない司会ソケットを、同時に持てる数 */
+/** 管理者キーの照合が済んでいない司会ソケットを、同時に持てる数 */
 const MAX_PENDING_ADMIN_SOCKETS = 5;
 /** アクセスキーの失敗を数える時間と、1つのIPがその間に失敗できる回数 */
 const ACCESS_FAILURE_WINDOW_MS = 60_000;
@@ -142,7 +142,7 @@ interface Attachment {
   preview?: boolean;
   /** 司会のみ。アクセスキーの失敗をIPごとに数える */
   ipHash?: string;
-  /** 司会のみ。管理キーではなくアクセスキーで入った */
+  /** 司会のみ。管理者キーではなくアクセスキーで入った */
   viaAccessKey?: boolean;
   /** 参加者のみ。`hello`に画面の世代が無い（古いファイルのまま動いている） */
   outdatedClient?: boolean;
@@ -204,6 +204,9 @@ export class QuizEvent extends DurableObject<Env> {
     // 生存確認はDurable Objectを起こさずに返す
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     // 前の版へ戻しても読み書きできるように、以後の変更は列・テーブルの追加に限る
+    // `WITHOUT ROWID`は、主キーの索引への書き込みを無くして1件の追加を1行にする（無料枠の書き込み行数）。
+    // 作成済みの大会は元の定義のまま動く。`SELECT`の並びは主キー順になるため、並びに頼らないこと。
+    // `participants`は`created_at`が同じ行の順が番号・CSVに出るので付けない
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS participants (
         id TEXT PRIMARY KEY,
@@ -218,7 +221,7 @@ export class QuizEvent extends DurableObject<Env> {
         choice INTEGER NOT NULL,
         received_at INTEGER NOT NULL,
         PRIMARY KEY (participant_id, question)
-      );
+      ) WITHOUT ROWID;
       -- 記録した回答のID。送り直しや、遅れて届いた古い回答を二重に扱わないために持つ
       CREATE TABLE IF NOT EXISTS answer_ids (
         participant_id TEXT NOT NULL,
@@ -227,12 +230,12 @@ export class QuizEvent extends DurableObject<Env> {
         round INTEGER NOT NULL,
         choice INTEGER NOT NULL,
         PRIMARY KEY (participant_id, answer_id)
-      );
+      ) WITHOUT ROWID;
       -- 登録の送り直しで、参加者が増えないようにする
       CREATE TABLE IF NOT EXISTS registrations (
         request_id TEXT PRIMARY KEY,
         participant_id TEXT NOT NULL
-      );
+      ) WITHOUT ROWID;
       -- アクセスキーの失敗。総当たりを防ぐために直近1分だけを数える
       CREATE TABLE IF NOT EXISTS access_failures (
         ip_hash TEXT NOT NULL,
@@ -251,7 +254,7 @@ export class QuizEvent extends DurableObject<Env> {
         value REAL NOT NULL,
         received_at INTEGER NOT NULL,
         PRIMARY KEY (participant_id, question)
-      );
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS tiebreak_answer_ids (
         participant_id TEXT NOT NULL,
         answer_id TEXT NOT NULL,
@@ -259,7 +262,7 @@ export class QuizEvent extends DurableObject<Env> {
         round INTEGER NOT NULL,
         value REAL NOT NULL,
         PRIMARY KEY (participant_id, answer_id)
-      );
+      ) WITHOUT ROWID;
       -- 選択肢の画像。設定にはIDだけを持つ
       CREATE TABLE IF NOT EXISTS images (
         id TEXT PRIMARY KEY,

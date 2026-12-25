@@ -1284,7 +1284,7 @@ loginForm.addEventListener("submit", async (event) => {
     }
     const opened = (await response.json()) as AdminState;
     if (opened.canSetAccessKey) {
-      // 管理キーで入れた。どの大会でも使えるように覚える（大会ごとのキーより先に使わせる）
+      // 管理者キーで入れた。どの大会でも使えるように覚える（大会ごとのキーより先に使わせる）
       store.saveKey(key);
       store.saveKeyFor(id, key);
     } else {
@@ -1301,7 +1301,7 @@ loginForm.addEventListener("submit", async (event) => {
 });
 
 // 大会を作る。キーは要らず、大会IDとアクセスキーはサーバーが決める。
-// 保存した管理キーがあれば送る（作成の回数の制限を受けない）
+// 保存した管理者キーがあれば送る（作成の回数の制限を受けない）
 async function createEvent(): Promise<void> {
   const button = element<HTMLButtonElement>("create");
   const error = element("login-error");
@@ -1320,7 +1320,7 @@ async function createEvent(): Promise<void> {
       return;
     }
     // 小窓の間に再読み込みしても大会に入れるように、見せる前に覚える。
-    // 管理キーで作れたら管理キーで開く（管理キーだけの機能を使えるように）
+    // 管理者キーで作れたら管理者キーで開く（管理者キーだけの機能を使えるように）
     store.saveKeyFor(result.eventId, result.admin && adminKey ? adminKey : result.accessKey);
     store.remember(result.eventId);
     store.setLastOpened(result.eventId);

@@ -231,8 +231,8 @@ describe("回答の受付", () => {
   });
 });
 
-describe("設定の読み込みと管理キー", () => {
-  it("管理キーがなければ使えない", async () => {
+describe("設定の読み込みと管理者キー", () => {
+  it("管理者キーがなければ使えない", async () => {
     await create("auth");
     const headers = { Authorization: "Bearer wrong" };
     for (const [path, method] of [
@@ -245,8 +245,8 @@ describe("設定の読み込みと管理キー", () => {
     }
   });
 
-  it("管理キーが未設定・空の環境では誰も通さない", async () => {
-    // プレビューには管理キーが無い
+  it("管理者キーが未設定・空の環境では誰も通さない", async () => {
+    // プレビューには管理者キーが無い
     for (const env of [{}, { ADMIN_KEY: "" }]) {
       for (const key of ["", "undefined", undefined]) {
         expect(await isAdminKey(env, key)).toBe(false);

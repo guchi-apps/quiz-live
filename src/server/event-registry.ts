@@ -21,12 +21,12 @@ import { ipBlock, sha256 } from "./auth";
 /** 台帳はサーバー全体で1つ。この名前のオブジェクトだけを使う */
 export const REGISTRY_NAME = "all";
 
-/** 管理キーを使わない大会の作成は、同じIP（IPv6は/64）で1時間にこの件数まで */
+/** 管理者キーを使わない大会の作成は、同じIP（IPv6は/64）で1時間にこの件数まで */
 const CREATE_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_CREATES_PER_HOUR = 10;
 
 /**
- * 作成した大会の台帳。大会の一覧画面（管理キーのみ）が読む。
+ * 作成した大会の台帳。大会の一覧画面（管理者キーのみ）が読む。
  *
  * 大会のDurable Objectは自分の大会IDを知らないため、書き込みはWorkerが
  * 司会の操作の後に行う。一覧を見るたびに全大会へ問い合わせないための写しなので、
@@ -44,7 +44,7 @@ export class EventRegistry extends DurableObject<Env> {
         updated_at INTEGER NOT NULL,
         summary TEXT NOT NULL
       );
-      -- 管理キーを使わずに大会を作った記録（IPはハッシュで持つ）。1時間を過ぎた分は次の作成で消す
+      -- 管理者キーを使わずに大会を作った記録（IPはハッシュで持つ）。1時間を過ぎた分は次の作成で消す
       CREATE TABLE IF NOT EXISTS event_creations (
         ip_hash TEXT NOT NULL,
         created_at INTEGER NOT NULL
@@ -85,7 +85,7 @@ export class EventRegistry extends DurableObject<Env> {
   }
 
   // ---- 大会の作成 ----
-  // 大会は誰でも作れる。作られすぎないように、管理キーを使わない作成だけを数える
+  // 大会は誰でも作れる。作られすぎないように、管理者キーを使わない作成だけを数える
 
   /** 作ってよければ記録して`true`。同じIP（IPv6は/64）で1時間に`MAX_CREATES_PER_HOUR`件まで */
   async allowCreate(ip: string, now = Date.now()): Promise<boolean> {

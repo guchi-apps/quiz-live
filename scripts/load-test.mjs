@@ -3,7 +3,7 @@
  * 200人分の端末を再現する負荷試験。手順は README の「負荷試験」。
  *
  *   npm run build:client
- *   QUIZ_ADMIN_KEY=<管理キー> node scripts/load-test.mjs --url http://localhost:8787
+ *   QUIZ_ADMIN_KEY=<管理者キー> node scripts/load-test.mjs --url http://localhost:8787
  *
  * 端末の動き（再接続・切断中の状態確認・回答の送り直し）は、参加者画面と同じ
  * `connect()`（`public/build/` の出力）をそのまま使う。
@@ -37,7 +37,7 @@ const DROP_RATE = Number(values.drop);
 const DUPLICATE_RATE = Number(values.duplicate);
 const ADMIN_KEY = process.env.QUIZ_ADMIN_KEY;
 if (!ADMIN_KEY) {
-  console.error("環境変数 QUIZ_ADMIN_KEY に管理キーを入れてください");
+  console.error("環境変数 QUIZ_ADMIN_KEY に管理者キーを入れてください");
   process.exit(2);
 }
 // 切れた端末が締め切りまでに戻れる長さが要る

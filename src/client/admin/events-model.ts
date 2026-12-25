@@ -106,7 +106,7 @@ export function formatTime(at: number | null, now: number): string {
   return `${date.getFullYear()}/${day} ${time}`;
 }
 
-/** 「開く」の行き先。管理キーで入るので、アクセスキーは聞かれない */
+/** 「開く」の行き先。管理者キーで入るので、アクセスキーは聞かれない */
 export const eventPageUrl = (eventId: string) => `/admin/?event=${encodeURIComponent(eventId)}`;
 
 /**

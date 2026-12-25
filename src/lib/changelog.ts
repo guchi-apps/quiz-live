@@ -17,6 +17,13 @@ export type ChangelogEntry = {
  */
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.22.6",
+    date: "2026-12-26",
+    changes: [
+      "画面や案内の表記を「管理者キー」に統一しました。あわせて、回答の記録の保存方法を見直し、大会中のデータ書き込みの負荷を軽くしました。",
+    ],
+  },
+  {
     version: "0.22.5",
     date: "2026-12-24",
     changes: [
