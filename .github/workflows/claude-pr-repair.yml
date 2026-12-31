@@ -1,6 +1,6 @@
 name: Claude PR Repair
 
-# 対応Issueを持たないPull Request（バージョンバンプPR・develop→mainのリリースPR）が
+# 対応Issueを持たないPull Request（release/<番号>→mainのリリースPRなど）が
 # CI失敗またはコンフリクトで止まっているとき、Claude Codeによる自動修復を起動する
 # ワークフローの、本リポジトリ側のトリガー定義（guchi-apps/issue-deck#1293）。
 #

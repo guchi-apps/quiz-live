@@ -3,8 +3,8 @@
  * `npm version` の lifecycle 用: 更新履歴（src/lib/changelog.ts）の先頭へ新バージョンの
  * エントリを追加する（#1764）。
  *
- * develop→mainのリリースフロー（`reusable-release-develop-to-main.yml`）は、developへ
- * 取り込まれた差分から利用者向けの文面を2種類生成し、環境変数で渡してくる。
+ * 公開フローの版上げ（`reusable-release-flow-version.yml`）は、mainとリリース対象の
+ * 差分から利用者向けの文面を2種類生成し、環境変数で渡してくる。
  *
  * - `RELEASE_CHANGELOG` — 何が変わったか（#800）
  * - `RELEASE_USAGE` — どう使うか。番号付きの複数行（#1729）。**画面で使える変化が無い
@@ -15,7 +15,7 @@
  * という枠を作っていたが、誰も埋めないまま更新履歴の画面にその文字が残り続けた。書くことが無い
  * 版は履歴に載せない。
  *
- * **依存関係に触れてはいけない。** 共有ワークフローはバージョンbumpのために依存を
+ * **依存関係に触れてはいけない。** 共有ワークフローは版上げのために依存を
  * インストールしないため、Node標準モジュールだけで完結させる（`preversion`も作らない）。
  */
 import { readFileSync, writeFileSync } from "node:fs";
