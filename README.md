@@ -144,12 +144,10 @@ APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 
 ## ブランチとリリース
 
-本番公開は、issue-deckの公開画面でこのリポジトリを新方式へ切り替えたかどうかで経路が変わる。
+本番公開は、issue-deckの公開画面の「公開する」で行う。点検・版上げ（`release-flow-version.yml`）・
+`main` へのマージ・稼働確認まで進む。
 
-| 方式 | 経路 | 操作 |
-|---|---|---|
-| 新方式 | `issue-<番号>` → `develop` → `release/<番号>` → `main` | 公開画面の「公開する」。点検・版上げ（`release-flow-version.yml`）・`main` へのマージ・稼働確認まで進む |
-| 旧方式（切り替え前） | `issue-<番号>` → `develop` → `release-main/vX.Y.Z` → `main` | `release-develop-to-main.yml` がバージョンを上げて `main` 宛PRを作る。マージは人が行う |
+経路は `issue-<番号>` → `develop` → `release/<番号>` → `main`。
 
 ## デプロイ
 
@@ -158,7 +156,7 @@ APIと、大会の設定の形式は [docs/spec.md](docs/spec.md) にある。
 | `develop` 宛PR | CI（型チェック・テスト・ビルド）と、PRごとのプレビュー（`preview.yml`。URLはPRのコメントに出る） |
 | `main` へのpush | `deploy.yml` がテスト後に本番へ配り、公開URLが今回のコミットを返すことを確かめる |
 
-- 新方式で本番反映に失敗したときは、公開画面で「前の版へ戻す」を選べる（`deploy.yml` を戻す先のタグで
+- 本番反映に失敗したときは、公開画面で「前の版へ戻す」を選べる（`deploy.yml` を戻す先のタグで
   起動する）。Durable Objectsの `migrations` が現在の `main` と違う版と、複数選択・順番選択の無い版（v0.18以前）へは
   戻せず、実行が失敗する
 - GitHubのsecret: `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID`／`ADMIN_KEY`／`PREVIEW_ADMIN_KEY`。

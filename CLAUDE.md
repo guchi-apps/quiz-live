@@ -102,8 +102,8 @@ GitHub Actions実行では`.shared-context/`へcheckoutされ、ローカル実�
 ## ブランチ運用
 
 - `main`は本番環境と一致するリリース用ブランチで、直接コミット・pushしない。`develop`が
-  日常の開発ブランチで、本番へ反映する変更は`develop`→`main`のPull RequestをCI通過後に
-  マージする
+  日常の開発ブランチで、本番へ反映する変更はissue-deckの公開画面の「公開する」が作る
+  `release/<番号>`ブランチからPull Requestで`main`へマージする
 - Issue単位の作業ブランチは`develop`から作成し、**ブランチ名は`issue-<Issue番号>`とする**
   （例: `issue-123`）。進捗の遷移とcloseはこの命名だけを見ているため、違う命名では
   進捗が一切動かない
@@ -159,9 +159,9 @@ Secretsや環境変数／課金・決済／大規模な依存関係の更新／`
 - `deploy.yml` … `main`へのpushで本番へ配り、タグとGitHub Releaseを作る
 - `preview.yml` … `develop`宛PRごとのプレビュー
 - `issue-labels.yml` … 進捗の状態遷移をイベント駆動で報告する
-- `release-develop-to-main.yml` … バージョンbump PRと develop→main のPR作成（旧方式の公開）
-- `release-flow-version.yml` … 新方式の公開（issue-deckの公開画面の「公開する」）の版上げ。
-  ファイル名・`run-name`・入力名はissue-deckとの対応なので変えない。版の上げ方は上の旧方式と揃える
+- `release-flow-version.yml` … 本番公開（issue-deckの公開画面の「公開する」）の版上げ。
+  ファイル名・`run-name`・入力名はissue-deckとの対応なので変えない。版は`npm version`で上げ、
+  `version` lifecycle（`scripts/version-changelog.mjs`）が更新履歴を足す
 - `version-tag-check.yml` … バージョンの上げ忘れをmain宛PRで落とす。**消さないこと**
 - `sync-secrets.yml` … 1Passwordから`.github/secrets-manifest.tsv`のとおりに同期する
 
@@ -176,7 +176,7 @@ issue-deckの画面（設定＞フリート運用）から配られる。**calle
   （`merge-policy`は指定せず`relaxed`。変更カテゴリだけでは止めない）
 - `claude-review-fix.yml` … 自動レビューの指摘の自動修正
 - `claude-ci-fix.yml`・`claude-conflict-resolve.yml` … CI失敗・コンフリクトの自動修復
-- `claude-pr-repair.yml` … 対応Issueの無いPR（バンプPR・リリースPR）の修復（手動起動）
+- `claude-pr-repair.yml` … 対応Issueの無いPR（リリースPRなど）の修復（手動起動）
 - `deploy-retry.yml` … 本番デプロイの失敗を1回だけ再実行
 
 ## 前の版へ戻すデプロイ

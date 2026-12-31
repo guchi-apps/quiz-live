@@ -11,7 +11,7 @@ export type ChangelogEntry = {
 /**
  * 利用者向けの更新履歴。新しい順に並べる。
  *
- * develop→mainのリリースフローが生成した文面を、`npm version`の`version` lifecycle
+ * 公開フローの版上げ（`release-flow-version.yml`）が生成した文面を、`npm version`の`version` lifecycle
  * （`scripts/version-changelog.mjs`）が先頭へ挿入する。手で直すときは、利用者が画面で
  * 体感できる変更だけを書き、過去の版は変えない。
  */
